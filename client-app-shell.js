@@ -49,6 +49,7 @@ function ensureTopbar(){
  const institutional=!!main?.closest(".bb-institutional-portal");
  if(!main||!page||(!institutional&&!document.body.classList.contains("bb-v3-active"))){document.querySelector("#bb-client-appbar")?.remove();return;}
  const isAccountsPage=!!$("#my-trading-accounts",page)||!!$(".accounts-workspace",page);
+ if(page.querySelector(".bb-accounts-page")){$("#bb-client-appbar",main)?.remove();return;}
  if(!isAccountsPage){$("#bb-client-appbar",main)?.remove();return;}
  let bar=$("#bb-client-appbar",main);
  if(!bar){bar=document.createElement("section");bar.id="bb-client-appbar";bar.className="bb-client-appbar";bar.innerHTML='<div class="bb-appbar-switch"><small>ACTIVE TRADING ACCOUNT</small><b id="bb-active-account-label">Select account</b><select id="bb-active-account-select" aria-label="Switch trading account"></select></div><div id="bb-live-account-metrics" class="bb-live-account-metrics"></div><a class="bb-app-terminal" id="bb-app-open-terminal" href="/terminal.html?v=20261129-history-realtime-fix">OPEN TERMINAL ↗</a>';const head=$(".terminal-page-head",main)||$(".bb-v3-page-head",main)||$(".bb-institutional-portal .topbar",main);if(head)head.insertAdjacentElement("afterend",bar);else main.insertBefore(bar,page);}
