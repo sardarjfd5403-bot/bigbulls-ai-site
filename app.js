@@ -767,7 +767,7 @@ async function loadPageData(){
    const {data,error}=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
    if(error){picker.textContent="Wallet database setup required. Please contact admin.";return;}
    const wallets=data||[];
-   picker.innerHTML=wallets.length?'<label>Choose crypto / network<select id="deposit-asset">'+wallets.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.asset)+' · '+esc(w.network)+'</option>').join("")+'</select></label><div id="selected-wallet"></div>':'No deposit wallet is currently enabled by admin.';
+   picker.innerHTML=wallets.length?'<label>Choose crypto / network<select id="deposit-asset">'+wallets.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.display_name||w.label||w.asset)+' · '+esc(w.network)+'</option>').join("")+'</select></label><div id="selected-wallet"></div>':'No deposit wallet is currently enabled by admin.';
    const sel=document.getElementById("deposit-asset");if(sel){sel.addEventListener("change",()=>showSelectedWallet(wallets));showSelectedWallet(wallets);}
   }
   const {data:mainWalletBalance,error:walletBalanceError}=await sb.rpc("ensure_client_wallet");
