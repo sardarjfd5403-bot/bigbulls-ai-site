@@ -352,7 +352,7 @@ function ensureInstitutionalClientStyles(enabled){
  if(enabled&&!link){
   link=document.createElement("link");
   link.id=id;link.rel="stylesheet";
-  link.href="/institutional-client-portal.css?v=20261129-my-accounts-responsive1";
+  link.href="/institutional-client-portal.css?v=20261129-my-accounts-layout-restore2";
   document.head.appendChild(link);
  }else if(!enabled&&link){link.remove();}
 }
