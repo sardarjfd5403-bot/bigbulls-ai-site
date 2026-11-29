@@ -27,6 +27,34 @@ function addStyles(){
  #${ROOT_ID} .bb-admin-brand small{display:block;color:var(--bb-muted);font-size:10px;letter-spacing:.15em;text-transform:uppercase}
  #${ROOT_ID} .bb-admin-subtitle{color:var(--bb-muted);font-size:12px;margin-top:3px}
  #${ROOT_ID} .bb-admin-statuses{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+ 
+ #${ROOT_ID} .bb-admin-client-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;border:1px solid #dce6f3;border-radius:14px;background:#fff;box-shadow:0 8px 24px #18345b0a;-webkit-overflow-scrolling:touch}
+ #${ROOT_ID} .bb-admin-client-table{width:100%;min-width:920px;border-collapse:separate;border-spacing:0;font-size:12px;text-align:left}
+ #${ROOT_ID} .bb-admin-client-table thead th{position:sticky;top:0;z-index:2;padding:14px 13px;background:#102b52;color:#fff;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;border-bottom:2px solid #2877d8}
+ #${ROOT_ID} .bb-admin-client-table tbody td{padding:13px;border-bottom:1px solid #e8eef6;vertical-align:top;background:#fff}
+ #${ROOT_ID} .bb-admin-client-table tbody tr:nth-child(even) td{background:#f7faff}
+ #${ROOT_ID} .bb-admin-client-table tbody tr:last-child td{border-bottom:0}
+ #${ROOT_ID} .bb-admin-serial{width:76px;color:#47709e;font-weight:800;font-variant-numeric:tabular-nums}
+ #${ROOT_ID} .bb-admin-client-name{font-weight:800;color:#142d4d;min-width:145px}
+ #${ROOT_ID} .bb-admin-client-country{display:block;color:#8190a4;font-size:10px;margin-top:4px}
+ #${ROOT_ID} .bb-admin-client-email{color:#1765c1;text-decoration:none;font-weight:650;overflow-wrap:anywhere}
+ #${ROOT_ID} .bb-admin-client-email:hover{text-decoration:underline}
+ #${ROOT_ID} .bb-admin-account-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid #e2eaf4;border-radius:10px;background:#fff;margin:0 0 7px;min-width:480px}
+ #${ROOT_ID} .bb-admin-account-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:180px}
+ #${ROOT_ID} .bb-admin-account-meta>b{color:#16365c;font-variant-numeric:tabular-nums}
+ #${ROOT_ID} .bb-admin-account-meta small{color:#8492a6;font-size:10px}
+ #${ROOT_ID} .bb-admin-account-mode{font-size:9px;font-weight:900;letter-spacing:.06em;padding:3px 6px;border-radius:5px}
+ #${ROOT_ID} .bb-admin-account-mode.real{color:#0757b7;background:#e5f0ff}
+ #${ROOT_ID} .bb-admin-account-mode.demo{color:#6c55a6;background:#f0ebff}
+ #${ROOT_ID} .bb-admin-account-balance{display:flex;align-items:center;gap:9px;white-space:nowrap}
+ #${ROOT_ID} .bb-admin-account-balance>b{font-size:12px;color:#183b63;font-variant-numeric:tabular-nums}
+ #${ROOT_ID} .bb-admin-real-adjust,#${ROOT_ID} .bb-admin-demo-adjust{border:0;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer}
+ #${ROOT_ID} .bb-admin-real-adjust{background:#1768c5;color:#fff}
+ #${ROOT_ID} .bb-admin-demo-adjust{background:#edf2fa;color:#315477}
+ #${ROOT_ID} .bb-admin-demo-list{margin-top:10px;padding:9px;border:1px dashed #d7dfeb;border-radius:10px;background:#fafcff}
+ #${ROOT_ID} .bb-admin-demo-list>small{display:block;color:#7b8798;font-size:9px;font-weight:900;letter-spacing:.1em;margin:0 0 7px}
+ #${ROOT_ID} .bb-admin-no-account{display:inline-block;padding:8px 10px;color:#8794a5;background:#f4f7fb;border-radius:8px;font-size:11px}
+ #${ROOT_ID} .bb-admin-empty{padding:24px;text-align:center;color:#8190a4}
  #${ROOT_ID} .bb-admin-status{border:1px solid var(--bb-line);border-radius:11px;padding:8px 11px;background:#fbfcfe;min-width:115px}
  #${ROOT_ID} .bb-admin-status small{display:block;color:var(--bb-muted);font-size:9px;letter-spacing:.1em;text-transform:uppercase}
  #${ROOT_ID} .bb-admin-status b{display:block;font-size:11px;margin-top:2px}
