@@ -55,13 +55,13 @@ $("#bb-paper-form").onsubmit=async e=>{e.preventDefault();const f=e.currentTarge
 $("#bb-paper-form [name=symbol]").onchange=e=>{const sym=e.target.value,map={EURUSD:"FX:EURUSD",GBPUSD:"FX:GBPUSD",USDJPY:"FX:USDJPY",XAUUSD:"OANDA:XAUUSD",BTCUSDT:"BINANCE:BTCUSDT",ETHUSDT:"BINANCE:ETHUSDT",BNBUSDT:"BINANCE:BNBUSDT",SOLUSDT:"BINANCE:SOLUSDT",XRPUSDT:"BINANCE:XRPUSDT",DOGEUSDT:"BINANCE:DOGEUSDT"};const btn=$("[data-term-symbol].active");if(btn){btn.dataset.termSymbol=map[sym];btn.click();}};
 paperRefresh();if(paperTimer)clearInterval(paperTimer);paperTimer=setInterval(paperRefresh,15000);}
 function marketCharts(){const host=$("#bb-fx-market-grid");if(!host||host.dataset.bbChartsReady)return;const section=host.closest(".client-panel");if(!section)return;host.dataset.bbChartsReady="1";const grid=document.createElement("div");grid.className="bb-tv-live-grid";const list=[["EURUSD","OANDA:EURUSD"],["GBPUSD","OANDA:GBPUSD"],["USDJPY","OANDA:USDJPY"],["XAUUSD","OANDA:XAUUSD"]];grid.innerHTML=list.map(x=>'<article class="bb-tv-live-card"><b>'+x[0]+' · TradingView</b><iframe loading="lazy" title="'+x[0]+' chart" src="https://www.tradingview.com/widgetembed/?symbol='+encodeURIComponent(x[1])+'&interval=15&theme=light&style=1&locale=en&toolbarbg=f1f3f6&saveimage=0&calendar=0&details=1&symboledit=1"></iframe></article>').join("");section.insertBefore(grid,host);const p=section.querySelector("p");if(p)p.textContent="Twelve Data quote cards use the connected Edge Function. Interactive TradingView charts provide market context; quotes are indicative, not executable broker prices.";}
-let liveChannel=null,liveUser="",realtimeStarting=false;
+let liveChannel=null,liveUser="",realtimeStarting=false,liveRetryTimer=null;
 async function startRealtime(){
  const c=sb();if(!c||realtimeStarting)return;
  realtimeStarting=true;
  try{
   const {data,error}=await c.auth.getUser();if(error||!data?.user)return;
-  const u=data.user;if(liveUser===u.id)return;liveUser=u.id;
+  const u=data.user;if(liveUser===u.id&&liveChannel&&!["closed","errored"].includes(liveChannel.state))return;liveUser=u.id;
   if(liveChannel)c.removeChannel(liveChannel);
   const ch=c.channel("bb-portal-workflows-"+u.id);
   ch.on("postgres_changes",{event:"*",schema:"public",table:"bb_market_signal_feed"},()=>{if($("#bb-brain-signals"))loadMarketBrain();});
@@ -79,7 +79,13 @@ async function startRealtime(){
    ch.on("postgres_changes",{event:"*",schema:"public",table:"partner_applications"},()=>{$("[data-support-queue-refresh]")?.click();});
    ch.on("postgres_changes",{event:"*",schema:"public",table:"support_tickets"},()=>{$("[data-support-queue-refresh]")?.click();});
   }
-  liveChannel=ch.subscribe();
+  liveChannel=ch.subscribe(status=>{
+   if(status==="SUBSCRIBED")window.dispatchEvent(new CustomEvent("bb:realtime",{detail:{status,source:"portal-workflows"}}));
+   if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
+    if(liveChannel===ch){liveChannel=null;liveUser="";}
+    if(!liveRetryTimer){liveRetryTimer=setTimeout(()=>{liveRetryTimer=null;startRealtime();},5000);}
+   }
+  });
  }catch(e){console.warn("BIGBULLS realtime subscriptions unavailable:",e);}
  finally{realtimeStarting=false;}
 }
@@ -136,4 +142,5 @@ function start(){const app=$("#app-shell");if(!app)return;scan();new MutationObs
 window.addEventListener("click",e=>{const t=e.target instanceof Element?e.target:null,b=t?.closest("[data-wallet-tab]");if(!b||!["deposit","withdraw"].includes(b.dataset.walletTab))return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();$$("[data-wallet-tab]").forEach(x=>x.classList.toggle("active",x===b));walletPicker(b.dataset.walletTab);},true);
 window.addEventListener("click",e=>{const t=e.target instanceof Element?e.target:null;if(!t)return;const tab=t.closest("[data-term-bottom]");if(tab&&$("#bb-tv-chart")){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();$$("[data-term-bottom]").forEach(x=>x.classList.toggle("active",x===tab));paperBottom(tab.dataset.termBottom);return;}const close=t.closest("[data-bb-close]");if(close){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();close.disabled=true;paperCall({action:"close",account_mode:"demo",trade_id:close.dataset.bbClose,reason:"MANUAL CLOSE"}).then(paperRefresh).catch(err=>{alert(err.message);close.disabled=false;});}},true);
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
+window.addEventListener("bb:portal-signed-out",()=>{if(liveRetryTimer){clearTimeout(liveRetryTimer);liveRetryTimer=null;}const c=sb();if(c&&liveChannel)c.removeChannel(liveChannel);liveChannel=null;liveUser="";});
 })();

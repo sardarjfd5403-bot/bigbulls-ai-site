@@ -2,7 +2,7 @@
 "use strict";
 const URL="https://ztiiyulusburxjkpcfxu.supabase.co";
 const KEY="sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_";
-let sb=null,modal,body,shell,user=null,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null;
+let sb=null,modal,body,shell,user=null,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
 const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central","admin"];
 // Publish the auth entry point immediately; it must not depend on Supabase loading.
 window.openAuthModal=window.openAuthModal||function(kind,event){
@@ -26,6 +26,7 @@ function init(){
  document.addEventListener("keydown",e=>{if(e.key!=="Enter"||!(e.target instanceof HTMLInputElement))return;const form=e.target.form;if(form&&["signup-form","login-form"].includes(form.id)){e.preventDefault();form.querySelector('button[type="submit"]')?.click();}},true);
  document.addEventListener("submit",e=>{submitHandler(e).catch(err=>{console.error("Portal form workflow failed:",err);const out=e.target?.querySelector?.("[data-page-message]");if(out)out.textContent="This request could not be completed: "+(err?.message||"Please retry.");else message("This request could not be completed: "+(err?.message||"Please retry."),true);});},true);
  document.addEventListener("change",e=>{kycFileChangeHandler(e).catch(err=>{console.error("Secure upload workflow failed:",err);message("Secure upload failed: "+(err?.message||"Please retry."),true);});},true);
+ window.addEventListener("online",()=>{if(user&&(!financialChannel||["closed","errored"].includes(financialChannel.state)))startFinancialRealtime();});
  try{startAICarousel();}catch(err){console.warn("Optional AI carousel failed:",err);}
  if(window.supabase&&window.supabase.createClient){connectSupabase();}
  else{
@@ -142,6 +143,9 @@ function loginForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>
 function message(t,bad){let el=body.querySelector("[data-msg]");if(!el){el=document.createElement("div");el.dataset.msg="";body.append(el);}el.className="notice auth-message"+(bad?" error":"");el.textContent=t;}
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
+ if(financialRetryTimer){window.clearTimeout(financialRetryTimer);financialRetryTimer=null;}
+ if(financialChannel&&sb){try{sb.removeChannel(financialChannel);}catch(error){console.warn("Realtime channel cleanup failed:",error);}financialChannel=null;financialChannelUserId=null;}
+ window.dispatchEvent(new CustomEvent("bb:portal-signed-out"));
  ensureInstitutionalClientStyles(false);
  if(shell)shell.hidden=true;
  document.body.classList.remove("app-mode");
@@ -172,7 +176,7 @@ function showAccountBalanceNotice(account){
 function startFinancialRealtime(){
  if(!sb||!user)return;
  // Keep one live channel per signed-in client; page navigation must not churn subscriptions.
- if(financialChannel&&financialChannelUserId===user.id&&financialChannel.state!=="closed")return;
+ if(financialChannel&&financialChannelUserId===user.id&&!["closed","errored"].includes(financialChannel.state))return;
  if(financialChannel){sb.removeChannel(financialChannel);financialChannel=null;financialChannelUserId=null;}
  const channel=sb.channel("bb-financial-"+user.id);
  if(isAdmin()){
@@ -208,8 +212,23 @@ function startFinancialRealtime(){
   channel.on("postgres_changes",{event:"*",schema:"public",table:"kyc_submissions",filter:"user_id=eq."+user.id},payload=>{if(payload.new?.status==="approved"){const toast=document.createElement("div");toast.className="bb-financial-toast";toast.textContent="Account verified — client features unlocked.";document.body.append(toast);setTimeout(()=>toast.remove(),9000);}if(activePage==="verification")loadPageData();});
   channel.on("postgres_changes",{event:"INSERT",schema:"public",table:"client_notifications",filter:"user_id=eq."+user.id},()=>{loadClientNotifications();});
  }
- financialChannel=channel.subscribe();
- financialChannelUserId=user.id;
+ const subscribedUserId=user.id;
+ financialChannel=channel.subscribe(status=>{
+  const indicator=document.getElementById("bb-realtime-indicator");
+  const label=indicator?.querySelector("span");
+  if(status==="SUBSCRIBED"){
+   if(indicator){indicator.dataset.state="connected";if(label)label.textContent="Live updates connected";}
+   window.dispatchEvent(new CustomEvent("bb:realtime",{detail:{status}}));
+  }else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
+   if(indicator){indicator.dataset.state="reconnecting";if(label)label.textContent="Reconnecting live updates…";}
+   window.dispatchEvent(new CustomEvent("bb:realtime",{detail:{status}}));
+   if(financialChannel===channel){financialChannel=null;financialChannelUserId=null;}
+   if(user?.id===subscribedUserId&&!financialRetryTimer){
+    financialRetryTimer=window.setTimeout(()=>{financialRetryTimer=null;if(user?.id===subscribedUserId)startFinancialRealtime();},5000);
+   }
+  }
+ });
+ financialChannelUserId=subscribedUserId;
 }
 async function applyReferenceClientUI(attempt=0){
  const terminal=shell&&shell.querySelector(".terminal");
@@ -347,7 +366,7 @@ function ensureInstitutionalClientStyles(enabled){
  if(enabled&&!link){
   link=document.createElement("link");
   link.id=id;link.rel="stylesheet";
-  link.href="/institutional-client-portal.css?v=20261129-institutional1";
+  link.href="/institutional-client-portal.css?v=20261129-runtime-fix2";
   document.head.appendChild(link);
  }else if(!enabled&&link){link.remove();}
 }
@@ -392,7 +411,7 @@ function renderInstitutionalClientPortal(name){
    '<nav class="nav-scroll" aria-label="Client workspace">'+nav+'</nav></div>'+
    '<div class="sidebar-footer"><div class="server-status"><span><span class="pulse-dot"></span>Secure client session</span><span class="mono">BIGBULLS</span></div><button type="button" class="btn-secondary" style="width:100%" data-action="logout">↗ &nbsp; Sign out</button></div></aside>'+
   '<div class="main-wrapper"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-btn" data-sidebar-toggle aria-label="Open navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><div style="min-width:0"><div id="topbar-title" class="page-heading">'+pageTitle+'</div><div id="topbar-sub" class="page-sub">'+pageSub+'</div></div></div>'+
-   '<div class="topbar-right"><div class="equity-chip"><small>WALLET BALANCE</small><b id="header-wallet-balance">Loading…</b></div><button type="button" class="search-trigger" data-page="terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="hide-sm">Open WebTrader</span></button>'+
+   '<div class="topbar-right"><span class="portal-topbar-status" id="bb-realtime-indicator" data-state="connecting"><i></i><span>Connecting live updates…</span></span><div class="equity-chip"><small>WALLET BALANCE</small><b id="header-wallet-balance">Loading…</b></div><button type="button" class="search-trigger" data-page="terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="hide-sm">Open WebTrader</span></button>'+
    '<div class="header-pop-wrap"><button type="button" class="icon-btn" data-notification-toggle aria-expanded="false" aria-label="Notifications">♧<span class="notif-dot"></span></button><div class="header-popover" id="client-notification-panel" hidden><b>Notification Centre</b><p>Loading notifications…</p></div></div>'+
    '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden><button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
    '<main class="content-container"><div id="client-page">'+pageContent(activePage,name)+'</div></main>'+
