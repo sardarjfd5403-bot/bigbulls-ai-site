@@ -1302,10 +1302,20 @@ async function showAccountTool(id,action){
   if(!choices.length)body.querySelector("[data-page-message]").textContent="No other active Real USD account is available as a destination.";
   return;
  }
- const {data:methods,error}=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
- if(error){showTool("ACCOUNT FUNDING",'<p>Payment methods unavailable: '+esc(error.message)+'</p>');return;}
- const list=methods||[];
- if(action==="deposit"||action==="withdraw"){openAccountFinancialModal(id,action,list);return;}
+ if(action==="deposit"){
+  const {data:methods,error}=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
+  if(error){showTool("ACCOUNT FUNDING",'<p>Payment methods unavailable: '+esc(error.message)+'</p>');return;}
+  openAccountFinancialModal(id,action,methods||[]);return;
+ }
+ const {data:configuredMethods,error:configuredError}=await sb.from("deposit_method_settings").select("id,method_type,display_name,asset,network,account_title,account_number,destination_details,instructions,min_amount_usd,max_amount_usd").eq("active_web",true).order("sort_order").order("display_name");
+ if(configuredError){showTool("WITHDRAWAL METHODS",'<p>Configured payment methods unavailable: '+esc(configuredError.message)+'</p>');return;}
+ let list=(configuredMethods||[]).map(m=>({...m,label:m.display_name,address:m.destination_details}));
+ if(!list.length){
+  const fallback=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
+  if(fallback.error){showTool("WITHDRAWAL METHODS",'<p>Payment methods unavailable: '+esc(fallback.error.message)+'</p>');return;}
+  list=fallback.data||[];
+ }
+ openAccountFinancialModal(id,action,list);return;
 }
 
 async function openAccountFinancialModal(accountId,action,providedMethods){
@@ -1321,7 +1331,9 @@ async function openAccountFinancialModal(accountId,action,providedMethods){
  showModal();
 }
 function renderWithdrawalDetails(account,method){
- body.innerHTML='<p class="eyebrow">WITHDRAWAL DETAILS · #'+esc(account.account_number)+'</p><h2>'+esc(method.asset)+' · '+esc(method.network)+'</h2><form id="account-withdrawal-form" class="client-form"><input type="hidden" name="asset" value="'+esc(method.asset)+'"><input type="hidden" name="network" value="'+esc(method.network)+'"><label>Amount (USD)<input name="amount_usd" type="number" min="1" step=".01" max="'+Number(account.balance||0).toFixed(2)+'" required></label><label>Amount in crypto<input name="amount_crypto" type="number" min="0.00000001" step="any" required></label><label>Your receiving wallet address / Binance ID<input name="destination_address" minlength="6" maxlength="180" placeholder="Paste your own address or Binance Pay ID" required></label><button class="portal-primary" type="submit">Submit withdrawal request</button><div data-page-message></div></form><div class="notice">Available account balance: '+esc(account.currency)+' '+Number(account.balance||0).toFixed(2)+'. Payout is sent manually by Admin after review.</div><button type="button" class="copy-wallet" data-financial-back>Back to methods</button>';
+ const methodName=method.display_name||method.label||String(method.asset)+" · "+String(method.network);
+ const isCrypto=String(method.method_type||"").toLowerCase()==="crypto"||!method.method_type;
+ body.innerHTML='<p class="eyebrow">WITHDRAWAL DETAILS · #'+esc(account.account_number)+'</p><h2>'+esc(methodName)+'</h2><form id="account-withdrawal-form" class="client-form"><input type="hidden" name="asset" value="'+esc(method.asset)+'"><input type="hidden" name="network" value="'+esc(method.network)+'"><label>Amount (USD)<input name="amount_usd" type="number" min="1" step=".01" max="'+Number(account.balance||0).toFixed(2)+'" required></label><label>'+(isCrypto?'Amount in crypto':'Amount in payment currency')+'<input name="amount_crypto" type="number" min="0.00000001" step="any" required></label><label>Your receiving '+(isCrypto?'wallet address / Binance Pay ID':'bank account / mobile wallet / payment ID')+'<input type="text" name="destination_address" minlength="6" maxlength="180" placeholder="Enter your own payout destination" required></label><button class="portal-primary" type="submit">Submit withdrawal request</button><div data-page-message role="status" aria-live="polite"></div></form><div class="notice">Available account balance: '+esc(account.currency)+' '+Number(account.balance||0).toFixed(2)+'. Your request is recorded as pending and is paid only after Admin review.</div><button type="button" class="copy-wallet" data-financial-back>Back to methods</button>';
 }
 async function openAccountWizard(){
  if(!sb||!user){message("Please sign in to create an account.",true);return;}
