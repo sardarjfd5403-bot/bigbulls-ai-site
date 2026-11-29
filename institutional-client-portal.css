@@ -537,3 +537,60 @@ body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
  #app-shell .bb-institutional-portal .mobile-menu-btn{display:none!important}
  #app-shell .bb-institutional-portal>.sidebar.open{transform:none!important}
 }
+
+
+/* My Accounts: match the supplied BIGBULLS Client Portal HTML.
+   The supplied design uses a single vertical account-card list (grid-cols-1),
+   not two tall side-by-side panels. Let every account determine its own height
+   and let the authenticated page/document provide the vertical scroll. */
+#app-shell .bb-institutional-portal .bb-accounts-page.accounts-workspace{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ overflow:visible!important;gap:17px!important;
+}
+#app-shell .bb-institutional-portal .bb-accounts-page .bb-accounts-grid,
+#app-shell .bb-institutional-portal #my-trading-accounts.bb-accounts-grid{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ grid-auto-flow:row!important;grid-auto-rows:max-content!important;
+ align-items:start!important;align-content:start!important;
+ width:100%!important;min-width:0!important;height:auto!important;
+ min-height:0!important;max-height:none!important;overflow:visible!important;
+ gap:14px!important;
+}
+#app-shell .bb-institutional-portal #my-trading-accounts .bb-account-card,
+#app-shell .bb-institutional-portal .bb-accounts-grid .bb-account-card{
+ display:flex!important;position:relative!important;flex-direction:column!important;
+ justify-content:flex-start!important;align-self:start!important;
+ width:100%!important;height:auto!important;min-height:0!important;
+ max-height:none!important;overflow:visible!important;
+ margin:0!important;padding:16px 18px!important;gap:12px!important;
+ box-sizing:border-box!important;
+}
+#app-shell .bb-institutional-portal .bb-account-card-actions{
+ display:flex!important;position:static!important;flex:0 0 auto!important;
+ align-items:center!important;align-content:flex-start!important;
+ justify-content:flex-start!important;gap:8px!important;flex-wrap:wrap!important;
+ width:100%!important;height:auto!important;min-height:0!important;
+ margin:0!important;padding:0!important;overflow:visible!important;
+}
+#app-shell .bb-institutional-portal .bb-account-metrics{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ align-items:start!important;height:auto!important;min-height:0!important;
+}
+#app-shell .bb-institutional-portal .bb-account-card-head,
+#app-shell .bb-institutional-portal .bb-account-card-title,
+#app-shell .bb-institutional-portal .bb-account-idbox{
+ height:auto!important;min-height:0!important;max-height:none!important;
+}
+#app-shell .bb-institutional-portal #client-page,
+#app-shell .bb-institutional-portal .content-container,
+#app-shell .bb-institutional-portal .main-wrapper{
+ height:auto!important;min-height:0!important;max-height:none!important;
+ overflow:visible!important;
+}
+@media(max-width:680px){
+ #app-shell .bb-institutional-portal .bb-account-card{padding:14px!important}
+ #app-shell .bb-institutional-portal .bb-account-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #app-shell .bb-institutional-portal .bb-account-card-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #app-shell .bb-institutional-portal .bb-account-card-actions .bb-accounts-btn{width:100%!important;min-width:0!important}
+}
