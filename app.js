@@ -21,7 +21,7 @@ function init(){
  modal=document.getElementById("portal-modal");body=document.getElementById("portal-body");shell=document.getElementById("app-shell");
  if(!modal||!body||!shell){console.error("Portal markup missing");return;}
  document.addEventListener("click",e=>{clickHandler(e).catch(err=>{console.error("Portal click workflow failed:",err);message("This action could not be completed: "+(err?.message||"Please retry."),true);});},true);
- document.addEventListener("popstate",()=>{if(activePage==="terminal"){showApp("accounts");}},false);
+ document.addEventListener("popstate",event=>{if(!user)return;const statePage=event.state?.bbClientPage;const hashPage=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1];const next=pages.includes(statePage)?statePage:pages.includes(hashPage)?hashPage:getSavedClientPage(user.id)||"accounts";showApp(next,{history:false});},false);
  document.addEventListener("click",e=>{const el=e.target instanceof Element?e.target:null;const button=el?.closest('#signup-form button[type="submit"],#login-form button[type="submit"]');if(button?.form)button.form.dataset.explicitAuthSubmit="1";},true);
  document.addEventListener("keydown",e=>{if(e.key!=="Enter"||!(e.target instanceof HTMLInputElement))return;const form=e.target.form;if(form&&["signup-form","login-form"].includes(form.id)){e.preventDefault();form.querySelector('button[type="submit"]')?.click();}},true);
  document.addEventListener("submit",e=>{submitHandler(e).catch(err=>{console.error("Portal form workflow failed:",err);const out=e.target?.querySelector?.("[data-page-message]");if(out)out.textContent="This request could not be completed: "+(err?.message||"Please retry.");else message("This request could not be completed: "+(err?.message||"Please retry."),true);});},true);
@@ -35,6 +35,7 @@ function init(){
   fallback.src="https://unpkg.com/@supabase/supabase-js@2";
   fallback.onload=()=>connectSupabase();
   fallback.onerror=()=>{
+   document.documentElement.classList.remove("bb-auth-boot-pending");
    console.error("Supabase SDK failed to load from both CDNs");
    message("Secure connection could not be loaded. Check your internet connection and refresh.",true);
   };
@@ -71,7 +72,7 @@ function connectSupabase(){
   window.__bbAuthSession=data?.session||null;window.__bbTerminalAuthSession=data?.session||null;window.__bbAuthUser=data?.session?.user||null;
   user=data?.session?.user||null;
   updateHeader();
-  if(user){const saved=getSavedClientPage(user.id);const owner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";await showApp(owner&&["admin","seo"].includes(saved)?"accounts":saved||"dashboard");}
+  if(user){const saved=getSavedClientPage(user.id),fromUrl=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1],owner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";const first=pages.includes(fromUrl)?fromUrl:owner&&["admin","seo"].includes(saved)?"accounts":saved||"dashboard";await showApp(first,{replaceHistory:true});}
   else hideApp();
   document.documentElement.classList.remove("bb-auth-boot-pending");
  }).catch(error=>{
@@ -243,7 +244,7 @@ async function applyReferenceClientUI(attempt=0){
  }
  if(attempt<12)window.setTimeout(()=>applyReferenceClientUI(attempt+1),Math.min(50*(attempt+1),300));
 }
-async function showApp(page){
+async function showApp(page,options={}){
  if(!user||!shell)return;
  // Resolve the owner UI synchronously from the exact authenticated email; all privileged operations remain server-authorized.
  const primaryOwner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";
@@ -274,6 +275,7 @@ async function showApp(page){
  if(activePage==="accounts")window.bbAccountMode="real";
  if((activePage==="admin"||activePage==="seo")&&!isAdmin())activePage="accounts";
  saveClientPage(user.id,activePage);
+ if(options.replaceHistory){const routeUrl=new URL(location.href);routeUrl.hash="client/"+activePage;history.replaceState({...history.state,bbClientPage:activePage},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);}
 
  shell.hidden=false;
  document.body.classList.add("app-mode");
@@ -307,8 +309,9 @@ async function showApp(page){
  if(!isAdmin())window.setTimeout(()=>maybeOpenKycOnboarding(),650);
 }
 
-// Terminal navigation is a native link; no async click handler is used.
-window.__bbReturnToClientArea=()=>{if(activePage!=="terminal")return;showApp("accounts");if(history.state?.bbTerminalView)history.back();};
+// Keep client navigation inside one history stack so Back/Forward restores the exact portal page.
+function navigateClientPage(page){if(!user)return;const next=pages.includes(page)?page:"accounts";const routeUrl=new URL(location.href);routeUrl.hash="client/"+next;if(history.state?.bbClientPage!==next)history.pushState({...history.state,bbClientPage:next},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);return showApp(next,{history:false});}
+window.__bbReturnToClientArea=()=>{if(activePage!=="terminal")return;navigateClientPage("accounts");};
 
 async function maybeOpenKycOnboarding(){
  if(!user||isAdmin()||modal?.classList.contains("show"))return;
@@ -1623,7 +1626,7 @@ async function clickHandler(e){
  if(menuToggle){e.preventDefault();const id=menuToggle.dataset.menuToggle,drop=document.querySelector('[data-menu-dropdown="'+id+'"]'),wasOpen=drop&&!drop.hidden;document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));if(drop&&!wasOpen){drop.hidden=false;menuToggle.setAttribute("aria-expanded","true");}return;}
  if(!el.closest(".top-menu-group")){document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));}
  const courseOpen=el.closest("[data-course-open]");
- if(courseOpen){e.preventDefault();showApp("course-"+courseOpen.dataset.courseOpen);return;}
+ if(courseOpen){e.preventDefault();navigateClientPage("course-"+courseOpen.dataset.courseOpen);return;}
  const courseModule=el.closest("[data-course-module]");
  if(courseModule){const idx=Number(courseModule.dataset.courseModule);const course=BB_COURSES[activePage.replace("course-","")];if(course){document.querySelectorAll("[data-course-module]").forEach(x=>{x.classList.toggle("active",Number(x.dataset.courseModule)===idx);const icon=x.querySelector("i");if(icon)icon.textContent=Number(x.dataset.courseModule)===idx?"●":"○";});const view=document.getElementById("course-lesson-view");if(view)view.innerHTML=courseLessonView(course,idx);}return;}
  const courseNext=el.closest("[data-course-next]");
@@ -1650,11 +1653,11 @@ async function clickHandler(e){
  const termBottom=el.closest("[data-term-bottom]");if(termBottom){document.querySelectorAll("[data-term-bottom]").forEach(x=>x.classList.toggle("active",x===termBottom));const box=document.getElementById("bb-bottom-content");if(box)box.textContent=termBottom.dataset.termBottom==="positions"?"No live positions. BIGBULLS execution engine is not connected yet.":termBottom.dataset.termBottom==="orders"?"No active orders. Order routing is disabled until the BIGBULLS trading engine is deployed.":termBottom.dataset.termBottom==="history"?"Trading history will appear after account execution services are connected.":"Trade journal and analysis notes will be available in a future terminal release.";return;}
  const termTool=el.closest("[data-term-tool]");if(termTool){if(termTool.dataset.termTool==="fullscreen"){const frame=document.querySelector(".bb-tv-frame");if(frame?.requestFullscreen)frame.requestFullscreen();}else if(termTool.dataset.termTool==="indicators")alert("Use the Indicators button in the embedded chart toolbar to add technical indicators.");else if(termTool.dataset.termTool==="compare")alert("Use the Compare symbol control in the embedded chart toolbar.");return;}
  const termMarket=el.closest("[data-term-market]");if(termMarket){document.querySelectorAll("[data-term-market]").forEach(x=>x.classList.toggle("active",x===termMarket));const groups={forex:["FX:EURUSD","FX:GBPUSD","FX:USDJPY"],metals:["OANDA:XAUUSD"],crypto:["BINANCE:BTCUSDT","BINANCE:ETHUSDT"],indices:["NASDAQ:NDX","TVC:DJI"]};document.querySelectorAll("[data-term-symbol]").forEach(x=>x.hidden=!groups[termMarket.dataset.termMarket].includes(x.dataset.termSymbol));return;}
- const page=el.closest("[data-page]");if(page){e.preventDefault();document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));const destination=page.getAttribute("data-page");if(destination==="terminal"){window.location.assign("/terminal.html?v=20261128-live-ticks-1s");return;}showApp(destination);return;}
+ const page=el.closest("[data-page]");if(page){e.preventDefault();document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));const destination=page.getAttribute("data-page");if(destination==="terminal"){window.location.assign("/terminal.html?v=20261129-history-realtime-fix");return;}navigateClientPage(destination);return;}
  const view=el.closest("[data-auth-view]");if(view){if(view.dataset.authView==="signup")signupForm();else loginForm();return;}
  const lang=el.closest("[data-language]");if(lang){alert("Language selector is a visual prototype. EN / UR / AR translations will be enabled in the localization phase.");return;}
  const trigger=el.closest("[data-open]");if(trigger){e.preventDefault();openModal(trigger.getAttribute("data-open"));return;}
- const appOpen=el.closest("[data-app-open]");if(appOpen){e.preventDefault();showApp("dashboard");return;}const appPage=el.closest("[data-app-page]");if(appPage){e.preventDefault();showApp(appPage.getAttribute("data-app-page"));return;}
+ const appOpen=el.closest("[data-app-open]");if(appOpen){e.preventDefault();navigateClientPage("dashboard");return;}const appPage=el.closest("[data-app-page]");if(appPage){e.preventDefault();navigateClientPage(appPage.getAttribute("data-app-page"));return;}
 
  const removeAdmin=el.closest("[data-admin-remove]");
  if(removeAdmin){e.preventDefault();if(!isAdmin()||user?.email?.toLowerCase()!=="sardarjfd5403@gmail.com"){message("Only the primary owner can remove another administrator.",true);return;}if(!confirm("Remove admin access from "+removeAdmin.dataset.adminRemove+"?"))return;removeAdmin.disabled=true;const {error}=await sb.rpc("admin_set_user_role",{p_email:removeAdmin.dataset.adminRemove,p_make_admin:false});if(error){message(error.message,true);removeAdmin.disabled=false;}else{message("Admin access removed. The user must refresh or sign in again.");await loadAdminUsers();}return;}
