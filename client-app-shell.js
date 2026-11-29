@@ -45,12 +45,13 @@ function renderMetrics(){
  document.querySelectorAll(".bb-account-card").forEach(n=>n.classList.toggle("bb-account-selected",n.querySelector('[data-account-terminal="'+CSS.escape(a.id)+'"]')!==null||n.textContent.includes("#"+a.account_number)));
 }
 function ensureTopbar(){
- const main=$(".terminal-main"),page=$("#client-page");
- if(!main||!page||!document.body.classList.contains("bb-v3-active")){document.querySelector("#bb-client-appbar")?.remove();return;}
+ const main=$(".terminal-main")||$(".bb-institutional-portal .main-wrapper"),page=$("#client-page");
+ const institutional=!!main?.closest(".bb-institutional-portal");
+ if(!main||!page||(!institutional&&!document.body.classList.contains("bb-v3-active"))){document.querySelector("#bb-client-appbar")?.remove();return;}
  const isAccountsPage=!!$("#my-trading-accounts",page)||!!$(".accounts-workspace",page);
  if(!isAccountsPage){$("#bb-client-appbar",main)?.remove();return;}
  let bar=$("#bb-client-appbar",main);
- if(!bar){bar=document.createElement("section");bar.id="bb-client-appbar";bar.className="bb-client-appbar";bar.innerHTML='<div class="bb-appbar-switch"><small>ACTIVE TRADING ACCOUNT</small><b id="bb-active-account-label">Select account</b><select id="bb-active-account-select" aria-label="Switch trading account"></select></div><div id="bb-live-account-metrics" class="bb-live-account-metrics"></div><a class="bb-app-terminal" id="bb-app-open-terminal" href="/terminal.html?v=20261113-auto-connect-fix">OPEN TERMINAL ↗</a>';const head=$(".terminal-page-head",main)||$(".bb-v3-page-head",main);if(head)head.insertAdjacentElement("afterend",bar);else main.insertBefore(bar,page);}
+ if(!bar){bar=document.createElement("section");bar.id="bb-client-appbar";bar.className="bb-client-appbar";bar.innerHTML='<div class="bb-appbar-switch"><small>ACTIVE TRADING ACCOUNT</small><b id="bb-active-account-label">Select account</b><select id="bb-active-account-select" aria-label="Switch trading account"></select></div><div id="bb-live-account-metrics" class="bb-live-account-metrics"></div><a class="bb-app-terminal" id="bb-app-open-terminal" href="/terminal.html?v=20261113-auto-connect-fix">OPEN TERMINAL ↗</a>';const head=$(".terminal-page-head",main)||$(".bb-v3-page-head",main)||$(".bb-institutional-portal .topbar",main);if(head)head.insertAdjacentElement("afterend",bar);else main.insertBefore(bar,page);}
  const select=$("#bb-active-account-select",bar),rows=accounts(),current=active();
  if(select){const previous=activeId||select.value;select.innerHTML=rows.map(a=>'<option value="'+a.id+'">'+(a.account_mode||"").toUpperCase()+" · #"+(a.account_number||"—")+" · "+(a.display_name||a.account_type||"Account")+'</option>').join("");if(rows.length){activeId=rows.some(a=>a.id===previous)?previous:(current?.id||rows[0].id);select.value=activeId;}else select.innerHTML='<option value="">No approved accounts</option>';}
  renderMetrics();
@@ -74,7 +75,7 @@ function walletModal(){
 function init(){
  ensureTopbar();
  if(window.__bbUserId&&cacheUser!==window.__bbUserId)refreshAccountCache();
- const main=$(".terminal-main");if(!main)return;
+ const main=$(".terminal-main")||$(".bb-institutional-portal .main-wrapper");if(!main)return;
  if(!main.dataset.bbAppShellEvents){
   main.dataset.bbAppShellEvents="1";
   main.addEventListener("change",e=>{if(e.target.id==="bb-active-account-select"){activeId=e.target.value;window.bbActiveAccountId=activeId;const a=active();if(a&&a.account_mode!=="archived"){const tab=document.querySelector('[data-account-mode="'+a.account_mode+'"]');if(tab&&!tab.classList.contains("active"))tab.click();}renderMetrics();const launch=$("#bb-app-open-terminal");if(launch){const url=new URL("/terminal.html",window.location.origin);url.searchParams.set("v","20261113-auto-connect-fix");if(a)url.searchParams.set("account_id",String(a.id));launch.href=url.pathname+url.search;}}});
@@ -93,7 +94,7 @@ function activePageIsWallet(){return !!$("#wallet-content");}
 function cleanupModalState(){if(!$("#bb-account-tools"))document.body.classList.remove("bb-account-modal-active");if(!$("#wallet-content"))document.body.classList.remove("bb-wallet-modal-active");}
 window.addEventListener("bb:account-sync",()=>{refreshAccountCache();ensureTopbar();renderMetrics();});
 window.addEventListener("bb:realtime",()=>{ensureTopbar();renderMetrics();});
-const observer=new MutationObserver(()=>{if(document.body.classList.contains("bb-v3-active"))init();});
+const observer=new MutationObserver(()=>{if(document.body.classList.contains("bb-v3-active")||document.querySelector("#bb-institutional-portal"))init();});
 function boot(){observer.observe(document.body,{attributes:true,attributeFilter:["class"]});init();refreshAccountCache();}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
 })();
