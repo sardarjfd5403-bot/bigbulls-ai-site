@@ -71,7 +71,7 @@ function connectSupabase(){
   window.__bbAuthSession=data?.session||null;window.__bbTerminalAuthSession=data?.session||null;window.__bbAuthUser=data?.session?.user||null;
   user=data?.session?.user||null;
   updateHeader();
-  if(user)await showApp(getSavedClientPage(user.id)||"dashboard");
+  if(user){const saved=getSavedClientPage(user.id);const owner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";await showApp(owner&&["admin","seo"].includes(saved)?"accounts":saved||"dashboard");}
   else hideApp();
   document.documentElement.classList.remove("bb-auth-boot-pending");
  }).catch(error=>{
@@ -157,7 +157,7 @@ function hideApp(){
  updateHeader();
  if(body)closeModal();
 }
-function isAdmin(){const primaryOwner=String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";return primaryOwner||window.__bbAdminAccess===true;}
+function isAdmin(){return String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
 function showFinancialNotice(row){
  if(!row||!["approved","rejected","processing","completed"].includes(row.status))return;
  const node=document.createElement("div");node.className="bb-financial-toast";
@@ -245,32 +245,14 @@ async function applyReferenceClientUI(attempt=0){
 }
 async function showApp(page){
  if(!user||!shell)return;
- // Resolve administrator access from the same database-side authorization function used by protected Edge Functions.
- // This avoids hiding Admin/SEO navigation when JWT app_metadata is stale in the browser session.
- if(page==="terminal"){
-  // The terminal must not wait for an administrator RPC before its iframe can paint.
-  // Admin-only terminal controls independently verify permissions through trading-gateway.
-  window.__bbAdminAccess=window.__bbAdminAccess===true;
- }else if(adminAccessUserId!==user.id||!adminAccessPromise){
-  adminAccessUserId=user.id;
-  adminAccessPromise=(async()=>{
-   try{
-    const adminResult=await Promise.race([sb.rpc("is_bigbulls_admin"),new Promise((_,reject)=>window.setTimeout(()=>reject(new Error("Administrator check timed out; opening the client workspace without admin tools.")),2500))]);
-    const {data:adminFlag,error:adminError}=adminResult;
-    window.__bbAdminAccess=!adminError&&adminFlag===true;
-   }catch(error){
-    console.error("Administrator access check failed:",error);
-    window.__bbAdminAccess=false;
-   }
-  })();
-  await adminAccessPromise;
- }else{
-  await adminAccessPromise;
- }
+ // Keep UI authorization deterministic and instant: only the verified primary-owner email sees admin navigation.
+ // Every privileged read/write is still enforced server-side by is_bigbulls_admin() and protected RPCs/Edge Functions.
+ const primaryOwner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";
+ adminAccessUserId=user.id;window.__bbAdminAccess=primaryOwner;adminAccessPromise=Promise.resolve(primaryOwner);
  // AI analysis pages require an authenticated client with the latest KYC submission approved.
  let requested=pages.includes(page)?page:"accounts";
  if(requested==="dashboard")requested="accounts";
- if(isAdmin()&&!["admin","seo"].includes(requested))requested="admin";
+ // Primary owner stays in Client Area; Admin Panel is opened explicitly from owner-only navigation.
  const kycProtectedPages=["echo-system","market-analysis","signals","trading-central"];
  if(kycProtectedPages.includes(requested)&&!isAdmin()){
   const {data:kyc,error:kycError}=await sb.from("kyc_submissions").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
@@ -398,8 +380,11 @@ function renderInstitutionalClientPortal(name){
   profile:"Personal details and account information",
   verification:"Identity verification and KYC status",
   settings:"Password and account security settings",
-  downloads:"Your available platform downloads"
+  downloads:"Your available platform downloads",
+  admin:"Secure BIGBULLS back-office and dealing desk",
+  seo:"Website growth, SEO analytics and publishing controls"
  };
+ if(isAdmin())groups.push({label:"ADMINISTRATION",items:[["admin","Admin Panel","⚙"],["seo","SEO & Growth AI","✧"]]});
  const nav=groups.map(g=>'<div class="nav-group-label">'+g.label+'</div>'+g.items.map(item=>'<button type="button" class="nav-btn portal-nav-button '+(activePage===item[0]?"active":"")+'" data-page="'+item[0]+'"><span class="nav-left"><span class="portal-nav-icon">'+item[2]+'</span><span>'+item[1]+'</span></span></button>').join("")).join("");
  const initial=esc((name||"C").slice(0,1).toUpperCase());
  const email=esc(user?.email||"");
@@ -437,8 +422,7 @@ function renderInstitutionalClientPortal(name){
 function renderApp(){
 
  const meta=user.user_metadata||{},name=meta.full_name||user.email?.split("@")[0]||"Client";
- if(!isAdmin()){renderInstitutionalClientPortal(name);return;}
- ensureInstitutionalClientStyles(false);
+ renderInstitutionalClientPortal(name);return;
  const groups=[
  {id:"profile",label:"Profile details",icon:"◉",items:[["profile","Profile information","Manage your personal details"],["verification","KYC verification","Identity verification and status"],["settings","Security & settings","Password and account security"],["downloads","Downloads","Your available platform files"]]},
  {id:"accounts",label:"Accounts",icon:"▣",columns:[{title:"TRADING ACCOUNTS",items:[["accounts","Real Account","Live trading account"],["accounts","Demo Account","Practice account"]]},{title:"FUNDING",items:[["wallet","Deposit","Add funds to your account"],["wallet","Withdrawal","Request a withdrawal"],["wallet","Funds Transfer","Move funds between accounts"]]},{title:"ACTIVITY & SERVICES",items:[["wallet","Transactions","Review account transactions"],["wallet","Wallet & Payments","Payment methods and wallet"],["services","Client Services","Get help with your account"]]}]},
