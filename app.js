@@ -352,7 +352,7 @@ function ensureInstitutionalClientStyles(enabled){
  if(enabled&&!link){
   link=document.createElement("link");
   link.id=id;link.rel="stylesheet";
-  link.href="/institutional-client-portal.css?v=20261129-accounts-mobile-header-fix1";
+  link.href="/institutional-client-portal.css?v=20261129-accounts-filter-clean1";
   document.head.appendChild(link);
  }else if(!enabled&&link){link.remove();}
 }
@@ -545,8 +545,7 @@ function pageContent(p,name){
  if(p==="accounts")return '<section class="bb-accounts-page accounts-workspace" aria-label="My trading accounts">'+
  '<header class="bb-accounts-heading"><div><span class="bb-accounts-eyebrow">BIGBULLS GLOBAL MARKET · ACCOUNT CENTRE</span><h2>My Accounts</h2><p>Manage your Real and Demo trading accounts, balances and funding actions.</p></div><button type="button" class="bb-accounts-new-btn" data-account-wizard>＋ Open New Account</button></header>'+
  '<div class="bb-accounts-summary" aria-live="polite"><article><small>REAL BALANCE</small><b id="bb-accounts-real-balance">—</b><span>Active approved accounts</span></article><article><small>REAL EQUITY</small><b id="bb-accounts-real-equity">—</b><span>Includes live floating P/L</span></article><article><small>DEMO BALANCE</small><b id="bb-accounts-demo-balance">—</b><span>Virtual paper-trading funds</span></article><article><small>ACTIVE ACCOUNTS</small><b id="bb-accounts-active-count">—</b><span>Real + Demo accounts</span></article></div>'+
- '<div class="bb-accounts-controlbar"><div class="bb-account-tabs" role="tablist" aria-label="Account type filters"><button type="button" class="active" data-account-mode="real" role="tab" aria-selected="true">REAL <span id="count-real">0</span></button><button type="button" data-account-mode="demo" role="tab" aria-selected="false">DEMO <span id="count-demo">0</span></button><button type="button" data-account-mode="archived" role="tab" aria-selected="false">ARCHIVED <span id="count-archived">0</span></button></div>'+
- '<div class="bb-accounts-quick-actions"><label class="bb-accounts-select-wrap"><span>QUICK ACTION ACCOUNT</span><select id="bb-accounts-action-select" aria-label="Select a Real account for quick actions"><option value="">Select a Real account</option></select></label><button type="button" class="bb-accounts-btn primary" data-account-tool="deposit" data-account-quick data-account-id="" disabled>Deposit</button><button type="button" class="bb-accounts-btn outline" data-account-tool="withdraw" data-account-quick data-account-id="" disabled>Withdraw</button><button type="button" class="bb-accounts-btn soft" data-account-tool="transfer" data-account-quick data-account-id="" disabled>Transfer</button></div></div>'+
+ '<nav class="bb-account-tabs bb-account-filter-tabs" role="tablist" aria-label="Account type filters"><button type="button" class="active" data-account-mode="real" role="tab" aria-selected="true">REAL <span id="count-real">0</span></button><button type="button" data-account-mode="demo" role="tab" aria-selected="false">DEMO <span id="count-demo">0</span></button><button type="button" data-account-mode="archived" role="tab" aria-selected="false">ARCHIVED <span id="count-archived">0</span></button></nav>'+
  '<div class="bb-accounts-list-head"><div><span class="bb-accounts-eyebrow">YOUR PORTFOLIO</span><h3 id="bb-account-list-title">Real Accounts</h3></div><span class="bb-accounts-platform">BIGBULLS TRADING PLATFORM</span></div>'+
  '<div id="my-trading-accounts" class="bb-accounts-grid"><div class="bb-accounts-loading">Loading secure account records…</div></div>'+
  '<section id="bb-account-tools" class="client-panel bb-account-tools" hidden></section>'+
@@ -1202,11 +1201,11 @@ async function loadClientTradingAccounts(){
  put("bb-accounts-real-equity",money(realActive.reduce((s,x)=>s+Number(x.equity||0),0)));
  put("bb-accounts-demo-balance",money(demoActive.reduce((s,x)=>s+Number(x.balance||0),0)));
  put("bb-accounts-active-count",String(realActive.length+demoActive.length));
- put("count-real",String(all.filter(x=>x.account_mode==="real").length));
+ put("count-real",String(all.filter(x=>x.account_mode==="real"&&!x.archived_at&&!x.deleted_at).length));
  put("count-demo",String(all.filter(x=>x.account_mode==="demo"&&!x.archived_at&&!x.deleted_at).length));
  put("count-archived",String(all.filter(x=>!!x.archived_at||!!x.deleted_at).length));
- const title=document.getElementById("bb-account-list-title");if(title)title.textContent=mode==="archived"?"Archived Accounts":mode==="real"?"Real Trading Accounts":"Demo Trading Accounts";
- const rows=all.filter(x=>mode==="archived"?(!!x.archived_at||!!x.deleted_at):mode==="real"?x.account_mode==="real":!x.archived_at&&!x.deleted_at&&x.account_mode===mode);
+ const title=document.getElementById("bb-account-list-title");if(title)title.textContent=mode==="archived"?"Archived Accounts":mode==="real"?"Active Real Accounts":"Demo Trading Accounts";
+ const rows=all.filter(x=>mode==="archived"?(!!x.archived_at||!!x.deleted_at):!x.archived_at&&!x.deleted_at&&x.account_mode===mode);
  if(!rows.length){box.innerHTML='<div class="bb-accounts-empty"><span>▦</span><h3>No '+esc(mode==="archived"?"archived":mode)+" accounts found</h3><p>Your accounts will appear here when they are created or approved.</p>"+(mode!=="archived"?'<button type="button" class="bb-accounts-btn primary" data-account-wizard>＋ Open New Account</button>':"")+'</div>';}
  else{
   box.innerHTML=rows.map(x=>{
