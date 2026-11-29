@@ -422,3 +422,118 @@ body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
     overflow-y:auto!important;overscroll-behavior:contain!important;
   }
 }
+
+
+/* BIGBULLS My Accounts — dedicated responsive account centre */
+#app-shell .bb-institutional-portal .bb-accounts-page.accounts-workspace{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:17px!important;width:100%!important;min-width:0!important;margin:0!important;padding:0!important}
+#app-shell .bb-accounts-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:3px 0}
+#app-shell .bb-accounts-eyebrow{display:block;color:#1769e8;font-size:9px;font-weight:900;letter-spacing:.16em;text-transform:uppercase}
+#app-shell .bb-accounts-heading h2{margin:5px 0 4px;color:#102a4c;font-size:clamp(23px,3vw,30px);font-weight:850;letter-spacing:-.045em}
+#app-shell .bb-accounts-heading p{margin:0;color:#718096;font-size:12px;line-height:1.55}
+#app-shell .bb-accounts-new-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 16px;border:1px solid #1769e8;border-radius:10px;background:#1769e8;color:#fff;font-size:11px;font-weight:850;box-shadow:0 5px 14px #1769e822;cursor:pointer}
+#app-shell .bb-accounts-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#app-shell .bb-accounts-summary article{min-width:0;padding:14px 15px;border:1px solid #e0e9f5;border-radius:13px;background:linear-gradient(145deg,#fff,#f7faff);box-shadow:0 5px 18px #173a6508}
+#app-shell .bb-accounts-summary small{display:block;color:#718096;font-size:9px;font-weight:850;letter-spacing:.1em}
+#app-shell .bb-accounts-summary b{display:block;margin:6px 0 2px;color:#15365f;font-size:clamp(14px,1.6vw,19px);font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#app-shell .bb-accounts-summary span{display:block;color:#8a98aa;font-size:9px}
+#app-shell .bb-accounts-controlbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px;background:#fff;border:1px solid #e1eaf5;border-radius:14px;box-shadow:0 5px 16px #15365f08}
+#app-shell .bb-accounts-page .bb-account-tabs{display:flex!important;align-items:center;gap:5px!important;position:static!important;margin:0!important;padding:4px!important;border:1px solid #e4ecf6!important;border-radius:11px!important;background:#f7faff!important;flex:0 0 auto}
+#app-shell .bb-accounts-page .bb-account-tabs button{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#60728b;font-size:9px;font-weight:900;letter-spacing:.07em;white-space:nowrap;cursor:pointer}
+#app-shell .bb-accounts-page .bb-account-tabs button.active{border-color:#1769e8;background:#1769e8;color:#fff;box-shadow:0 3px 9px #1769e82b}
+#app-shell .bb-accounts-page .bb-account-tabs button span{font-size:9px;opacity:.82}
+#app-shell .bb-accounts-quick-actions{display:flex;align-items:end;justify-content:flex-end;gap:7px;flex:1 1 430px;min-width:0;flex-wrap:wrap}
+#app-shell .bb-accounts-select-wrap{display:grid;gap:4px;min-width:175px;flex:1 1 200px;margin:0!important}
+#app-shell .bb-accounts-select-wrap span{color:#7d8ba0;font-size:8px;font-weight:900;letter-spacing:.1em}
+#app-shell .bb-accounts-select-wrap select{width:100%;height:36px;padding:0 9px;border:1px solid #d8e3f0;border-radius:8px;background:#fff;color:#18365b;font-size:10px;font-weight:700}
+#app-shell .bb-accounts-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:35px;padding:8px 11px;border:1px solid transparent;border-radius:8px;font-size:10px;font-weight:850;text-decoration:none;white-space:nowrap;cursor:pointer}
+#app-shell .bb-accounts-btn.primary{background:#1769e8;border-color:#1769e8;color:#fff}
+#app-shell .bb-accounts-btn.outline{background:#fff;border-color:#1769e8;color:#1769e8}
+#app-shell .bb-accounts-btn.soft{background:#edf5ff;border-color:#d9e9ff;color:#1a5eb7}
+#app-shell .bb-accounts-btn.ghost{background:#f7faff;border-color:#e3ebf5;color:#425a78}
+#app-shell .bb-accounts-btn.terminal{background:#102d54;border-color:#102d54;color:#fff}
+#app-shell .bb-accounts-btn:disabled{opacity:.42;cursor:not-allowed}
+#app-shell .bb-accounts-list-head{display:flex;align-items:end;justify-content:space-between;gap:10px;padding:0 2px}
+#app-shell .bb-accounts-list-head h3{margin:3px 0 0;color:#132f53;font-size:17px;font-weight:850}
+#app-shell .bb-accounts-platform{padding:6px 9px;border:1px solid #dce8f6;border-radius:7px;background:#f4f8ff;color:#55708f;font-size:8px;font-weight:850;letter-spacing:.07em}
+#app-shell .bb-accounts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;min-width:0}
+#app-shell .bb-accounts-loading,#app-shell .bb-accounts-error,#app-shell .bb-accounts-empty{grid-column:1/-1;padding:28px 18px;border:1px dashed #d5e1ef;border-radius:13px;background:#fff;color:#718096;text-align:center;font-size:12px}
+#app-shell .bb-accounts-error{color:#b42336;border-color:#f2cbd1}
+#app-shell .bb-accounts-empty span{display:block;margin-bottom:8px;color:#1769e8;font-size:23px}
+#app-shell .bb-accounts-empty h3{margin:0 0 5px;color:#17375d;font-size:15px}
+#app-shell .bb-accounts-empty p{margin:0 0 14px;color:#7b8ba0;font-size:11px}
+#app-shell .bb-accounts-grid .bb-account-card{display:flex!important;flex-direction:column!important;gap:12px!important;min-width:0!important;margin:0!important;padding:15px!important;border:1px solid #dfe8f4!important;border-radius:14px!important;background:#fff!important;box-shadow:0 7px 20px #15365f0a!important}
+#app-shell .bb-accounts-grid .bb-account-card.is-real{border-top:3px solid #1769e8!important}
+#app-shell .bb-accounts-grid .bb-account-card.is-demo{border-top:3px solid #6c63d9!important}
+#app-shell .bb-account-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+#app-shell .bb-account-card-title{min-width:0;flex:1}
+#app-shell .bb-account-card-tags{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+#app-shell .bb-account-type,#app-shell .bb-account-platform,#app-shell .bb-account-status{display:inline-flex;align-items:center;padding:4px 7px;border-radius:6px;font-size:8px;font-weight:900;letter-spacing:.06em}
+#app-shell .bb-account-type.real{background:#eaf3ff;color:#155cb5}
+#app-shell .bb-account-type.demo{background:#f0edff;color:#5b4bb2}
+#app-shell .bb-account-type.archived{background:#eef2f6;color:#617188}
+#app-shell .bb-account-card-title h3{margin:0 0 3px;color:#143357;font-size:14px;font-weight:850;overflow-wrap:anywhere}
+#app-shell .bb-account-card-title>small{color:#8b98aa;font-size:9px}
+#app-shell .bb-account-idbox{display:grid;justify-items:end;gap:3px;flex:0 0 auto}
+#app-shell .bb-account-idbox small{color:#91a0b3;font-size:7px;font-weight:900;letter-spacing:.1em}
+#app-shell .bb-account-idbox b{color:#254a76;font-size:10px;font-variant-numeric:tabular-nums}
+#app-shell .bb-account-idbox button{padding:0;border:0;background:none;color:#1769e8;font-size:9px;font-weight:800;cursor:pointer}
+#app-shell .bb-account-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:11px;border:1px solid #e7eef7;border-radius:10px;background:#f8fbff}
+#app-shell .bb-account-metrics>div{display:grid;gap:3px;min-width:0}
+#app-shell .bb-account-metrics small{color:#8392a6;font-size:8px;font-weight:850;letter-spacing:.08em}
+#app-shell .bb-account-metrics b{color:#17395f;font-size:13px;font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#app-shell .bb-account-metrics em{font-size:8px;font-style:normal;font-weight:800}
+#app-shell .bb-account-metrics em.positive{color:#0b8b69}
+#app-shell .bb-account-metrics em.negative{color:#d04458}
+#app-shell .bb-account-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:2px}
+#app-shell .bb-account-card-actions .bb-accounts-btn{flex:0 0 auto}
+#app-shell .bb-account-pending,#app-shell .bb-account-readonly{color:#7c8ba0;font-size:10px;font-weight:750;padding:7px 2px}
+#app-shell .bb-accounts-note{margin:0;color:#8794a6;font-size:9px;line-height:1.6}
+@media(max-width:1100px){
+ #app-shell .bb-accounts-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app-shell .bb-accounts-grid{grid-template-columns:minmax(0,1fr)}
+ #app-shell .bb-accounts-controlbar{align-items:stretch}
+ #app-shell .bb-accounts-quick-actions{justify-content:flex-start;flex:1 1 100%}
+}
+@media(max-width:640px){
+ #app-shell .bb-accounts-heading{align-items:stretch}
+ #app-shell .bb-accounts-new-btn{width:100%}
+ #app-shell .bb-accounts-summary{gap:7px}
+ #app-shell .bb-accounts-summary article{padding:11px}
+ #app-shell .bb-accounts-summary b{font-size:14px}
+ #app-shell .bb-accounts-controlbar{padding:9px}
+ #app-shell .bb-accounts-page .bb-account-tabs{width:100%;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #app-shell .bb-accounts-page .bb-account-tabs button{justify-content:center;padding:9px 4px;font-size:8px}
+ #app-shell .bb-accounts-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ #app-shell .bb-accounts-select-wrap{grid-column:1/-1;min-width:0}
+ #app-shell .bb-accounts-quick-actions .bb-accounts-btn{width:100%}
+ #app-shell .bb-accounts-list-head{align-items:flex-start}
+ #app-shell .bb-accounts-platform{display:none}
+ #app-shell .bb-account-card-head{flex-wrap:wrap}
+ #app-shell .bb-account-idbox{align-items:start;justify-items:start}
+ #app-shell .bb-account-card-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ #app-shell .bb-account-card-actions .bb-accounts-btn{width:100%;min-width:0}
+}
+@media(max-width:380px){
+ #app-shell .bb-accounts-summary{grid-template-columns:1fr 1fr}
+ #app-shell .bb-account-metrics{gap:6px}
+ #app-shell .bb-account-metrics b{font-size:11px}
+ #app-shell .bb-account-card-actions{grid-template-columns:1fr 1fr}
+}
+
+/* Sidebar: 260px fixed desktop rail, off-canvas drawer through 1024px. */
+#app-shell .bb-institutional-portal{display:flex!important;align-items:stretch!important;min-height:100vh!important;width:100%!important}
+#app-shell .bb-institutional-portal>.sidebar{width:260px!important;min-width:260px!important;max-width:260px!important;flex:0 0 260px!important;position:sticky!important;top:0!important;left:auto!important;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;transform:none!important;overflow:hidden!important}
+#app-shell .bb-institutional-portal>.main-wrapper{width:calc(100% - 260px)!important;max-width:none!important;min-width:0!important;flex:1 1 0!important;margin:0!important;overflow-x:clip!important}
+#app-shell .bb-institutional-portal>.sidebar .nav-scroll{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important}
+@media(max-width:1024px){
+ #app-shell .bb-institutional-portal>.sidebar{position:fixed!important;inset:0 auto 0 0!important;width:min(290px,86vw)!important;min-width:min(290px,86vw)!important;max-width:min(290px,86vw)!important;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;z-index:70!important;transform:translateX(-105%)!important;transition:transform .25s ease!important;overflow:hidden!important;box-shadow:18px 0 42px #0b24402b!important}
+ #app-shell .bb-institutional-portal>.sidebar.open{transform:translateX(0)!important}
+ #app-shell .bb-institutional-portal>.main-wrapper{width:100%!important;max-width:100%!important;margin:0!important;min-width:0!important}
+ #app-shell .bb-institutional-portal .mobile-menu-btn{display:inline-flex!important;align-items:center;justify-content:center}
+ #app-shell .bb-institutional-portal>.sidebar .nav-scroll{min-height:0!important;overflow-y:auto!important}
+ #app-shell .bb-institutional-portal .sidebar-overlay:not(.hidden){position:fixed!important;inset:0!important;z-index:65!important;background:rgba(10,25,45,.54)!important;backdrop-filter:blur(2px)}
+}
+@media(min-width:1025px){
+ #app-shell .bb-institutional-portal .mobile-menu-btn{display:none!important}
+ #app-shell .bb-institutional-portal>.sidebar.open{transform:none!important}
+}
