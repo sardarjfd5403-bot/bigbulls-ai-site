@@ -1207,7 +1207,16 @@ async function showAccountTool(id,action){
  box.hidden=true;box.dataset.accountId=id;box.dataset.accountTool=action;
  const heading=esc(account.display_name||account.account_type)+" · #"+esc(account.account_number);
  const showTool=(label,content)=>{body.innerHTML='<div class="bb-account-tool-modal"><span class="accounts-kicker">'+label+'</span><h2>'+heading+'</h2>'+content+'<button type="button" class="copy-wallet" data-account-info-back="'+esc(id)+'">Back to account details</button></div>';showModal();};
- if(action==="trades"){showTool("TRADING HISTORY",'<div class="empty-state">No B-Book REAL or BigBulls DEMO trading history is available yet.</div>');return;}
+ if(action==="trades"){
+  showTool("TRADING HISTORY",'<div id="bb-account-trading-history" class="wallet-history">Loading original execution records…</div>');
+  const real=String(account.account_mode||"").toLowerCase()==="real";
+  const result=real?await sb.from("bb_bbook_positions").select("id,symbol,side,quantity,entry_price,mark_price,stop_loss,take_profit,floating_pnl,realized_pnl,status,close_reason,opened_at,closed_at").eq("user_id",user.id).eq("account_id",id).order("opened_at",{ascending:false}).limit(500):await sb.from("bb_paper_execution_trades").select("id,symbol,side,quantity,entry_price,mark_price,exit_price,stop_loss,take_profit,unrealized_pnl,realized_pnl,status,close_reason,opened_at,closed_at").eq("user_id",user.id).eq("account_id",id).order("opened_at",{ascending:false}).limit(500);
+  const list=document.getElementById("bb-account-trading-history");if(!list)return;
+  if(result.error){list.innerHTML='<div class="notice error">Trading history unavailable: '+esc(result.error.message)+'</div>';return;}
+  const trades=result.data||[];
+  list.innerHTML=trades.length?trades.map(x=>{const closed=String(x.status||"").toUpperCase()!=="OPEN",pnl=Number(closed?x.realized_pnl:(x.floating_pnl??x.unrealized_pnl)||0),exit=x.exit_price??x.mark_price;return '<article class="admin-row"><span><b>'+esc(x.symbol)+' · '+esc(String(x.side||"").toUpperCase())+' · '+Number(x.quantity||0).toFixed(2)+' lots</b><small>Entry '+Number(x.entry_price||0).toFixed(5)+' · '+(closed?"Exit "+Number(exit||0).toFixed(5):"Mark "+Number(exit||0).toFixed(5))+'</small><small>'+new Date(x.opened_at).toLocaleString()+(x.closed_at?" → "+new Date(x.closed_at).toLocaleString():" · Open")+(x.close_reason?" · "+esc(x.close_reason):"")+(Number(x.stop_loss)>0?" · SL "+Number(x.stop_loss):"")+(Number(x.take_profit)>0?" · TP "+Number(x.take_profit):"")+'</small></span><b class="'+(pnl>=0?"text-bullGreen":"text-bullRed")+'">'+(pnl>=0?"+":"")+"$"+pnl.toFixed(2)+' · '+(closed?"CLOSED":"OPEN")+'</b></article>';}).join(""):'<div class="empty-state">No execution records are stored for this account yet.</div>';
+  return;
+ }
  if(action==="transactions"){
   showTool("TRANSACTION HISTORY",'<p>Complete deposit, withdrawal and transfer history across all your BIGBULLS accounts.</p><div id="bb-account-transactions">Loading…</div>');
   const [wallets,accountTransfers,fundTransfers,ledger]=await Promise.all([
