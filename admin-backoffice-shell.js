@@ -2,6 +2,7 @@
 "use strict";
 const STYLE_ID="bb-admin-shell-style";
 const ROOT_ID="bb-admin-shell";
+let bbookRealtimeChannel=null,bbookRefreshInterval=null,bbookRealtimeRetry=null;
 const GROUPS=[
  {id:"overview",label:"Overview",icon:"▦",match:/^overview|^admin workspace|^operations control centre|^payment review|^product access|^market data|^broker execution/i},
  {id:"clients",label:"Client Operations",icon:"♙",match:/client & trading account|portal account requests|client account/i},
@@ -172,14 +173,23 @@ function decorate(){
    }catch(err){status.textContent="Not saved: "+(err?.message||"Unknown error");}
    finally{button.disabled=false;}
  });
- const adminBbookRealtime=bbookClient();
- if(adminBbookRealtime?.channel){
-   adminBbookRealtime.channel("bb-bbook-admin-live")
+ function startBbookRealtime(){
+   const client=bbookClient();if(!client?.channel||bbookRealtimeChannel)return;
+   const channel=client.channel("bb-bbook-admin-live")
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_positions"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_pool"},()=>refreshBbook())
-    .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_ledger"},()=>refreshBbook())
-    .subscribe();
+    .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_ledger"},()=>refreshBbook());
+   bbookRealtimeChannel=channel;
+   channel.subscribe(status=>{
+     if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
+       if(bbookRealtimeChannel===channel)bbookRealtimeChannel=null;
+       if(document.getElementById(ROOT_ID)&&!bbookRealtimeRetry){
+         bbookRealtimeRetry=window.setTimeout(()=>{bbookRealtimeRetry=null;startBbookRealtime();},5000);
+       }
+     }
+   });
  }
+ startBbookRealtime();
  bbookPane.querySelector("[data-bb-bbook-enable]").addEventListener("click",async()=>{
    const button=bbookPane.querySelector("[data-bb-bbook-enable]"),status=bbookPane.querySelector("[data-bb-bbook-settings-status]");
    button.disabled=true;status.textContent="Checking regulatory, liquidity, settlement and reconciliation readiness…";
@@ -208,7 +218,8 @@ function decorate(){
  }
  activate("overview");
  refreshBbook();
- window.setInterval(()=>{if(document.getElementById(ROOT_ID))refreshBbook();},15000);
+ if(bbookRefreshInterval)window.clearInterval(bbookRefreshInterval);
+ bbookRefreshInterval=window.setInterval(()=>{if(document.getElementById(ROOT_ID)&&bbookPane.classList.contains("is-active"))refreshBbook();},30000);
  top.querySelector("[data-bb-admin-notice]").addEventListener("click",()=>{
    const existing=document.getElementById("bb-admin-notice-dialog");if(existing){existing.remove();return;}
    const d=document.createElement("section");d.id="bb-admin-notice-dialog";d.className="client-panel";d.style.marginTop="12px";
@@ -229,7 +240,14 @@ function decorate(){
    });
  });
 }
-const observer=new MutationObserver(()=>{if(document.getElementById("client-page")&&!document.getElementById(ROOT_ID))decorate();});
+const observer=new MutationObserver(()=>{
+ if(!document.getElementById(ROOT_ID)){
+  if(bbookRealtimeChannel){const c=window.__bbSupabaseClient;if(c?.removeChannel)c.removeChannel(bbookRealtimeChannel);bbookRealtimeChannel=null;}
+  if(bbookRefreshInterval){window.clearInterval(bbookRefreshInterval);bbookRefreshInterval=null;}
+  if(bbookRealtimeRetry){window.clearTimeout(bbookRealtimeRetry);bbookRealtimeRetry=null;}
+ }
+ if(document.getElementById("client-page")&&!document.getElementById(ROOT_ID))decorate();
+});
 observer.observe(document.documentElement,{childList:true,subtree:true});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",decorate);else decorate();
 })();
