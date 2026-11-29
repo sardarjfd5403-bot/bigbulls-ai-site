@@ -463,13 +463,13 @@ body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
 #app-shell .bb-accounts-empty p{margin:0 0 14px;color:#7b8ba0;font-size:11px}
 #app-shell .bb-accounts-grid .bb-account-card{display:flex!important;flex-direction:column!important;gap:12px!important;min-width:0!important;margin:0!important;padding:15px!important;border:1px solid #dfe8f4!important;border-radius:14px!important;background:#fff!important;box-shadow:0 7px 20px #15365f0a!important}
 #app-shell .bb-accounts-grid .bb-account-card.is-real{border-top:3px solid #1769e8!important}
-#app-shell .bb-accounts-grid .bb-account-card.is-demo{border-top:3px solid #6c63d9!important}
+#app-shell .bb-accounts-grid .bb-account-card.is-demo{border-top:3px solid #3b82f6!important}
 #app-shell .bb-account-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
 #app-shell .bb-account-card-title{min-width:0;flex:1}
 #app-shell .bb-account-card-tags{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:7px}
 #app-shell .bb-account-type,#app-shell .bb-account-platform,#app-shell .bb-account-status{display:inline-flex;align-items:center;padding:4px 7px;border-radius:6px;font-size:8px;font-weight:900;letter-spacing:.06em}
 #app-shell .bb-account-type.real{background:#eaf3ff;color:#155cb5}
-#app-shell .bb-account-type.demo{background:#f0edff;color:#5b4bb2}
+#app-shell .bb-account-type.demo{background:#eaf3ff;color:#155cb5}
 #app-shell .bb-account-type.archived{background:#eef2f6;color:#617188}
 #app-shell .bb-account-card-title h3{margin:0 0 3px;color:#143357;font-size:14px;font-weight:850;overflow-wrap:anywhere}
 #app-shell .bb-account-card-title>small{color:#8b98aa;font-size:9px}
