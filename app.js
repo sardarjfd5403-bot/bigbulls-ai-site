@@ -157,7 +157,7 @@ function hideApp(){
  updateHeader();
  if(body)closeModal();
 }
-function isAdmin(){const primaryOwner=String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";return primaryOwner||window.__bbAdminAccess===true;}
+function isAdmin(){const email=String(user?.email||window.__bbUserEmail||"").trim().toLowerCase();return email==="sardarjfd5403@gmail.com";}
 function showFinancialNotice(row){
  if(!row||!["approved","rejected","processing","completed"].includes(row.status))return;
  const node=document.createElement("div");node.className="bb-financial-toast";
@@ -381,6 +381,7 @@ function renderInstitutionalClientPortal(name){
   {label:"NETWORK & ECOSYSTEM",items:[["partner","IB Partner Portal","♧"],["trading-central","Trading Central","◇"],["services","Client Services","?"],["support","Support Hub","↗"]]},
   {label:"PROFILE & SECURITY",items:[["profile","My Profile","◉"],["verification","KYC Verification","✓"],["settings","Security & Settings","⚙"],["downloads","My Downloads","↓"]]}
  ];
+ if(isAdmin())groups.push({label:"ADMINISTRATION",items:[["admin","Admin Panel","⚙"]]});
  const subtitles={
   accounts:"Manage Real and Demo accounts, balances and live equity",
   terminal:"Open your authenticated BIGBULLS trading terminal",
@@ -398,7 +399,8 @@ function renderInstitutionalClientPortal(name){
   profile:"Personal details and account information",
   verification:"Identity verification and KYC status",
   settings:"Password and account security settings",
-  downloads:"Your available platform downloads"
+  downloads:"Your available platform downloads",
+  admin:"Secure BIGBULLS back-office, liquidity pool and dealing controls"
  };
  const nav=groups.map(g=>'<div class="nav-group-label">'+g.label+'</div>'+g.items.map(item=>'<button type="button" class="nav-btn portal-nav-button '+(activePage===item[0]?"active":"")+'" data-page="'+item[0]+'"><span class="nav-left"><span class="portal-nav-icon">'+item[2]+'</span><span>'+item[1]+'</span></span></button>').join("")).join("");
  const initial=esc((name||"C").slice(0,1).toUpperCase());
@@ -415,7 +417,7 @@ function renderInstitutionalClientPortal(name){
   '<div class="main-wrapper"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-btn" data-sidebar-toggle aria-label="Open navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><div style="min-width:0"><div id="topbar-title" class="page-heading">'+pageTitle+'</div><div id="topbar-sub" class="page-sub">'+pageSub+'</div></div></div>'+
    '<div class="topbar-right"><span class="portal-topbar-status" id="bb-realtime-indicator" data-state="connecting"><i></i><span>Connecting live updates…</span></span><div class="equity-chip"><small>WALLET BALANCE</small><b id="header-wallet-balance">Loading…</b></div><button type="button" class="search-trigger" data-page="terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="hide-sm">Open WebTrader</span></button>'+
    '<div class="header-pop-wrap"><button type="button" class="icon-btn" data-notification-toggle aria-expanded="false" aria-label="Notifications">♧<span class="notif-dot"></span></button><div class="header-popover" id="client-notification-panel" hidden><b>Notification Centre</b><p>Loading notifications…</p></div></div>'+
-   '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden><button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
+   '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden>'+(isAdmin()?'<button type="button" data-page="admin">Admin Panel</button>':'')+'<button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
    '<main class="content-container"><div id="client-page">'+pageContent(activePage,name)+'</div></main>'+
   '</div></div>';
  const root=document.getElementById("bb-institutional-portal");
@@ -437,7 +439,7 @@ function renderInstitutionalClientPortal(name){
 function renderApp(){
 
  const meta=user.user_metadata||{},name=meta.full_name||user.email?.split("@")[0]||"Client";
- if(!isAdmin()){renderInstitutionalClientPortal(name);return;}
+ renderInstitutionalClientPortal(name);return;
  ensureInstitutionalClientStyles(false);
  const groups=[
  {id:"profile",label:"Profile details",icon:"◉",items:[["profile","Profile information","Manage your personal details"],["verification","KYC verification","Identity verification and status"],["settings","Security & settings","Password and account security"],["downloads","Downloads","Your available platform files"]]},
