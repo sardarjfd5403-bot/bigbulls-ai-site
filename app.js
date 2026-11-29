@@ -143,6 +143,7 @@ function loginForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>
 function message(t,bad){let el=body.querySelector("[data-msg]");if(!el){el=document.createElement("div");el.dataset.msg="";body.append(el);}el.className="notice auth-message"+(bad?" error":"");el.textContent=t;}
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
+ document.body.classList.remove("bb-v3-active");
  if(financialRetryTimer){window.clearTimeout(financialRetryTimer);financialRetryTimer=null;}
  if(financialChannel&&sb){try{sb.removeChannel(financialChannel);}catch(error){console.warn("Realtime channel cleanup failed:",error);}financialChannel=null;financialChannelUserId=null;}
  window.dispatchEvent(new CustomEvent("bb:portal-signed-out"));
@@ -371,6 +372,7 @@ function ensureInstitutionalClientStyles(enabled){
  }else if(!enabled&&link){link.remove();}
 }
 function renderInstitutionalClientPortal(name){
+ document.body.classList.add("bb-v3-active");
  ensureInstitutionalClientStyles(true);
  const groups=[
   {label:"TRADING & ACCOUNTS",items:[["accounts","My Accounts","▦"],["terminal","WebTrader MT5","⌁"],["portfolio","Portfolio Analytics","◫"],["orders","Orders & History","↗"]]},
