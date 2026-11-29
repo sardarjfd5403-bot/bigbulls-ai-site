@@ -709,3 +709,21 @@ body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
     flex:0 0 32px!important;border-radius:50%!important;
   }
 }
+
+
+/* My Accounts: remove the large quick-action panel; filters remain compact and unboxed. */
+#app-shell .bb-accounts-page .bb-account-filter-tabs{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ flex-wrap:wrap!important;gap:8px!important;width:100%!important;
+ margin:0 0 8px!important;padding:0!important;border:0!important;
+ border-radius:0!important;background:transparent!important;box-shadow:none!important;
+}
+#app-shell .bb-accounts-page .bb-account-filter-tabs button{
+ min-height:38px!important;padding:9px 15px!important;border:1px solid #dce6f3!important;
+ border-radius:9px!important;background:#fff!important;color:#52657f!important;
+ font-size:12px!important;font-weight:850!important;
+}
+#app-shell .bb-accounts-page .bb-account-filter-tabs button.active{
+ background:#1769e8!important;border-color:#1769e8!important;color:#fff!important;
+}
+#app-shell .bb-accounts-page .bb-account-filter-tabs button span{font-size:11px!important}
