@@ -352,7 +352,7 @@ function ensureInstitutionalClientStyles(enabled){
  if(enabled&&!link){
   link=document.createElement("link");
   link.id=id;link.rel="stylesheet";
-  link.href="/institutional-client-portal.css?v=20261129-accounts-filter-clean1";
+  link.href="/institutional-client-portal.css?v=20261129-real-summary-only1";
   document.head.appendChild(link);
  }else if(!enabled&&link){link.remove();}
 }
@@ -544,7 +544,7 @@ function pageContent(p,name){
  if(p==="dashboard")return '<div class="welcome-row"><div><h3>Welcome back, '+esc(name)+'</h3><p>Your brokerage services, wallet and trading tools in one terminal.</p></div><span class="client-status">● CUSTOMER ACCOUNT</span></div><div class="client-stats">'+stat("ACCOUNT STATUS","ACTIVE","Secure sign-in connected")+stat("WALLET BALANCE","$0.00","Wallet ledger setup pending")+stat("TRADING ACCOUNTS","0","Create your first account")+stat("ECHO LICENSE","LOCKED","Premium purchase required")+'</div><div class="market-strip"><div><small>MARKET DESK</small><b><i></i> DATA CONNECTION PENDING</b></div><span>FOREX</span><span>GOLD</span><span>CRYPTO</span><span>INDICES</span><span class="market-pulse">● MONITORING</span></div><h3 class="client-section-title">Your brokerage services</h3><div class="service-grid">'+tile("accounts","▤","Trading Accounts","Create and manage platform accounts","Free")+tile("wallet","◇","Wallet & Payments","Deposit and withdrawal workspace","Free")+tile("market-analysis","⌁","Market Desk","Multi-asset market workspace","Free")+tile("signals","↗","Live Signals","Signal feed and trade ideas","Open")+tile("learning","▣","Learning Centre","Lessons, sessions and resources","Free")+tile("services","✧","Client Services","Account and customer services","Explore")+tile("portfolio","◫","Portfolio","Account performance overview","Open")+tile("echo-system","⬡","Echo System","Premium AI trading software","PRO LOCKED")+'</div><div class="client-banner"><div><small>PREMIUM SOFTWARE · $199 ONE TIME</small><h3>BIGBULLS AI Echo System</h3><p>Private download is unlocked only after verified payment and license activation.</p></div><button data-page="echo-system">View package</button></div>';
  if(p==="accounts")return '<section class="bb-accounts-page accounts-workspace" aria-label="My trading accounts">'+
  '<header class="bb-accounts-heading"><div><span class="bb-accounts-eyebrow">BIGBULLS GLOBAL MARKET · ACCOUNT CENTRE</span><h2>My Accounts</h2><p>Manage your Real and Demo trading accounts, balances and funding actions.</p></div><button type="button" class="bb-accounts-new-btn" data-account-wizard>＋ Open New Account</button></header>'+
- '<div class="bb-accounts-summary" aria-live="polite"><article><small>REAL BALANCE</small><b id="bb-accounts-real-balance">—</b><span>Active approved accounts</span></article><article><small>REAL EQUITY</small><b id="bb-accounts-real-equity">—</b><span>Includes live floating P/L</span></article><article><small>DEMO BALANCE</small><b id="bb-accounts-demo-balance">—</b><span>Virtual paper-trading funds</span></article><article><small>ACTIVE ACCOUNTS</small><b id="bb-accounts-active-count">—</b><span>Real + Demo accounts</span></article></div>'+
+ '<div class="bb-accounts-summary bb-real-summary-only" aria-live="polite"><article><small>TOTAL REAL ACCOUNTS BALANCE</small><b id="bb-accounts-real-balance">—</b><span>Combined balance of active approved Real accounts</span></article><article><small>ACTIVE REAL ACCOUNTS</small><b id="bb-accounts-active-count">—</b><span>Approved, non-archived Real accounts</span></article></div>'+
  '<nav class="bb-account-tabs bb-account-filter-tabs" role="tablist" aria-label="Account type filters"><button type="button" class="active" data-account-mode="real" role="tab" aria-selected="true">REAL <span id="count-real">0</span></button><button type="button" data-account-mode="demo" role="tab" aria-selected="false">DEMO <span id="count-demo">0</span></button><button type="button" data-account-mode="archived" role="tab" aria-selected="false">ARCHIVED <span id="count-archived">0</span></button></nav>'+
  '<div class="bb-accounts-list-head"><div><span class="bb-accounts-eyebrow">YOUR PORTFOLIO</span><h3 id="bb-account-list-title">Real Accounts</h3></div><span class="bb-accounts-platform">BIGBULLS TRADING PLATFORM</span></div>'+
  '<div id="my-trading-accounts" class="bb-accounts-grid"><div class="bb-accounts-loading">Loading secure account records…</div></div>'+
@@ -1198,9 +1198,7 @@ async function loadClientTradingAccounts(){
  const money=(n,c="USD")=>esc(c)+" "+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
  put("bb-accounts-real-balance",money(realActive.reduce((s,x)=>s+Number(x.balance||0),0)));
- put("bb-accounts-real-equity",money(realActive.reduce((s,x)=>s+Number(x.equity||0),0)));
- put("bb-accounts-demo-balance",money(demoActive.reduce((s,x)=>s+Number(x.balance||0),0)));
- put("bb-accounts-active-count",String(realActive.length+demoActive.length));
+ put("bb-accounts-active-count",String(realActive.length));
  put("count-real",String(all.filter(x=>x.account_mode==="real"&&!x.archived_at&&!x.deleted_at).length));
  put("count-demo",String(all.filter(x=>x.account_mode==="demo"&&!x.archived_at&&!x.deleted_at).length));
  put("count-archived",String(all.filter(x=>!!x.archived_at||!!x.deleted_at).length));
