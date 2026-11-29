@@ -1174,15 +1174,15 @@ if(activePage==="admin"&&isAdmin()){
  }
 async function loadClientTradingAccounts(){
  const box=document.getElementById("my-trading-accounts");if(!box||!sb||!user)return;
- box.textContent="Loading accounts…";
+ box.innerHTML='<div class="bb-accounts-loading">Loading secure account records…</div>';
  const {data,error}=await sb.from("trading_accounts").select("id,account_mode,account_number,account_type,currency,balance,credit_bonus,status,display_name,server_name,platform,requested_leverage,leverage_preference,swap_free,archived_at,deleted_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
- if(error){box.textContent="Trading accounts unavailable: "+error.message;return;}
+ if(error){box.innerHTML='<div class="bb-accounts-error">Trading accounts unavailable: '+esc(error.message)+'</div>';return;}
  const [{data:demoLedgers,error:demoLedgerError},{data:demoTrades,error:demoTradesError},{data:realPositions,error:realPositionsError}]=await Promise.all([
   sb.from("bb_paper_execution_accounts").select("account_id,virtual_balance").eq("user_id",user.id).eq("account_mode","demo"),
   sb.from("bb_paper_execution_trades").select("account_id,unrealized_pnl,status").eq("user_id",user.id).eq("account_mode","demo").eq("status","OPEN"),
   sb.from("bb_bbook_positions").select("account_id,floating_pnl,margin_used,status").eq("user_id",user.id).eq("account_mode","real").eq("status","OPEN")
  ]);
- if(demoLedgerError||demoTradesError||realPositionsError){box.textContent="Account balance / equity ledger unavailable: "+(demoLedgerError||demoTradesError||realPositionsError).message;return;}
+ if(demoLedgerError||demoTradesError||realPositionsError){box.innerHTML='<div class="bb-accounts-error">Account balance / equity ledger unavailable: '+esc((demoLedgerError||demoTradesError||realPositionsError).message)+'</div>';return;}
  const demoBalanceByAccount=new Map((demoLedgers||[]).map(x=>[x.account_id,Number(x.virtual_balance||0)]));
  const demoFloatingByAccount=new Map(),realFloatingByAccount=new Map(),realMarginByAccount=new Map();
  for(const trade of demoTrades||[])demoFloatingByAccount.set(trade.account_id,(demoFloatingByAccount.get(trade.account_id)||0)+Number(trade.unrealized_pnl||0));
@@ -1193,11 +1193,43 @@ async function loadClientTradingAccounts(){
   const creditBonus=demo?0:Number(x.credit_bonus||0),marginUsed=demo?null:(realMarginByAccount.get(x.id)||0);
   return {...x,balance,credit_bonus:creditBonus,floating_pnl:floating,equity:balance+creditBonus+floating,margin_used:marginUsed,free_margin:marginUsed===null?null:balance+creditBonus+floating-marginUsed,margin_level:marginUsed>0?(balance+creditBonus+floating)/marginUsed*100:null};
  });
- const mode=window.bbAccountMode||"real";
- const title=document.getElementById("bb-account-list-title");if(title)title.textContent=mode==="archived"?"Archived Accounts":mode==="real"?"My Real Accounts - active + archived":"My Demo Accounts";
- const rows=window.bbClientAccounts.filter(x=>mode==="archived"?(!!x.archived_at||!!x.deleted_at):mode==="real"?x.account_mode==="real":!x.archived_at&&!x.deleted_at&&x.account_mode===mode);
- if(!rows.length){box.innerHTML='<div class="empty-state">No '+(mode==="archived"?"archived":mode)+" accounts found.</div>";return;}
- box.innerHTML=rows.map(x=>'<div class="bb-account-card"><div class="bb-account-card-top"><div><small>'+esc(x.server_name||"BIGBULLS")+' · '+esc(String(x.account_mode||"real").toUpperCase())+(x.deleted_at?" · DELETED":x.archived_at?" · ARCHIVED":"")+'</small><h4>'+esc(x.display_name||x.account_type||"Trading account")+'</h4></div><div class="bb-account-card-head-actions"><span class="bb-account-number">#'+esc(x.account_number||"—")+'</span><button type="button" class="bb-account-info-btn" data-account-info="'+esc(x.id)+'" aria-label="View account details" title="Account information"><span aria-hidden="true">⚙</span></button></div></div><div class="bb-account-meta" hidden aria-hidden="true"></div><div class="bb-account-balance" style="display:flex;justify-content:space-between;align-items:center;margin:12px 0;padding:12px 14px;border:1px solid #E5E7EB;border-radius:12px;background:#F8FAFC"><span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#64748B">${x.account_mode==="demo"?"DEMO VIRTUAL BALANCE":"ACCOUNT BALANCE"}</span><strong style="font-size:18px;color:#181C25;font-variant-numeric:tabular-nums">${esc(x.currency||"USD")} ${Number(x.balance||0).toFixed(2)}</strong></div>'+((x.archived_at||x.deleted_at)?'':x.status==="approved"&&x.account_mode==="demo"?'<div class="bb-account-actions account-demo-actions"><button type="button" data-demo-balance="'+esc(x.id)+'" data-demo-operation="topup">＋ Add Demo Balance</button><button type="button" data-demo-balance="'+esc(x.id)+'" data-demo-operation="set">Set Demo Balance</button><a class="button button-primary" href="/terminal.html?v=20261129-history-realtime-fix&account_id='+encodeURIComponent(x.id)+'">Open in Terminal</a></div>':x.status==="approved"&&x.account_mode==="real"?'':x.status==="approved"?'<div class="notice">Demo account funding is managed separately with demo funds. Crypto deposits and cash withdrawals are available only on approved Real accounts.</div>':'<div class="notice">Awaiting Admin approval. Portal ID only; funding access is not available yet.</div>')+'<div class="bb-account-actions">'+(x.deleted_at?'<span class="bb-account-readonly">Deleted record · history only</span>':x.archived_at?'<button type="button" data-account-action="restore" data-account-id="'+esc(x.id)+'">Restore</button>':'<button type="button" data-account-action="rename" data-account-id="'+esc(x.id)+'">Rename</button><button type="button" data-account-action="archive" data-account-id="'+esc(x.id)+'">Archive</button>')+(x.deleted_at?'':'<button class="danger" type="button" data-account-action="delete" data-account-id="'+esc(x.id)+'">Delete</button>')+(x.status==="approved"&&!x.archived_at&&!x.deleted_at?'<a class="button button-primary" href="/terminal.html?v=20261129-history-realtime-fix&account_id='+encodeURIComponent(x.id)+'">Open in Terminal</a>':'')+'</div></div>').join("");
+ const all=window.bbClientAccounts,mode=window.bbAccountMode||"real";
+ const realActive=all.filter(x=>x.account_mode==="real"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at);
+ const demoActive=all.filter(x=>x.account_mode==="demo"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at);
+ const money=(n,c="USD")=>esc(c)+" "+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+ put("bb-accounts-real-balance",money(realActive.reduce((s,x)=>s+Number(x.balance||0),0)));
+ put("bb-accounts-real-equity",money(realActive.reduce((s,x)=>s+Number(x.equity||0),0)));
+ put("bb-accounts-demo-balance",money(demoActive.reduce((s,x)=>s+Number(x.balance||0),0)));
+ put("bb-accounts-active-count",String(realActive.length+demoActive.length));
+ put("count-real",String(all.filter(x=>x.account_mode==="real").length));
+ put("count-demo",String(all.filter(x=>x.account_mode==="demo"&&!x.archived_at&&!x.deleted_at).length));
+ put("count-archived",String(all.filter(x=>!!x.archived_at||!!x.deleted_at).length));
+ const title=document.getElementById("bb-account-list-title");if(title)title.textContent=mode==="archived"?"Archived Accounts":mode==="real"?"Real Trading Accounts":"Demo Trading Accounts";
+ const rows=all.filter(x=>mode==="archived"?(!!x.archived_at||!!x.deleted_at):mode==="real"?x.account_mode==="real":!x.archived_at&&!x.deleted_at&&x.account_mode===mode);
+ if(!rows.length){box.innerHTML='<div class="bb-accounts-empty"><span>▦</span><h3>No '+esc(mode==="archived"?"archived":mode)+" accounts found</h3><p>Your accounts will appear here when they are created or approved.</p>"+(mode!=="archived"?'<button type="button" class="bb-accounts-btn primary" data-account-wizard>＋ Open New Account</button>':"")+'</div>';}
+ else{
+  box.innerHTML=rows.map(x=>{
+   const isDemo=x.account_mode==="demo",isDeleted=!!x.deleted_at,isArchived=!!x.archived_at,status=isDeleted?"DELETED":isArchived?"ARCHIVED":String(x.status||"PENDING").toUpperCase(),approved=x.status==="approved"&&!isArchived&&!isDeleted;
+   const badge=isDeleted?'<span class="bb-account-type archived">DELETED</span>':isArchived?'<span class="bb-account-type archived">ARCHIVED</span>':isDemo?'<span class="bb-account-type demo">DEMO ACCOUNT</span>':'<span class="bb-account-type real">REAL ACCOUNT</span>';
+   const leverage=esc(x.requested_leverage||x.leverage_preference||"1:100");
+   const actionButtons=approved&&!isDemo?
+    '<div class="bb-account-card-actions"><button type="button" class="bb-accounts-btn primary" data-account-tool="deposit" data-account-id="'+esc(x.id)+'">Deposit</button><button type="button" class="bb-accounts-btn outline" data-account-tool="withdraw" data-account-id="'+esc(x.id)+'">Withdraw</button><button type="button" class="bb-accounts-btn soft" data-account-tool="transfer" data-account-id="'+esc(x.id)+'">Transfer</button><button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button><a class="bb-accounts-btn terminal" href="/terminal.html?v=20261129-history-realtime-fix&account_id='+encodeURIComponent(x.id)+'">Open Terminal ↗</a></div>':
+    approved&&isDemo?
+    '<div class="bb-account-card-actions"><button type="button" class="bb-accounts-btn primary" data-demo-balance="'+esc(x.id)+'" data-demo-operation="topup">＋ Add Demo Funds</button><button type="button" class="bb-accounts-btn outline" data-demo-balance="'+esc(x.id)+'" data-demo-operation="set">Set Demo Balance</button><button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button><a class="bb-accounts-btn terminal" href="/terminal.html?v=20261129-history-realtime-fix&account_id='+encodeURIComponent(x.id)+'">Open Terminal ↗</a></div>':
+    '<div class="bb-account-card-actions">'+(isDeleted?'<span class="bb-account-readonly">Deleted record · history only</span>':isArchived?'<button type="button" class="bb-accounts-btn outline" data-account-action="restore" data-account-id="'+esc(x.id)+'">Restore Account</button>':'<span class="bb-account-pending">Awaiting Admin approval</span>')+'<button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button></div>';
+   return '<article class="bb-account-card '+(isDemo?"is-demo":"is-real")+'"><div class="bb-account-card-head"><div class="bb-account-card-title"><div class="bb-account-card-tags">'+badge+'<span class="bb-account-platform">'+esc(x.platform||"BIGBULLS")+'</span><span class="bb-account-status">'+esc(status)+'</span></div><h3>'+esc(x.display_name||x.account_type||"Trading account")+'</h3><small>'+esc(x.server_name||"BIGBULLS Trading Platform")+' · '+esc(x.account_type||"Standard")+'</small></div><div class="bb-account-idbox"><small>ACCOUNT NUMBER</small><b>#'+esc(x.account_number||"—")+'</b><button type="button" data-account-info="'+esc(x.id)+'" aria-label="Account details">Details ↗</button></div></div><div class="bb-account-metrics"><div><small>'+(isDemo?"VIRTUAL BALANCE":"BALANCE")+'</small><b>'+money(x.balance,x.currency)+'</b></div><div><small>EQUITY</small><b>'+money(x.equity,x.currency)+'</b><em class="'+(Number(x.floating_pnl||0)>=0?"positive":"negative")+'">'+(Number(x.floating_pnl||0)>=0?"+":"")+money(x.floating_pnl,x.currency)+' floating</em></div><div><small>LEVERAGE</small><b>'+leverage+'</b></div><div><small>ACCOUNT STATUS</small><b>'+esc(status)+'</b></div></div>'+actionButtons+'</article>';
+  }).join("");
+ }
+ const actionSelect=document.getElementById("bb-accounts-action-select");
+ if(actionSelect){
+  const previous=actionSelect.value;
+  actionSelect.innerHTML='<option value="">Select a Real account</option>'+realActive.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||"Real account")+' · #'+esc(x.account_number||"—")+' · '+esc(x.currency)+' '+Number(x.balance||0).toFixed(2)+'</option>').join("");
+  const selected=realActive.some(x=>x.id===previous)?previous:(realActive[0]?.id||"");
+  actionSelect.value=selected;
+  const syncQuick=()=>document.querySelectorAll("[data-account-quick]").forEach(button=>{button.dataset.accountId=actionSelect.value;button.disabled=!actionSelect.value;});
+  actionSelect.onchange=syncQuick;syncQuick();
+ }
  const tools=document.getElementById("bb-account-tools");if(tools){tools.hidden=true;tools.innerHTML="";}
 }
 function openAccountInfoModal(id){
