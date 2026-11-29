@@ -366,7 +366,7 @@ function ensureInstitutionalClientStyles(enabled){
  if(enabled&&!link){
   link=document.createElement("link");
   link.id=id;link.rel="stylesheet";
-  link.href="/institutional-client-portal.css?v=20261129-institutional1";
+  link.href="/institutional-client-portal.css?v=20261129-runtime-fix2";
   document.head.appendChild(link);
  }else if(!enabled&&link){link.remove();}
 }
