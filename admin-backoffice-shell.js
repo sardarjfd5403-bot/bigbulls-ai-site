@@ -81,6 +81,16 @@ function addStyles(){
 
  @media(max-width:900px){#${ROOT_ID} .bb-admin-frame{grid-template-columns:1fr}#${ROOT_ID} .bb-admin-sidebar{position:relative;min-height:0}#${ROOT_ID} .bb-admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))}#${ROOT_ID} .bb-admin-foot{display:none}}
  @media(max-width:620px){#${ROOT_ID} .bb-admin-top{align-items:flex-start;padding:13px;flex-direction:column}#${ROOT_ID} .bb-admin-statuses{justify-content:flex-start;width:100%}#${ROOT_ID} .bb-admin-status{flex:1;min-width:0}#${ROOT_ID} .bb-admin-frame{gap:10px}#${ROOT_ID} .bb-admin-sidebar{padding:10px}#${ROOT_ID} .bb-admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))}#${ROOT_ID} .bb-admin-nav button{font-size:11px;padding:9px 7px}#${ROOT_ID} .bb-admin-workspace{padding:12px}#${ROOT_ID} .bb-admin-pagehead h2{font-size:19px}}
+
+ /* Admin modules remain in normal document flow; no account or queue rows are clipped. */
+ #${ROOT_ID},#${ROOT_ID} .bb-admin-frame,#${ROOT_ID} .bb-admin-workspace,#${ROOT_ID} .bb-admin-pane.is-active{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+ #${ROOT_ID} .bb-admin-sidebar{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ @media(max-width:1100px){
+  #${ROOT_ID} .bb-admin-frame{grid-template-columns:minmax(0,1fr)!important}
+  #${ROOT_ID} .bb-admin-sidebar{position:relative!important;top:auto!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+  #${ROOT_ID} .bb-admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #${ROOT_ID} .bb-admin-foot{display:none!important}
+ }
  `;
  document.head.appendChild(s);
 }
