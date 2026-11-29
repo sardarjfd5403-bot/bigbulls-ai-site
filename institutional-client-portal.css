@@ -373,3 +373,14 @@
 #app-shell .bb-institutional-portal .sidebar-overlay:not(.hidden){display:block}
 @media(max-width:920px){#app-shell .bb-institutional-portal .sidebar{position:fixed;left:0;top:0;bottom:0;height:100dvh;transform:translateX(-100%);transition:transform .25s ease;z-index:60;overflow-y:auto}#app-shell .bb-institutional-portal .sidebar.open{transform:translateX(0)}#app-shell .bb-institutional-portal .mobile-menu-btn{display:inline-flex}#app-shell .bb-institutional-portal .sidebar-overlay:not(.hidden){position:fixed;inset:0;background:rgba(15,23,42,.48);z-index:55}#app-shell .bb-institutional-portal .content-container{padding:16px}}
 @media(max-width:640px){#app-shell .bb-institutional-portal .topbar{padding:0 12px;height:62px}#app-shell .bb-institutional-portal .topbar-right{gap:6px}#app-shell .bb-institutional-portal .search-trigger{padding:8px}#app-shell .bb-institutional-portal .page-heading{font-size:13px;max-width:52vw}#app-shell .bb-institutional-portal .page-sub{display:none}#app-shell .bb-institutional-portal .content-container{padding:13px}#app-shell .bb-institutional-portal .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#app-shell .bb-institutional-portal .kpi-card{padding:13px}#app-shell .bb-institutional-portal .kpi-value{font-size:19px}}
+
+/* Runtime fixes: keep the outer app shell genuinely hidden until authentication. */
+#app-shell[hidden]{display:none!important}
+#app-shell:not([hidden]){display:block;min-height:100vh}
+#app-shell .bb-institutional-portal{min-height:100vh;overflow-x:clip}
+#app-shell .bb-institutional-portal .main-wrapper{min-width:0;max-width:100%;overflow-x:clip}
+#app-shell .bb-institutional-portal .content-container{min-width:0;overflow-x:clip}
+#app-shell .bb-institutional-portal .topbar-right{min-width:0;flex-wrap:wrap}
+#app-shell .bb-institutional-portal #bb-realtime-indicator[data-state="reconnecting"] i{background:#f59e0b;box-shadow:0 0 0 3px #fef3c7}
+#app-shell .bb-institutional-portal #bb-realtime-indicator[data-state="error"] i{background:#ef4444;box-shadow:0 0 0 3px #fee2e2}
+@media(max-width:760px){#app-shell .bb-institutional-portal .portal-topbar-status{display:none}#app-shell .bb-institutional-portal .equity-chip{max-width:118px;overflow:hidden}}
