@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const URL="https://ztiiyulusburxjkpcfxu.supabase.co";
+const SUPABASE_URL="https://ztiiyulusburxjkpcfxu.supabase.co";
 const KEY="sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_";
 let sb=null,modal,body,shell,user=null,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
 const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central","admin"];
@@ -46,7 +46,7 @@ function connectSupabase(){
  if(!window.supabase||!window.supabase.createClient){
   console.error("Supabase client library is unavailable.");return;
  }
- try{if(!URL||!KEY)throw new Error("Supabase URL or publishable key is missing.");sb=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}catch(error){sb=null;document.documentElement.classList.remove("bb-auth-boot-pending");console.error("BIGBULLS Supabase initialization failed:",error);message("Secure account service could not initialize. Please reload the page or contact BIGBULLS support.",true);return;}
+ try{if(!URL||!KEY)throw new Error("Supabase URL or publishable key is missing.");sb=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}catch(error){sb=null;document.documentElement.classList.remove("bb-auth-boot-pending");console.error("BIGBULLS Supabase initialization failed:",error);message("Secure account service could not initialize. Please reload the page or contact BIGBULLS support.",true);return;}
  window.__bbSupabaseClient=sb;
  document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){
