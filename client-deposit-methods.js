@@ -85,6 +85,7 @@ document.addEventListener("submit",async e=>{
  const out=form.querySelector(".bb-cdm-status"),button=form.querySelector('button[type="submit"]');
  const d=new FormData(form),methodId=form.closest("#bb-config-deposit-wrap,#bb-config-account-deposit")?.querySelector('input[name="bb_method_id"]:checked')?.value;
  const method=methods.find(m=>m.id===methodId),amountUsd=Number(d.get("amount_usd")),amountCrypto=Number(d.get("amount_crypto")),txHash=String(d.get("tx_hash")||"").trim(),proof=d.get("proof");
+ const ctx=window.bbFinancialContext,accountId=form.dataset.context==="account"?ctx?.accountId:null;
  try{
   if(!method)throw new Error("Choose an active payment method.");
   if(!(amountUsd>0)||!(amountCrypto>0))throw new Error("Enter valid payment amounts.");
@@ -92,7 +93,6 @@ document.addEventListener("submit",async e=>{
   if(method.method_type==="crypto"&&txHash.length<11)throw new Error("Enter a valid blockchain TXID.");
   if((method.method_type==="fiat"||accountId)&&(!(proof instanceof File)||!proof.size))throw new Error("Attach your payment receipt.");
   const {data:{user},error:userError}=await db().auth.getUser();if(userError||!user)throw new Error("Please sign in again.");
-  const ctx=window.bbFinancialContext,accountId=form.dataset.context==="account"?ctx?.accountId:null;
   if(form.dataset.context==="account"){
    const a=(window.bbClientAccounts||[]).find(x=>x.id===accountId);
    if(!a||a.account_mode!=="real"||a.status!=="approved"||a.archived_at||a.deleted_at)throw new Error("An active approved Real account is required.");
