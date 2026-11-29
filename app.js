@@ -895,11 +895,22 @@ if(activePage==="admin"&&isAdmin()){
    if(profiles.error||allAccounts.error||adminDemoLedgerError)clientBox.textContent="Client list unavailable: "+(profiles.error||allAccounts.error||adminDemoLedgerError).message;
    else{
     const accs=allAccounts.data||[];
-    clientBox.innerHTML=(profiles.data||[]).map(p=>{
+    clientBox.innerHTML=(profiles.data||[]).map((p,index)=>{
      const owned=accs.filter(a=>a.user_id===p.id);
-     return '<div class="admin-client-block"><div class="admin-row"><span><b>'+esc(p.full_name||"Client")+'</b><small>'+esc(p.country||"")+' · '+esc(p.phone||"")+' · '+esc(p.id)+'</small></span><b>'+owned.filter(a=>a.account_mode==="real").length+' Real / '+owned.filter(a=>a.account_mode==="demo").length+' Demo</b></div>'+
-      (owned.map(a=>{const demo=a.account_mode==="demo",bal=demo?(adminDemoBalanceByAccount.get(a.id)??Number(a.balance||0)):Number(a.balance||0);return '<div class="admin-row"><span><b>#'+esc(a.account_number)+' · '+esc(a.account_mode.toUpperCase())+' · '+esc(a.account_type)+'</b><small>'+esc(a.currency)+' · '+esc(a.status)+(a.archived_at?' · Archived':'')+'</small></span><b>'+esc(a.currency)+' '+bal.toFixed(2)+'</b>'+(demo&&a.status==="approved"&&!a.archived_at?'<button type="button" data-admin-demo-balance="'+esc(a.id)+'" data-user-id="'+esc(p.id)+'">Set / Top-up Demo Balance</button>':'<button type="button" data-admin-adjust="'+esc(a.id)+'">Adjust balance</button>')+'</div>';}).join("")||'<p>No trading accounts.</p>')+'</div>';
-    }).join("")||"No clients found.";
+     const realAccounts=owned.filter(a=>String(a.account_mode||"").toLowerCase()==="real");
+     const demoAccounts=owned.filter(a=>String(a.account_mode||"").toLowerCase()==="demo");
+     const accountLine=(a,isDemo)=>{
+      const bal=isDemo?(adminDemoBalanceByAccount.get(a.id)??Number(a.balance||0)):Number(a.balance||0);
+      const archived=!!a.archived_at;
+      const status=(a.status||"").toUpperCase()+(archived?" · ARCHIVED":"");
+      return '<div class="bb-admin-account-line"><div class="bb-admin-account-meta"><b>#'+esc(a.account_number||"—")+'</b><span class="bb-admin-account-mode '+(isDemo?'demo':'real')+'">'+(isDemo?'DEMO':'REAL')+'</span><small>'+esc(a.account_type||"Standard")+' · '+esc(status)+'</small></div><div class="bb-admin-account-balance"><b>'+esc(a.currency||"USD")+' '+bal.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+'</b><button type="button" class="'+(isDemo?'bb-admin-demo-adjust':'bb-admin-real-adjust')+'" '+(isDemo?'data-admin-demo-balance="'+esc(a.id)+'" data-user-id="'+esc(p.id)+'"':'data-admin-adjust="'+esc(a.id)+'"')+'>'+(isDemo?'Set / Top-up':'Adjust balance')+'</button></div></div>';
+     };
+     const realHtml=realAccounts.length?realAccounts.map(a=>accountLine(a,false)).join(""):'<span class="bb-admin-no-account">No Real account</span>';
+     const demoHtml=demoAccounts.length?'<div class="bb-admin-demo-list"><small>DEMO ACCOUNTS</small>'+demoAccounts.map(a=>accountLine(a,true)).join("")+'</div>':'';
+     return '<tr><td class="bb-admin-serial">'+String(index+1).padStart(2,"0")+'</td><td><div class="bb-admin-client-name">'+esc(p.full_name||"Client")+'</div><small class="bb-admin-client-country">'+esc([p.country,p.phone].filter(Boolean).join(" · "))+'</small></td><td><a class="bb-admin-client-email" href="mailto:'+esc(p.email||"")+'">'+esc(p.email||"Email unavailable")+'</a></td><td><div class="bb-admin-real-list">'+realHtml+'</div>'+demoHtml+'</td></tr>';
+    }).join("");
+    if(!(profiles.data||[]).length)clientBox.innerHTML='<div class="bb-admin-empty">No registered clients found.</div>';
+    else clientBox.innerHTML='<div class="bb-admin-client-table-wrap"><table class="bb-admin-client-table"><thead><tr><th>Serial No.</th><th>Client Name</th><th>Client Email</th><th>Real Trading Accounts &amp; Balance Adjustment</th></tr></thead><tbody>'+clientBox.innerHTML+'</tbody></table></div>';
    }
   }
   const [w,t,ac,tr,kyc,partners,productOrders,supportTickets]=await Promise.all([
