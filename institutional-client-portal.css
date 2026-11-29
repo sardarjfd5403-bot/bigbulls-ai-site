@@ -594,3 +594,118 @@ body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
  #app-shell .bb-institutional-portal .bb-account-card-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
  #app-shell .bb-institutional-portal .bb-account-card-actions .bb-accounts-btn{width:100%!important;min-width:0!important}
 }
+
+
+/* BIGBULLS My Accounts — compact cards and non-stretching action controls */
+#app-shell .bb-accounts-grid .bb-account-card,
+#app-shell .bb-accounts-page .bb-account-card{
+  height:auto!important;min-height:0!important;max-height:none!important;
+  flex:0 0 auto!important;justify-content:flex-start!important;align-self:start!important;
+  overflow:visible!important;box-sizing:border-box!important;
+}
+#app-shell .bb-account-card-actions{
+  display:flex!important;flex:0 0 auto!important;flex-wrap:wrap!important;
+  align-items:center!important;align-content:flex-start!important;justify-content:flex-start!important;
+  gap:8px!important;width:100%!important;height:auto!important;min-height:0!important;
+  margin:0!important;padding:0!important;overflow:visible!important;
+}
+#app-shell .bb-account-card-actions .bb-accounts-btn,
+#app-shell .bb-account-card-actions a.bb-accounts-btn,
+#app-shell .bb-account-card-actions button.bb-accounts-btn{
+  display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;
+  justify-content:center!important;width:auto!important;min-width:0!important;
+  height:auto!important;min-height:0!important;max-height:none!important;
+  padding:8px 14px!important;line-height:1.25!important;white-space:nowrap!important;
+  align-self:center!important;writing-mode:horizontal-tb!important;
+  transform:none!important;box-sizing:border-box!important;
+}
+#app-shell .bb-account-card-actions .bb-accounts-btn.terminal{
+  flex:0 0 auto!important;width:auto!important;height:auto!important;min-height:0!important;
+  min-width:0!important;max-width:100%!important;white-space:nowrap!important;
+}
+#app-shell .bb-account-card-actions .bb-account-pending,
+#app-shell .bb-account-card-actions .bb-account-readonly{flex:0 1 auto!important}
+
+/* Mobile portal typography and compact account controls */
+@media(max-width:768px){
+  #app-shell .bb-institutional-portal{font-size:14px!important}
+  #app-shell .bb-institutional-portal .content-container,
+  #app-shell .bb-institutional-portal #client-page{font-size:14px!important;min-width:0!important}
+  #app-shell .bb-institutional-portal #client-page p,
+  #app-shell .bb-institutional-portal #client-page label,
+  #app-shell .bb-institutional-portal #client-page input,
+  #app-shell .bb-institutional-portal #client-page select,
+  #app-shell .bb-institutional-portal #client-page button{font-size:14px}
+  #app-shell .bb-accounts-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #app-shell .bb-accounts-summary article{min-width:0!important}
+  #app-shell .bb-accounts-quick-actions{display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%!important;min-width:0!important;gap:8px!important}
+  #app-shell .bb-accounts-select-wrap{display:block!important;width:100%!important;min-width:0!important;max-width:none!important}
+  #app-shell .bb-accounts-select-wrap select,
+  #app-shell .bb-accounts-quick-actions>.bb-accounts-btn,
+  #app-shell .bb-accounts-quick-actions>button{width:100%!important;min-width:0!important;max-width:none!important;min-height:42px!important}
+  #app-shell .bb-accounts-controlbar{align-items:stretch!important;min-width:0!important}
+  #app-shell .bb-account-card-actions{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;gap:8px!important}
+  #app-shell .bb-account-card-actions .bb-accounts-btn{width:auto!important;flex:0 0 auto!important;min-height:36px!important}
+  #app-shell .bb-account-card-title h3{font-size:16px!important}
+  #app-shell .bb-account-metrics small{font-size:10px!important}
+  #app-shell .bb-account-metrics b{font-size:14px!important}
+}
+@media(max-width:420px){
+  #app-shell .bb-accounts-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #app-shell .bb-accounts-summary article{padding:10px!important}
+  #app-shell .bb-account-card-actions .bb-accounts-btn{padding:8px 11px!important;font-size:13px!important}
+}
+
+/* Institutional mobile topbar: menu/title left, bell/avatar right. */
+@media(max-width:768px){
+  .bb-institutional-portal .main-wrapper>.topbar{
+    display:flex!important;flex-direction:row!important;align-items:center!important;
+    justify-content:space-between!important;flex-wrap:nowrap!important;gap:8px!important;
+    width:100%!important;min-height:62px!important;height:auto!important;
+    padding:9px 12px!important;overflow:visible!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .topbar-left{
+    display:flex!important;flex:1 1 auto!important;align-items:center!important;
+    width:auto!important;min-width:0!important;gap:10px!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .topbar-left>div{
+    display:block!important;min-width:0!important;flex:1 1 auto!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .page-heading{
+    display:block!important;font-size:16px!important;line-height:1.25!important;
+    white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .page-sub{display:none!important}
+  .bb-institutional-portal .main-wrapper>.topbar .mobile-menu-btn{
+    display:grid!important;place-items:center!important;flex:0 0 38px!important;
+    width:38px!important;height:38px!important;min-width:38px!important;
+    padding:0!important;border-radius:10px!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .topbar-right{
+    display:flex!important;flex:0 0 auto!important;align-items:center!important;
+    justify-content:flex-end!important;flex-wrap:nowrap!important;gap:8px!important;
+    width:auto!important;max-width:none!important;min-width:0!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .portal-topbar-status,
+  .bb-institutional-portal .main-wrapper>.topbar .equity-chip,
+  .bb-institutional-portal .main-wrapper>.topbar .search-trigger{display:none!important}
+  .bb-institutional-portal .main-wrapper>.topbar .header-pop-wrap:has([data-notification-toggle]),
+  .bb-institutional-portal .main-wrapper>.topbar .header-pop-wrap:has([data-profile-toggle]){
+    display:flex!important;flex:0 0 auto!important;min-width:0!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar [data-notification-toggle]{
+    display:grid!important;place-items:center!important;flex:0 0 38px!important;
+    width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;
+    padding:0!important;border-radius:10px!important;overflow:visible!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .profile-trigger{
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    flex:0 0 38px!important;width:38px!important;height:38px!important;
+    min-width:38px!important;padding:0!important;border-radius:10px!important;
+  }
+  .bb-institutional-portal .main-wrapper>.topbar .profile-trigger>span:not(.profile-avatar){display:none!important}
+  .bb-institutional-portal .main-wrapper>.topbar .profile-avatar{
+    display:grid!important;place-items:center!important;width:32px!important;height:32px!important;
+    flex:0 0 32px!important;border-radius:50%!important;
+  }
+}
