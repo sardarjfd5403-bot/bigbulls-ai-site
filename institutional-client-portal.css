@@ -389,7 +389,7 @@
 /* Global vertical scrolling for the authenticated Client Area.
    The legacy app shell intentionally locks scroll for the full-screen terminal;
    the institutional portal must opt back into normal document scrolling. */
-html:has(body.bb-v3-active),body.bb-v3-active{
+body.bb-v3-active{
   height:auto!important;min-height:100%!important;max-height:none!important;
 }
 body.bb-v3-active{
