@@ -276,7 +276,7 @@ async function showApp(page,options={}){
  if(activePage==="accounts")window.bbAccountMode="real";
  if((activePage==="admin"||activePage==="seo")&&!isAdmin())activePage="accounts";
  saveClientPage(user.id,activePage);
- if(options.replaceHistory||!history.state?.bbClientPage){const routeUrl=new URL(location.href);routeUrl.hash="client/"+activePage;history.replaceState({...history.state,bbClientPage:activePage},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);}
+ const currentHashPage=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1];if(options.replaceHistory||!history.state?.bbClientPage||currentHashPage!==activePage){const routeUrl=new URL(location.href);routeUrl.hash="client/"+activePage;history.replaceState({...history.state,bbClientPage:activePage},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);}
 
  shell.hidden=false;
  document.body.classList.add("app-mode");
@@ -1596,7 +1596,7 @@ async function submitHandler(e){
    await loadClientTradingAccounts();
    const tradeButton=created?'<button class="portal-primary" type="button" id="bb-trade-created-account">Trade in Terminal</button>':'<div class="notice">Your account creation request was accepted by the secure account service. Refresh My Accounts if it does not appear immediately.</div>';
    body.innerHTML='<p class="eyebrow">ACCOUNT CREATED · ACTIVE</p><h2>Your '+esc(mode.toUpperCase())+' account is ready</h2><p class="muted">Account #'+esc(accountNumberLabel)+' · '+esc(type)+' · '+esc(leverage)+'</p><section class="account-credential-panel" style="margin:16px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-soft,#f8fafc);text-align:left"><strong style="display:block;margin-bottom:8px">Account access details</strong><div style="font-size:13px;line-height:1.7">Account number: <b>'+esc(accountNumberLabel)+'</b><br>Master password: <b>Not issued</b><br>Investor password: <b>Not issued</b></div><p class="muted" style="font-size:12px;margin:8px 0 0">This BIGBULLS B-Book account uses your secure Client Area sign-in. Separate MT5 master/investor passwords are not available until an MT5 server connection is integrated. No placeholder passwords are generated or stored.</p></section>'+tradeButton+'<button class="copy-wallet" type="button" data-close>Done</button>';
-   if(created)document.getElementById("bb-trade-created-account")?.addEventListener("click",()=>{window.__bbTerminalLaunchAccountId=created.id;showApp("terminal");});
+   if(created)document.getElementById("bb-trade-created-account")?.addEventListener("click",()=>{window.__bbTerminalLaunchAccountId=created.id;navigateClientPage("terminal");});
   }catch(err){if(out)out.textContent=err.message||"Account creation failed.";button.disabled=false;button.textContent="Create account instantly";}
   return;
  }
