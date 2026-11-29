@@ -142,6 +142,7 @@ function loginForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>
 function message(t,bad){let el=body.querySelector("[data-msg]");if(!el){el=document.createElement("div");el.dataset.msg="";body.append(el);}el.className="notice auth-message"+(bad?" error":"");el.textContent=t;}
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
+ ensureInstitutionalClientStyles(false);
  if(shell)shell.hidden=true;
  document.body.classList.remove("app-mode");
  activePage="landing";
@@ -249,6 +250,7 @@ async function showApp(page){
  // AI analysis pages require an authenticated client with the latest KYC submission approved.
  let requested=pages.includes(page)?page:"accounts";
  if(requested==="dashboard")requested="accounts";
+ if(isAdmin()&&!["admin","seo"].includes(requested))requested="admin";
  const kycProtectedPages=["echo-system","market-analysis","signals","trading-central"];
  if(kycProtectedPages.includes(requested)&&!isAdmin()){
   const {data:kyc,error:kycError}=await sb.from("kyc_submissions").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
@@ -338,8 +340,84 @@ async function refreshHeaderBalance(){
  const total=(data||[]).filter(row=>row.status==="approved").reduce((sum,row)=>sum+Number(row.balance||0),0);
  node.textContent="$"+total.toFixed(2);
 }
+
+function ensureInstitutionalClientStyles(enabled){
+ const id="bb-institutional-client-styles";
+ let link=document.getElementById(id);
+ if(enabled&&!link){
+  link=document.createElement("link");
+  link.id=id;link.rel="stylesheet";
+  link.href="/institutional-client-portal.css?v=20261129-institutional1";
+  document.head.appendChild(link);
+ }else if(!enabled&&link){link.remove();}
+}
+function renderInstitutionalClientPortal(name){
+ ensureInstitutionalClientStyles(true);
+ const groups=[
+  {label:"TRADING & ACCOUNTS",items:[["accounts","My Accounts","▦"],["terminal","WebTrader MT5","⌁"],["portfolio","Portfolio Analytics","◫"],["orders","Orders & History","↗"]]},
+  {label:"AI & MARKET INTELLIGENCE",items:[["echo-system","BigBulls AI Echo","✧"],["signals","Live Trading Signals","⌁"],["economic-calendar","Economic Calendar","▤"],["market-analysis","Market Desk & News","◉"]]},
+  {label:"CAPITAL & CASHIER",items:[["wallet","Wallet · Deposits & Withdrawals","◈"]]},
+  {label:"NETWORK & ECOSYSTEM",items:[["partner","IB Partner Portal","♧"],["trading-central","Trading Central","◇"],["services","Client Services","?"],["support","Support Hub","↗"]]},
+  {label:"PROFILE & SECURITY",items:[["profile","My Profile","◉"],["verification","KYC Verification","✓"],["settings","Security & Settings","⚙"],["downloads","My Downloads","↓"]]}
+ ];
+ const subtitles={
+  accounts:"Manage Real and Demo accounts, balances and live equity",
+  terminal:"Open your authenticated BIGBULLS trading terminal",
+  portfolio:"Review account performance and trading history",
+  orders:"Review your actual trading and transaction records",
+  "echo-system":"BIGBULLS AI workspace and available intelligence services",
+  signals:"Market signals and analysis from connected services",
+  "economic-calendar":"Economic releases and macro event information",
+  "market-analysis":"Market analysis and connected research",
+  wallet:"Deposits, withdrawals, transfers and wallet history",
+  partner:"Referral network, IB wallet and commission activity",
+  "trading-central":"Technical analysis and professional trading tools",
+  services:"Available BIGBULLS client services",
+  support:"Client support and service requests",
+  profile:"Personal details and account information",
+  verification:"Identity verification and KYC status",
+  settings:"Password and account security settings",
+  downloads:"Your available platform downloads"
+ };
+ const nav=groups.map(g=>'<div class="nav-group-label">'+g.label+'</div>'+g.items.map(item=>'<button type="button" class="nav-btn portal-nav-button '+(activePage===item[0]?"active":"")+'" data-page="'+item[0]+'"><span class="nav-left"><span class="portal-nav-icon">'+item[2]+'</span><span>'+item[1]+'</span></span></button>').join("")).join("");
+ const initial=esc((name||"C").slice(0,1).toUpperCase());
+ const email=esc(user?.email||"");
+ const pageTitle=esc(title(activePage));
+ const pageSub=esc(subtitles[activePage]||"Your secure BIGBULLS client workspace");
+ shell.innerHTML='<div id="bb-institutional-portal" class="app-shell bb-institutional-portal">'+
+  '<div id="mobile-overlay" class="sidebar-overlay hidden" data-sidebar-overlay aria-hidden="true"></div>'+
+  '<aside id="sidebar" class="sidebar" aria-label="BIGBULLS client navigation"><div>'+
+   '<div class="brand-box"><div class="brand-logo" data-page="accounts"><div class="logo-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div><div><div class="brand-title">BIG<span>BULLS</span></div><div class="brand-sub">GLOBAL MARKET</div></div></div><button type="button" class="mobile-menu-btn" data-sidebar-toggle aria-label="Close navigation">×</button></div>'+
+   '<div class="sidebar-cta"><button type="button" class="btn-primary" data-page="wallet">+ Deposit</button><button type="button" class="btn-outline-blue" data-page="terminal">WebMT5 ↗</button></div>'+
+   '<nav class="nav-scroll" aria-label="Client workspace">'+nav+'</nav></div>'+
+   '<div class="sidebar-footer"><div class="server-status"><span><span class="pulse-dot"></span>Secure client session</span><span class="mono">BIGBULLS</span></div><button type="button" class="btn-secondary" style="width:100%" data-action="logout">↗ &nbsp; Sign out</button></div></aside>'+
+  '<div class="main-wrapper"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-btn" data-sidebar-toggle aria-label="Open navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><div style="min-width:0"><div id="topbar-title" class="page-heading">'+pageTitle+'</div><div id="topbar-sub" class="page-sub">'+pageSub+'</div></div></div>'+
+   '<div class="topbar-right"><button type="button" class="search-trigger" data-page="terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="hide-sm">Open WebTrader</span></button>'+
+   '<div class="header-pop-wrap"><button type="button" class="icon-btn" data-notification-toggle aria-expanded="false" aria-label="Notifications">♧<span class="notif-dot"></span></button><div class="header-popover" id="client-notification-panel" hidden><b>Notification Centre</b><p>Loading notifications…</p></div></div>'+
+   '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden><button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
+   '<main class="content-container"><div id="client-page">'+pageContent(activePage,name)+'</div></main>'+
+  '</div></div>';
+ const root=document.getElementById("bb-institutional-portal");
+ if(root&&!root.dataset.bbPortalShellEvents){
+  root.dataset.bbPortalShellEvents="1";
+  root.addEventListener("click",e=>{
+   const target=e.target instanceof Element?e.target:null;if(!target)return;
+   if(target.closest("[data-sidebar-toggle]")){
+    const side=root.querySelector("#sidebar"),overlay=root.querySelector("[data-sidebar-overlay]");
+    const open=!side?.classList.contains("open");side?.classList.toggle("open",open);overlay?.classList.toggle("hidden",!open);overlay?.setAttribute("aria-hidden",String(!open));return;
+   }
+   if(target.closest("[data-sidebar-overlay]")){
+    root.querySelector("#sidebar")?.classList.remove("open");const overlay=root.querySelector("[data-sidebar-overlay]");overlay?.classList.add("hidden");overlay?.setAttribute("aria-hidden","true");return;
+   }
+   if(target.closest("[data-page]")){root.querySelector("#sidebar")?.classList.remove("open");const overlay=root.querySelector("[data-sidebar-overlay]");overlay?.classList.add("hidden");overlay?.setAttribute("aria-hidden","true");}
+  });
+ }
+}
 function renderApp(){
+
  const meta=user.user_metadata||{},name=meta.full_name||user.email?.split("@")[0]||"Client";
+ if(!isAdmin()){renderInstitutionalClientPortal(name);return;}
+ ensureInstitutionalClientStyles(false);
  const groups=[
  {id:"profile",label:"Profile details",icon:"◉",items:[["profile","Profile information","Manage your personal details"],["verification","KYC verification","Identity verification and status"],["settings","Security & settings","Password and account security"],["downloads","Downloads","Your available platform files"]]},
  {id:"accounts",label:"Accounts",icon:"▣",columns:[{title:"TRADING ACCOUNTS",items:[["accounts","Real Account","Live trading account"],["accounts","Demo Account","Practice account"]]},{title:"FUNDING",items:[["wallet","Deposit","Add funds to your account"],["wallet","Withdrawal","Request a withdrawal"],["wallet","Funds Transfer","Move funds between accounts"]]},{title:"ACTIVITY & SERVICES",items:[["wallet","Transactions","Review account transactions"],["wallet","Wallet & Payments","Payment methods and wallet"],["services","Client Services","Get help with your account"]]}]},
