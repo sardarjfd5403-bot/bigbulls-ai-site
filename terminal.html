@@ -2108,32 +2108,43 @@ function filterMarketWatch(value){
 }
 function applyQuote(s,p){const i=state.instruments[s];if(!i||!(Number(p)>0))return;i.bid=Number(p);i.ask=Number((i.bid+Number(i.spread||0)).toFixed(i.digits));}
 function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
-let bbookRealtimeChannel=null;
+let bbookRealtimeChannel=null,bbookRealtimeRetryTimer=null,bbookRealtimeStarting=false;
 async function startBbookRealtime(c){
- if(bbookRealtimeChannel){c.removeChannel(bbookRealtimeChannel);bbookRealtimeChannel=null;}
- if(!session?.user)return;
- // Bind the current authenticated JWT to Realtime before opening the channel.
- // The SDK refreshes the session itself; no token is exposed in a URL or log.
- if(session.access_token&&c.realtime?.setAuth){
-  try{await Promise.race([c.realtime.setAuth(session.access_token),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime auth timed out after 1.5 seconds')),1500))]);}
-  catch(e){console.warn('Realtime auth handshake deferred; REST fallback remains active:',e.message);}
- }
- bbookRealtimeChannel=c.channel('bb-bbook-terminal-'+session.user.id)
-  .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_quotes'},payload=>{
-   const row=payload.new||{};applyBookQuote(mapSymbol(row.symbol),row);updateLiveDOMElements();
-  })
-  .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_positions',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())==='real')refresh(true);})
-  .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_pending_orders',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())==='real')refresh(true);})
-  .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_trades',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())!=='real')refresh(true);})
-  .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_accounts',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);renderApp();}catch(e){console.warn('Demo balance realtime sync:',e.message);}})
-  .on('postgres_changes',{event:'*',schema:'public',table:'trading_accounts',filter:'user_id=eq.'+session.user.id},async()=>{
-   try{const current=getActiveAccount()?.backendId||null;await accounts(current);renderApp();await refresh(true);}
-   catch(e){notify('Account sync failed',e.message||'Client Area account updates could not be loaded.','error');}
-  })
-  .subscribe((status,error)=>{
-   if(status==='SUBSCRIBED')console.info('BIGBULLS Realtime channel connected.');
-   else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')console.warn('BIGBULLS Realtime channel unavailable:',status,error?.message||'REST polling fallback active.');
-  });
+ if(bbookRealtimeStarting)return;
+ if(bbookRealtimeChannel&&!["closed","errored"].includes(bbookRealtimeChannel.state))return;
+ bbookRealtimeStarting=true;
+ try{
+  if(bbookRealtimeChannel){try{await c.removeChannel(bbookRealtimeChannel);}catch(_){}bbookRealtimeChannel=null;}
+  if(!session?.user)return;
+  if(session.access_token&&c.realtime?.setAuth){
+   try{await Promise.race([c.realtime.setAuth(session.access_token),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime auth timed out after 1.5 seconds')),1500))]);}
+   catch(e){console.warn('Realtime auth handshake deferred; REST fallback remains active:',e.message);}
+  }
+  const channel=c.channel('bb-bbook-terminal-'+session.user.id);
+  bbookRealtimeChannel=channel;
+  channel
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_quotes'},payload=>{
+    const row=payload.new||{};applyBookQuote(mapSymbol(row.symbol),row);updateLiveDOMElements();
+   })
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_positions',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())==='real')refresh(true);})
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_pending_orders',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())==='real')refresh(true);})
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_trades',filter:'user_id=eq.'+session.user.id},()=>{if(mode(getActiveAccount())!=='real')refresh(true);})
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_accounts',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}catch(e){console.warn('Demo balance realtime sync:',e.message);}})
+   .on('postgres_changes',{event:'*',schema:'public',table:'trading_accounts',filter:'user_id=eq.'+session.user.id},async()=>{
+    try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}
+    catch(e){notify('Account sync failed',e.message||'Client Area account updates could not be loaded.','error');}
+   })
+   .subscribe((status,error)=>{
+    if(status==='SUBSCRIBED'){
+     if(bbookRealtimeRetryTimer){clearTimeout(bbookRealtimeRetryTimer);bbookRealtimeRetryTimer=null;}
+     console.info('BIGBULLS Realtime channel connected.');
+    }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+     console.warn('BIGBULLS Realtime channel unavailable:',status,error?.message||'REST polling fallback active.');
+     if(bbookRealtimeChannel===channel)bbookRealtimeChannel=null;
+     if(session?.user&&!bbookRealtimeRetryTimer)bbookRealtimeRetryTimer=setTimeout(()=>{bbookRealtimeRetryTimer=null;startBbookRealtime(client()).catch(e=>console.warn('B-Book realtime retry:',e.message));},5000);
+    }
+   });
+ }finally{bbookRealtimeStarting=false;}
 }
 let biQuoteConnection=null,biQuoteStartPromise=null,lastBiQuoteTickAt=0;
 let BIQUOTE_STREAM_SYMBOLS=['EURUSD','GBPUSD','USDJPY','USDCAD','AUDUSD','NZDUSD','USDCHF','EURGBP','EURJPY','GBPJPY','XAUUSD','XAGUSD','XPTUSD','XPDUSD','BTCUSD','ETHUSD','SOLUSD','XRPUSD','BNBUSD','US30','USTEC','SPX500','GER40','UK100','JPN225','USOIL','UKOIL','NATGAS'];
@@ -2651,18 +2662,19 @@ function bbStartBackgroundLoops(c){
   if(document.hidden||!session?.user||!ready||busy)return;
   const current=getActiveAccount()?.backendId||null;
   if(!current)return;
-  try{await accounts(current);renderApp();await refresh(true);await window.bbLoadAiAutoTradeSetting();console.info('BIGBULLS ledger rehydrated from server after',source);}
+  try{await accounts(current);await refresh(true);await window.bbLoadAiAutoTradeSetting();console.info('BIGBULLS ledger rehydrated from server after',source);}
   catch(e){console.warn('Foreground ledger rehydration deferred:',e.message||e);}
  };
  window.addEventListener('focus',()=>{void hydrateFromServer('terminal focus');});
  window.addEventListener('pageshow',()=>{void hydrateFromServer('pageshow');});
+ window.addEventListener('online',()=>{if(session?.user)startBbookRealtime(client()).catch(e=>console.warn('B-Book online reconnect:',e.message));});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void hydrateFromServer('visibility restore');});
  setInterval(()=>{if(!document.hidden)quotes().catch(e=>console.warn('Quote refresh:',e));},10000);
  // Keep the streaming connection alive; retry startup if the SignalR library or network was late.
  setInterval(()=>{if(document.hidden)return;const connected=!!(biQuoteConnection&&window.signalR?.HubConnectionState?.Connected===biQuoteConnection.state);if(!connected)startBiQuoteRealtime().catch(e=>console.warn('BiQuote stream retry:',e));},5000);
  // One-second safety poll only when the selected instrument has not received a recent stream tick.
  setInterval(()=>{if(document.hidden)return;const activeQuote=state.instruments[state.selectedSymbol]?.quoteReceivedAt||0;if(!activeQuote||Date.now()-activeQuote>1500)void refreshSelectedQuote();if(state.activeTab==='trade'&&(state.viewportMode==='desktop'||state.tradeSubView==='chart')){if(!state.instruments[state.selectedSymbol]?.candles?.length)candles().catch(e=>console.warn('Chart refresh:',e.message));}},1000);
- setInterval(async()=>{if(document.hidden)return;try{const current=getActiveAccount()?.backendId||null;await accounts(current);renderApp();await refresh(true);await window.bbLoadAiAutoTradeSetting();}catch(e){console.warn('Account balance refresh:',e);}},10000);
+ setInterval(async()=>{if(document.hidden||busy)return;try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);await window.bbLoadAiAutoTradeSetting();}catch(e){console.warn('Account balance refresh:',e);}},10000);
 }
 async function start(){
  if(startupPromise)return startupPromise;
