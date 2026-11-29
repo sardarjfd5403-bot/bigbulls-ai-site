@@ -2270,6 +2270,7 @@ async function candles(){
 }
 function mapTrade(t,n,accountId){const s=mapSymbol(t.symbol);if(!s)return null;const open=String(t.status).toUpperCase()==='OPEN',tm=v=>v?new Date(v).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';return{id:n+1,backendTradeId:t.id,accountId,symbol:s,side:String(t.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(t.quantity),openPrice:Number(t.entry_price),sl:t.stop_loss==null?'':String(t.stop_loss),tp:t.take_profit==null?'':String(t.take_profit),openTime:tm(t.opened_at),closeTime:t.closed_at?new Date(t.closed_at).toLocaleString():'',closePrice:t.exit_price==null?Number(t.mark_price||t.entry_price):Number(t.exit_price),realizedPL:Number(t.realized_pnl||0),floatingPL:Number(t.floating_pnl??t.unrealized_pnl??0),status:open?'open':'closed'};}
 async function refresh(silent=true){
+ const previousLedgerSignature=[...state.openOrders,...state.closedOrders,...state.pendingOrders].map(t=>[t.backendTradeId||t.backendOrderId||t.id,t.status,t.sl,t.tp,t.targetPrice].join(":")).sort().join("|");
  const epoch=++refreshEpoch;busy=true;
  try{
   const a=getActiveAccount(),m=mode(a);
@@ -2301,8 +2302,9 @@ async function refresh(silent=true){
   if(epoch!==refreshEpoch||getActiveAccount()?.backendId!==a.backendId)return false;
   a.balance=balance;
   window.__bbBbookMetrics=metrics;window.__bbBbookExecution=execution;
-  state.openOrders=rows.filter(t=>t.status==='open');state.closedOrders=rows.filter(t=>t.status==='closed');state.pendingOrders=pendingRows;
-  updateLiveDOMElements();renderApp();return true;
+  const nextOpen=rows.filter(t=>t.status==='open'),nextClosed=rows.filter(t=>t.status==='closed'),nextSignature=[...nextOpen,...nextClosed,...pendingRows].map(t=>[t.backendTradeId||t.backendOrderId||t.id,t.status,t.sl,t.tp,t.targetPrice].join(':')).sort().join('|');
+  state.openOrders=nextOpen;state.closedOrders=nextClosed;state.pendingOrders=pendingRows;
+  updateLiveDOMElements();if(previousLedgerSignature!==nextSignature)renderApp();return true;
  }catch(e){if(epoch===refreshEpoch){updateLiveDOMElements();if(!silent)notify('Trading connection error',e.message||'Trading ledger could not be refreshed. Existing confirmed orders are retained until the next successful ledger sync.','error');}console.error('BIGBULLS terminal backend:',e);return false;}finally{if(epoch===refreshEpoch)busy=false;}
 }
 async function place(){
@@ -2631,14 +2633,18 @@ window.renderAiAutoTradeSwitch=function(place){
 };
 window.bbLoadAiAutoTradeSetting=async function(){
  try{
-  const acc=getActiveAccount();
-  window.bbAiAutoTradeAccountId=acc?.backendId||null;
-  if(!acc?.backendId||acc.type!=='Real'||acc.status!=='approved'){window.bbAiAutoTradeEnabled=false;window.bbAiAutoTradeAccountId=null;return;}
+  const acc=getActiveAccount(),previousId=window.bbAiAutoTradeAccountId,previousEnabled=window.bbAiAutoTradeEnabled;
+  if(!acc?.backendId||acc.type!=='Real'||acc.status!=='approved'){
+   window.bbAiAutoTradeEnabled=false;window.bbAiAutoTradeAccountId=null;
+   if(previousId!==null||previousEnabled)renderApp();
+   return;
+  }
   const {data,error}=await client().from('bb_ai_auto_trade_settings').select('enabled,reward_pct').eq('account_id',acc.backendId).maybeSingle();
   if(error)throw error;
+  window.bbAiAutoTradeAccountId=acc.backendId;
   window.bbAiAutoTradeEnabled=!!data?.enabled;
   const reward=document.getElementById('bb-ai-reward-target');if(reward&&data?.reward_pct)reward.value=String(data.reward_pct);
-  renderApp();
+  if(previousId!==window.bbAiAutoTradeAccountId||previousEnabled!==window.bbAiAutoTradeEnabled)renderApp();
  }catch(e){console.warn('AI Auto-Trading settings unavailable:',e.message||e);}
 };
 window.bbToggleAiAutoTrade=async function(accountId){
