@@ -384,3 +384,41 @@
 #app-shell .bb-institutional-portal #bb-realtime-indicator[data-state="reconnecting"] i{background:#f59e0b;box-shadow:0 0 0 3px #fef3c7}
 #app-shell .bb-institutional-portal #bb-realtime-indicator[data-state="error"] i{background:#ef4444;box-shadow:0 0 0 3px #fee2e2}
 @media(max-width:760px){#app-shell .bb-institutional-portal .portal-topbar-status{display:none}#app-shell .bb-institutional-portal .equity-chip{max-width:118px;overflow:hidden}}
+
+
+/* Global vertical scrolling for the authenticated Client Area.
+   The legacy app shell intentionally locks scroll for the full-screen terminal;
+   the institutional portal must opt back into normal document scrolling. */
+html:has(body.bb-v3-active),body.bb-v3-active{
+  height:auto!important;min-height:100%!important;max-height:none!important;
+}
+body.bb-v3-active{
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior-y:auto!important;
+  -webkit-overflow-scrolling:touch!important;
+}
+body.bb-v3-active #app-shell{
+  display:block!important;height:auto!important;min-height:100vh!important;
+  max-height:none!important;overflow:visible!important;
+}
+body.bb-v3-active #app-shell .app-shell.bb-institutional-portal{
+  display:flex!important;align-items:stretch!important;
+  height:auto!important;min-height:100vh!important;max-height:none!important;
+  overflow:visible!important;
+}
+body.bb-v3-active #app-shell .bb-institutional-portal>.main-wrapper{
+  display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+  height:auto!important;min-height:100vh!important;max-height:none!important;
+  overflow:visible!important;
+}
+body.bb-v3-active #app-shell .bb-institutional-portal .content-container,
+body.bb-v3-active #app-shell .bb-institutional-portal #client-page{
+  height:auto!important;min-height:0!important;max-height:none!important;
+  overflow:visible!important;
+}
+@media(max-width:920px){
+  body.bb-v3-active #app-shell .bb-institutional-portal .sidebar{
+    position:fixed!important;height:100dvh!important;max-height:100dvh!important;
+    overflow-y:auto!important;overscroll-behavior:contain!important;
+  }
+}
