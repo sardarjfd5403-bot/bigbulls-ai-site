@@ -35,14 +35,14 @@ begin
  loop
   v_try:=v_try+1;
   select string_agg((get_byte(decode(substr(h,i*2-1,2),'hex'),0)%10)::text,'') into v_number
-  from(select encode(gen_random_bytes(16),'hex') h) q,generate_series(1,16) g(i);
-  exit when not exists(select 1 from public.bb_topup_cards c where c.card_number_hash=crypt(v_number,c.card_number_hash));
+  from(select encode(extensions.gen_random_bytes(16),'hex') h) q,generate_series(1,16) g(i);
+  exit when not exists(select 1 from public.bb_topup_cards c where c.card_number_hash=extensions.crypt(v_number,c.card_number_hash));
   if v_try>10 then raise exception 'Could not generate a unique card number';end if;
  end loop;
  select string_agg((get_byte(decode(substr(h,i*2-1,2),'hex'),0)%10)::text,'') into v_cvv
- from(select encode(gen_random_bytes(3),'hex') h) q,generate_series(1,3) g(i);
+ from(select encode(extensions.gen_random_bytes(3),'hex') h) q,generate_series(1,3) g(i);
  insert into public.bb_topup_cards(assigned_user_id,amount_usd,card_number_hash,cvv_hash,last_four,expiry_month,expiry_year,expires_at,created_by,admin_note)
- values(p_user_id,round(p_amount_usd,2),crypt(v_number,gen_salt('bf',10)),crypt(v_cvv,gen_salt('bf',10)),right(v_number,4),v_month,v_year,v_expiry,auth.uid(),nullif(trim(coalesce(p_admin_note,'')),''))
+ values(p_user_id,round(p_amount_usd,2),extensions.crypt(v_number,extensions.gen_salt('bf',10)),extensions.crypt(v_cvv,extensions.gen_salt('bf',10)),right(v_number,4),v_month,v_year,v_expiry,auth.uid(),nullif(trim(coalesce(p_admin_note,'')),''))
  returning id into v_id;
  insert into public.admin_audit_logs(actor_user_id,action,entity_type,entity_id,details)
  values(auth.uid(),'topup_card_created','bb_topup_card',v_id::text,jsonb_build_object('assigned_user_id',p_user_id,'amount_usd',round(p_amount_usd,2),'last_four',right(v_number,4),'expiry_month',v_month,'expiry_year',v_year));
@@ -64,12 +64,12 @@ begin
  if v_user is null then raise exception 'Sign in required' using errcode='42501';end if;
  v_number:=regexp_replace(coalesce(p_card_number,''),'[^0-9]','','g');
  if length(v_number)<>16 or length(coalesce(p_cvv,''))<>3 or coalesce(p_expiry,'') !~ '^[0-9]{2}/[0-9]{2}$' then raise exception 'Enter the complete card number, CVV and expiry';end if;
- select * into v_card from public.bb_topup_cards c where c.card_number_hash=crypt(v_number,c.card_number_hash) for update;
+ select * into v_card from public.bb_topup_cards c where c.card_number_hash=extensions.crypt(v_number,c.card_number_hash) for update;
  if not found then raise exception 'Card details are invalid';end if;
  if v_card.assigned_user_id<>v_user then raise exception 'This BIGBULLS card is assigned to another client';end if;
  if v_card.status<>'active' then raise exception 'This card has already been used or is no longer active';end if;
  if v_card.expires_at<=now() then raise exception 'This BIGBULLS card has expired';end if;
- if crypt(p_cvv,v_card.cvv_hash)<>v_card.cvv_hash then raise exception 'Card security code is incorrect';end if;
+ if extensions.crypt(p_cvv,v_card.cvv_hash)<>v_card.cvv_hash then raise exception 'Card security code is incorrect';end if;
  if upper(trim(p_expiry))<>lpad(v_card.expiry_month::text,2,'0')||'/'||right(v_card.expiry_year::text,2) then raise exception 'Card expiry does not match';end if;
  select * into v_account from public.trading_accounts where id=p_account_id and user_id=v_user and account_mode='real' and status='approved' and archived_at is null and deleted_at is null and currency='USD' for update;
  if not found then raise exception 'Select your active approved Real USD account';end if;
