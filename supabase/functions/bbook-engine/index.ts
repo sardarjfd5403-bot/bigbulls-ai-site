@@ -1,15 +1,19 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 
 const ORIGIN = "https://bigbullsglobalmarket.is-an.ai";
+const ALLOWED_ORIGINS = new Set([ORIGIN, "https://localhost", "http://localhost", "capacitor://localhost", "ionic://localhost"]);
 const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
   "X-Content-Type-Options": "nosniff",
 };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+const corsFor = (origin: string | null) => ({
+  ...cors,
+  "Access-Control-Allow-Origin": origin && ALLOWED_ORIGINS.has(origin) ? origin : ORIGIN,
+});
+const json = (body: unknown, status = 200, origin: string | null = null) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsFor(origin), "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 const CONTRACT_SIZES: Record<string,number> = {
   EURUSD:100000,GBPUSD:100000,USDJPY:100000,
@@ -99,26 +103,27 @@ async function quote(symbol: string, settings: any, url: string, anon: string, d
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers:cors });
-  if (req.method !== "POST") return json({ error:"POST required." },405);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsFor(req.headers.get("Origin")) });
+  if (req.method !== "POST") return json({ error:"POST required." },405, req.headers.get("Origin"));
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const anon = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY");
-    if (!url || !anon || !service) return json({ error:"Server credentials are not configured." },503);
+    if (!url || !anon || !service) return json({ error:"Server credentials are not configured." },503, req.headers.get("Origin"));
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i,"");
-    if (!token) return json({ error:"Authentication required." },401);
+    if (!token) return json({ error:"Authentication required." },401, req.headers.get("Origin"));
     const auth = createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+token}}});
     const { data: authData, error: authError } = await auth.auth.getUser(token);
-    if (authError || !authData.user) return json({ error:"Invalid or expired session." },401);
+    if (authError || !authData.user) return json({ error:"Invalid or expired session." },401, req.headers.get("Origin"));
     const user = authData.user;
     const db = createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
     const body = await req.json().catch(()=>({}));
     const action = String(body.action || "status");
-    const { data: settings, error: settingsError } = await db.from("bb_bbook_settings").select("*").eq("singleton",true).single();
-    if (settingsError) throw settingsError;
-    const { data: holidayRows, error: holidayError } = await db.from("market_holidays").select("holiday_date").eq("is_closed",true).eq("market_scope","GLOBAL");
-    if (holidayError) throw holidayError;
+    const [{data:settings,error:settingsError},{data:holidayRows,error:holidayError}] = await Promise.all([
+      db.from("bb_bbook_settings").select("*").eq("singleton",true).single(),
+      db.from("market_holidays").select("holiday_date").eq("is_closed",true).eq("market_scope","GLOBAL")
+    ]);
+    if (settingsError || holidayError) throw settingsError || holidayError;
     const holidayDates = new Set<string>((holidayRows || []).map((row:any) => String(row.holiday_date).slice(0,10)));
     const isMarketOpen = (symbol:string, now=new Date()) => marketOpen(symbol,now,holidayDates);
 
@@ -139,7 +144,7 @@ Deno.serve(async (req: Request) => {
           .select("enabled,last_run_at,last_error,last_processed,last_closed,margin_call_accounts")
           .eq("singleton",true).single();
         if (workerError) throw workerError;
-        return json({settings,pool,worker,positions:positions||[],ledger:ledger||[],metrics:{open_positions:(positions||[]).length,gross_exposure:exposure,floating_client_pnl:floating,house_net_pnl:-floating}});
+        return json({settings,pool,worker,positions:positions||[],ledger:ledger||[],metrics:{open_positions:(positions||[]).length,gross_exposure:exposure,floating_client_pnl:floating,house_net_pnl:-floating}}, 200, req.headers.get("Origin"));
       }
       if (action === "admin_worker_toggle") {
         const enabled = body.enabled === true;
@@ -152,17 +157,19 @@ Deno.serve(async (req: Request) => {
           actor_user_id:user.id,event_type:enabled?"BBOOK_RISK_WORKER_ENABLED":"BBOOK_RISK_WORKER_PAUSED",
           entity_type:"bbook_worker_config",details:{enabled}
         });
-        return json({success:true,worker});
+        return json({success:true,worker}, 200, req.headers.get("Origin"));
       }
       if (action === "admin_adjust_liquidity") {
-        const amount = num(body.amount,"Amount");
+        const amountText = String(body.amount??"").trim();
         const direction = String(body.direction||"").toUpperCase();
         const note = String(body.note||"").trim();
-        if (!(amount>0) || !["DEPOSIT","WITHDRAWAL"].includes(direction)) return json({error:"Choose a valid deposit or withdrawal amount."},400);
-        if(note.length<8)return json({error:"An audit note with a verified funding or withdrawal reference is required."},400);
-        const {data,error} = await db.rpc("bb_bbook_adjust_liquidity",{p_amount:amount,p_direction:direction,p_actor:user.id,p_note:note.slice(0,250)});
+        if (!/^(?:\d{1,10})(?:\.\d{1,8})?$/.test(amountText)) return json({error:"Amount must be a positive decimal with up to 8 decimal places."},400, req.headers.get("Origin"));
+        const amount = Number(amountText);
+        if (!Number.isFinite(amount)||!(amount>0)||amount>1000000000||!["DEPOSIT","WITHDRAWAL"].includes(direction)) return json({error:"Amount must be greater than zero and no more than 1,000,000,000."},400, req.headers.get("Origin"));
+        if(note.length<8)return json({error:"An audit note with a verified funding or withdrawal reference is required."},400, req.headers.get("Origin"));
+        const {data,error} = await db.rpc("bb_bbook_adjust_liquidity",{p_amount:amountText,p_direction:direction,p_actor:user.id,p_note:note.slice(0,250)});
         if(error)throw error;
-        return json({success:true,pool:data});
+        return json({success:true,pool:data}, 200, req.headers.get("Origin"));
       }
       if (action === "admin_update_settings") {
         const patch:any = {updated_at:new Date().toISOString(),updated_by:user.id};
@@ -175,14 +182,23 @@ Deno.serve(async (req: Request) => {
           patch.spread_bps={...settings.spread_bps,...spread};
         }
         if(body.margin_call_level_pct!==undefined){const v=num(body.margin_call_level_pct,"Margin call level");if(v<50||v>1000)throw new Error("Margin call level must be 50–1000%.");patch.margin_call_level_pct=v;}
-        if(body.stop_out_level_pct!==undefined){const v=num(body.stop_out_level_pct,"Stop-out level");if(v<10||v>100)throw new Error("Stop-out level must be 10–100%.");patch.stop_out_level_pct=v;}
+        if(body.stop_out_level_pct!==undefined){const v=num(body.stop_out_level_pct,"Stop-out level");if(v<0||v>100)throw new Error("Stop-out level must be 0–100%.");patch.stop_out_level_pct=v;}
         if(body.enabled===true){
           const {data:execution,error}=await db.from("bb_execution_settings").select("live_execution_enabled,global_halt,live_readiness").eq("singleton",true).single();
           if(error)throw error;
           const checks=execution.live_readiness||{};
           const required=["liquidity_verified","settlement_verified","regulatory_authorized","client_funds_controls_verified","reconciliation_verified"];
-          if(execution.live_execution_enabled!==true||execution.global_halt||required.some(k=>checks[k]!==true)||Deno.env.get("BBOOK_LIVE_EXECUTION_ADAPTER_READY")!=="true"){
-            throw new Error("B-Book cannot be enabled: live execution, regulatory, liquidity, settlement, client-funds, reconciliation and adapter checks must all be verified.");
+          if(execution.live_execution_enabled!==true||execution.global_halt||required.some(k=>checks[k]!==true)){
+            throw new Error("B-Book cannot be enabled: live execution, regulatory, liquidity, settlement, client-funds and reconciliation checks must all be verified.");
+          }
+          const [{data:pool,error:poolError},{data:worker,error:workerError}] = await Promise.all([
+            db.from("bb_bbook_liquidity_pool").select("capital_balance,reserved_payout").eq("singleton",true).single(),
+            db.from("bb_bbook_worker_config").select("enabled,last_error,last_run_at").eq("singleton",true).single()
+          ]);
+          if(poolError||workerError)throw poolError||workerError;
+          const available=Number(pool.capital_balance)-Number(pool.reserved_payout);
+          if(!Number.isFinite(available)||available<=0||worker.enabled!==true||worker.last_error){
+            throw new Error("In-house B-Book readiness failed: positive unreserved liquidity and a healthy enabled risk worker are required.");
           }
           patch.enabled=true;
         }
@@ -190,35 +206,35 @@ Deno.serve(async (req: Request) => {
         const {data,error}=await db.from("bb_bbook_settings").update(patch).eq("singleton",true).select("*").single();
         if(error)throw error;
         await db.from("bb_trade_audit_events").insert({actor_user_id:user.id,event_type:"BBOOK_SETTINGS_UPDATED",entity_type:"bbook_settings",details:patch});
-        return json({success:true,settings:data});
+        return json({success:true,settings:data}, 200, req.headers.get("Origin"));
       }
-      return json({error:"Unsupported B-Book admin action."},400);
+      return json({error:"Unsupported B-Book admin action."},400, req.headers.get("Origin"));
     }
 
     if (action === "quote") {
       const symbol=normalize(body.symbol);
       const q=await quote(symbol,settings,url,anon,db);
       await db.from("bb_bbook_quotes").upsert({symbol:q.symbol,mid:q.mid,bid:q.bid,ask:q.ask,spread_bps:q.spread_bps,provider:q.provider,quote_time:q.quote_time,updated_at:new Date().toISOString()});
-      return json({quote:q,execution_mode:"BBOOK_REFERENCE"});
+      return json({quote:q,execution_mode:"BBOOK_REFERENCE"}, 200, req.headers.get("Origin"));
     }
 
     const accountId=String(body.account_id||"");
-    if(!accountId)return json({error:"A linked REAL account is required."},400);
+    if(!accountId)return json({error:"A linked REAL account is required."},400, req.headers.get("Origin"));
     const {data:account,error:accountError}=await auth.from("trading_accounts")
-      .select("id,user_id,account_mode,status,currency,balance,requested_leverage,archived_at,deleted_at")
+      .select("id,user_id,account_mode,status,currency,balance,credit_bonus,requested_leverage,archived_at,deleted_at")
       .eq("id",accountId).eq("user_id",user.id).maybeSingle();
     if(accountError)throw accountError;
-    if(!account||account.account_mode!=="real"||account.status!=="approved"||account.archived_at||account.deleted_at)return json({error:"Approved REAL account not found."},403);
+    if(!account||account.account_mode!=="real"||account.status!=="approved"||account.archived_at||account.deleted_at)return json({error:"Approved REAL account not found."},403, req.headers.get("Origin"));
 
     if(action==="pending"){
-      if(!settings.enabled)return json({error:"B-Book execution is not enabled."},423);
+      if(!settings.enabled)return json({error:"B-Book execution is not enabled."},423, req.headers.get("Origin"));
       const symbol=normalize(body.symbol),side=String(body.side||"").toUpperCase();
-      if (!isMarketOpen(symbol)) return json({error:"Market is closed for this instrument. New orders resume Monday 00:00 UTC.",code:"MARKET_CLOSED"},423);
+      if (!isMarketOpen(symbol)) return json({error:"Market is closed for this instrument. New orders resume Monday 00:00 UTC.",code:"MARKET_CLOSED"},423, req.headers.get("Origin"));
        const orderType=String(body.order_type||"").toUpperCase(),quantity=num(body.quantity,"Lot size");
       const target=num(body.target_price,"Target price");
       const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss,"Stop Loss");
       const tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit,"Take Profit");
-      if(!["BUY","SELL"].includes(side)||quantity<=0)return json({error:"Invalid side or lot size."},400);
+      if(!["BUY","SELL"].includes(side)||quantity<=0)return json({error:"Invalid side or lot size."},400, req.headers.get("Origin"));
       const q=await quote(symbol,settings,url,anon,db);
       if(q.fallback)throw new Error("A fresh live quote is required to place a pending order. Cached prices are display-only.");
       const size=contractSize(symbol);
@@ -227,32 +243,32 @@ Deno.serve(async (req: Request) => {
         contract_size:size,target_price:target,stop_loss:sl,take_profit:tp
       }});
       if(error)throw error;
-      await db.from("bb_bbook_quotes").upsert({symbol,mid:q.mid,bid:q.bid,ask:q.ask,spread_bps:q.spread_bps,provider:q.provider,quote_time:q.quote_time,updated_at:new Date().toISOString()});
-      return json({success:true,...data,quote:q});
+      if(q.provider.includes("Binance")) await db.from("bb_bbook_quotes").upsert({symbol,mid:q.mid,bid:q.bid,ask:q.ask,spread_bps:q.spread_bps,provider:q.provider,quote_time:q.quote_time,updated_at:new Date().toISOString()});
+      return json({success:true,...data,quote:q}, 200, req.headers.get("Origin"));
     }
 
     if(action==="open"){
-      if(!settings.enabled)return json({error:"In-house B-Book REAL execution is locked by Admin and compliance controls.",code:"BBOOK_LOCKED"},423);
+      if(!settings.enabled)return json({error:"In-house B-Book REAL execution is locked by Admin and compliance controls.",code:"BBOOK_LOCKED"},423, req.headers.get("Origin"));
       const symbol=normalize(body.symbol),side=String(body.side||"").toUpperCase(),quantity=num(body.quantity,"Lot size");
       const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss,"Stop Loss"),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit,"Take Profit");
-      if(!["BUY","SELL"].includes(side)||quantity<=0)return json({error:"Invalid side or lot size."},400);
-      if(!marketOpen(symbol))return json({error:"Market is closed for this instrument. New orders resume Monday 00:00 UTC.",code:"MARKET_CLOSED"},423);
+      if(!["BUY","SELL"].includes(side)||quantity<=0)return json({error:"Invalid side or lot size."},400, req.headers.get("Origin"));
+      if(!marketOpen(symbol))return json({error:"Market is closed for this instrument. New orders resume Monday 00:00 UTC.",code:"MARKET_CLOSED"},423, req.headers.get("Origin"));
       const q=await quote(symbol,settings,url,anon,db);
       if(q.fallback)throw new Error("A fresh live quote is required to execute a REAL order. Cached prices are display-only.");
       const size=contractSize(symbol);
       const spreadCost=(q.ask-q.bid)*quantity*size;
       const {data,error}=await db.rpc("bb_bbook_open_position",{p:{user_id:user.id,account_id:accountId,symbol,side,quantity,contract_size:size,mid:q.mid,bid:q.bid,ask:q.ask,stop_loss:sl,take_profit:tp,spread_cost:spreadCost}});
       if(error)throw error;
-      await db.from("bb_bbook_quotes").upsert({symbol,mid:q.mid,bid:q.bid,ask:q.ask,spread_bps:q.spread_bps,provider:q.provider,quote_time:q.quote_time,updated_at:new Date().toISOString()});
-      return json({success:true,...data,quote:q});
+      if(q.provider.includes("Binance")) await db.from("bb_bbook_quotes").upsert({symbol,mid:q.mid,bid:q.bid,ask:q.ask,spread_bps:q.spread_bps,provider:q.provider,quote_time:q.quote_time,updated_at:new Date().toISOString()});
+      return json({success:true,...data,quote:q}, 200, req.headers.get("Origin"));
     }
 
     if(action==="close"){
       const positionId=String(body.position_id||"");
       const {data:position,error}=await auth.from("bb_bbook_positions").select("id,symbol,side,quantity,contract_size").eq("id",positionId).eq("account_id",accountId).eq("user_id",user.id).eq("status","OPEN").maybeSingle();
       if(error)throw error;
-      if(!position)return json({error:"Open B-Book position not found."},404);
-      if(!marketOpen(position.symbol))return json({error:"Market is closed for this instrument. Position settlement will resume when the market reopens.",code:"MARKET_CLOSED"},423);
+      if(!position)return json({error:"Open B-Book position not found."},404, req.headers.get("Origin"));
+      if(!marketOpen(position.symbol))return json({error:"Market is closed for this instrument. Position settlement will resume when the market reopens.",code:"MARKET_CLOSED"},423, req.headers.get("Origin"));
       const q=await quote(position.symbol,settings,url,anon,db);
       if(q.fallback)throw new Error("A fresh live quote is required to close a REAL position. Cached prices cannot be used for settlement.");
       const exit=position.side==="BUY"?q.bid:q.ask;
@@ -261,7 +277,38 @@ Deno.serve(async (req: Request) => {
       else if(position.symbol==="EURGBP")conversionRate=(await quote("GBPUSD",settings,url,anon,db)).mid;
       const {data,error:closeError}=await db.rpc("bb_bbook_close_position",{p:{user_id:user.id,position_id:positionId,exit_price:exit,bid:q.bid,ask:q.ask,conversion_rate:conversionRate,reason:String(body.reason||"MANUAL CLOSE").slice(0,100)}});
       if(closeError)throw closeError;
-      return json({success:true,...data,quote:q});
+      return json({success:true,...data,quote:q}, 200, req.headers.get("Origin"));
+    }
+
+    if(action==="modify_position"){
+      const positionId=String(body.position_id||"");
+      const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss,"Stop Loss");
+      const tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit,"Take Profit");
+      const {data:position,error}=await auth.from("bb_bbook_positions").select("id").eq("id",positionId).eq("account_id",accountId).eq("user_id",user.id).eq("status","OPEN").maybeSingle();
+      if(error)throw error;
+      if(!position)return json({error:"Open B-Book position not found."},404, req.headers.get("Origin"));
+      const {data,error:modifyError}=await db.rpc("bb_bbook_modify_position",{p:{user_id:user.id,position_id:positionId,stop_loss:sl,take_profit:tp}});
+      if(modifyError)throw modifyError;
+      return json({success:true,...data}, 200, req.headers.get("Origin"));
+    }
+
+    if(action==="partial_close"){
+      const positionId=String(body.position_id||"");
+      const closeQuantity=num(body.close_quantity,"Partial close quantity");
+      const {data:position,error}=await auth.from("bb_bbook_positions").select("id,symbol,side,quantity,contract_size").eq("id",positionId).eq("account_id",accountId).eq("user_id",user.id).eq("status","OPEN").maybeSingle();
+      if(error)throw error;
+      if(!position)return json({error:"Open B-Book position not found."},404, req.headers.get("Origin"));
+      if(!(closeQuantity>0&&closeQuantity<Number(position.quantity)))return json({error:"Partial close quantity must be smaller than the open position."},400, req.headers.get("Origin"));
+      if(!isMarketOpen(position.symbol))return json({error:"Market is currently closed.",code:"MARKET_CLOSED"},423, req.headers.get("Origin"));
+      const q=await quote(position.symbol,settings,url,anon,db);
+      if(q.fallback)throw new Error("A fresh live quote is required for partial settlement.");
+      const exit=position.side==="BUY"?q.bid:q.ask;
+      let conversionRate:number|null=null;
+      if(position.symbol.endsWith("JPY")&&position.symbol!=="USDJPY")conversionRate=(await quote("USDJPY",settings,url,anon,db)).mid;
+      else if(position.symbol==="EURGBP")conversionRate=(await quote("GBPUSD",settings,url,anon,db)).mid;
+      const {data,error:partialError}=await db.rpc("bb_bbook_partial_close_position",{p:{user_id:user.id,position_id:positionId,close_quantity:closeQuantity,exit_price:exit,bid:q.bid,ask:q.ask,conversion_rate:conversionRate,reason:String(body.reason||"PARTIAL CLOSE").slice(0,100)}});
+      if(partialError)throw partialError;
+      return json({success:true,...data,quote:q}, 200, req.headers.get("Origin"));
     }
 
     if(action==="cancel_pending"){
@@ -269,78 +316,36 @@ Deno.serve(async (req: Request) => {
       const {data:order,error:orderError}=await auth.from("bb_bbook_pending_orders")
         .select("id,status").eq("id",orderId).eq("account_id",accountId).eq("user_id",user.id).maybeSingle();
       if(orderError)throw orderError;
-      if(!order||order.status!=="PENDING")return json({error:"Pending order not found."},404);
+      if(!order||order.status!=="PENDING")return json({error:"Pending order not found."},404, req.headers.get("Origin"));
       const {data:cancelled,error}=await db.rpc("bb_bbook_cancel_pending_order",{p_order_id:orderId,p_user_id:user.id});
       if(error)throw error;
-      if(cancelled!==true)return json({error:"Pending order could not be cancelled."},409);
+      if(cancelled!==true)return json({error:"Pending order could not be cancelled."},409, req.headers.get("Origin"));
       return json({success:true,order_id:orderId,status:"CANCELLED"});
     }
 
     if(action==="status"||action==="refresh"){
-      const {data:positions,error:positionsError}=await db.from("bb_bbook_positions").select("*").eq("account_id",accountId).eq("user_id",user.id).order("opened_at",{ascending:false}).limit(500);
+      // Status is a lightweight read path. The dedicated server risk worker owns
+      // quote refresh, SL/TP triggers, pending fills and stop-out processing.
+      const {data:positions,error:positionsError}=await db.from("bb_bbook_positions")
+        .select("*").eq("account_id",accountId).eq("user_id",user.id)
+        .order("opened_at",{ascending:false}).limit(500);
       if(positionsError)throw positionsError;
-      const open=(positions||[]).filter((p:any)=>p.status==="OPEN");
-      const quotes:any={};
-      const quoteSymbols=[...new Set(open.map((p:any)=>p.symbol))] as string[];
-      if(open.some((p:any)=>p.symbol.endsWith("JPY")&&p.symbol!=="USDJPY"))quoteSymbols.push("USDJPY");
-      if(open.some((p:any)=>p.symbol==="EURGBP"))quoteSymbols.push("GBPUSD");
-      await Promise.all([...new Set(quoteSymbols)].filter(symbol=>marketOpen(symbol)).map(async symbol=>{
-        try{
-          quotes[symbol]=await quote(symbol,settings,url,anon,db);
-          const {error}=await db.from("bb_bbook_quotes").upsert({symbol,mid:quotes[symbol].mid,bid:quotes[symbol].bid,ask:quotes[symbol].ask,spread_bps:quotes[symbol].spread_bps,provider:quotes[symbol].provider,quote_time:quotes[symbol].quote_time,updated_at:new Date().toISOString()});
-          if(error)console.warn("B-Book quote cache write:",symbol,error);
-        }catch(e){console.warn("B-Book quote:",symbol,e);}
-      }));
-      await Promise.all(open.map(async p=>{
-        const q=quotes[p.symbol];if(!q||q.fallback)return;
-        const exit=p.side==="BUY"?q.bid:q.ask;
-        let floating=(p.side==="BUY"?exit-Number(p.entry_price):Number(p.entry_price)-exit)*Number(p.quantity)*Number(p.contract_size);if(p.symbol==="USDJPY"||p.symbol==="USDCAD"||p.symbol==="USDCHF"){if(exit>0)floating/=exit;}
-        else if(p.symbol.endsWith("JPY")){const fx=quotes["USDJPY"]?.mid;if(Number(fx)>0)floating/=Number(fx);}
-        else if(p.symbol==="EURGBP"){const fx=quotes["GBPUSD"]?.mid;if(Number(fx)>0)floating*=Number(fx);}
-        const hitSl=p.stop_loss!=null&&(p.side==="BUY"?exit<=Number(p.stop_loss):exit>=Number(p.stop_loss));
-        const hitTp=p.take_profit!=null&&(p.side==="BUY"?exit>=Number(p.take_profit):exit<=Number(p.take_profit));
-        if(hitSl||hitTp){
-          const conversionRate=p.symbol.endsWith("JPY")&&p.symbol!=="USDJPY"?quotes["USDJPY"]?.mid:p.symbol==="EURGBP"?quotes["GBPUSD"]?.mid:null;
-          const {error}=await db.rpc("bb_bbook_close_position",{p:{user_id:user.id,position_id:p.id,exit_price:exit,bid:q.bid,ask:q.ask,conversion_rate:conversionRate,reason:hitSl?"STOP LOSS":"TAKE PROFIT"}});
-          if(error)console.error("B-Book automatic close failed:",p.id,error);
-        }else{
-          const {error}=await db.from("bb_bbook_positions").update({mark_price:q.mid,bid_price:q.bid,ask_price:q.ask,floating_pnl:floating}).eq("id",p.id).eq("status","OPEN").eq("user_id",user.id);
-          if(error)throw error;
-        }
-      }));
-      let {data:fresh,error:freshError}=await db.from("bb_bbook_positions").select("*").eq("account_id",accountId).eq("user_id",user.id).order("opened_at",{ascending:false}).limit(500);
-      if(freshError)throw freshError;
-      const active=(fresh||[]).filter((p:any)=>p.status==="OPEN");
+      const rows=positions||[];
+      const active=rows.filter((p:any)=>p.status==="OPEN");
       const floating=active.reduce((n:number,p:any)=>n+Number(p.floating_pnl||0),0);
       const margin=active.reduce((n:number,p:any)=>n+Number(p.margin_used||0),0);
-      const balance=Number(account.balance||0),equity=balance+floating;
+      const balance=Number(account.balance||0),creditBonus=Number(account.credit_bonus||0),equity=balance+creditBonus+floating;
       const marginLevel=margin>0?equity/margin*100:0;
-      if(active.length&&margin>0&&marginLevel<=Number(settings.stop_out_level_pct||50)){
-        for(const p of [...active].sort((a:any,b:any)=>Number(a.floating_pnl)-Number(b.floating_pnl))){
-          if (!isMarketOpen(p.symbol)) continue;
-          const q=quotes[p.symbol]||await quote(p.symbol,settings,url,anon,db);
-          if(q.fallback)continue;
-          const exit=p.side==="BUY"?q.bid:q.ask;
-          const conversionRate=p.symbol.endsWith("JPY")&&p.symbol!=="USDJPY"?quotes["USDJPY"]?.mid:p.symbol==="EURGBP"?quotes["GBPUSD"]?.mid:null;
-          const {error}=await db.rpc("bb_bbook_close_position",{p:{user_id:user.id,position_id:p.id,exit_price:exit,bid:q.bid,ask:q.ask,conversion_rate:conversionRate,reason:"MARGIN STOP OUT"}});
-          if(error)console.error("B-Book stop-out close failed:",p.id,error);
-        }
-        const refreshed=await db.from("bb_bbook_positions").select("*").eq("account_id",accountId).eq("user_id",user.id).order("opened_at",{ascending:false}).limit(500);
-        if(refreshed.error)throw refreshed.error;
-        fresh=refreshed.data;
-      }
-      const {data:latestAccount,error:latestAccountError}=await db.from("trading_accounts").select("balance,currency,requested_leverage").eq("id",accountId).single();
-      if(latestAccountError)throw latestAccountError;
-      const remaining=(fresh||[]).filter((p:any)=>p.status==="OPEN");
-      const latestFloating=remaining.reduce((n:number,p:any)=>n+Number(p.floating_pnl||0),0);
-      const latestMargin=remaining.reduce((n:number,p:any)=>n+Number(p.margin_used||0),0);
-      const latestBalance=Number(latestAccount.balance||0),latestEquity=latestBalance+latestFloating;
-      return json({account:{id:accountId,account_mode:"real",currency:latestAccount.currency||"USD"},
+      return json({
+        account:{id:accountId,account_mode:"real",currency:account.currency||"USD"},
         execution:{mode:"BBOOK",label:"BigBulls In-House B-Book",broker_routing:false,enabled:settings.enabled},
-        positions:fresh||[],quotes,metrics:{balance:latestBalance,equity:latestEquity,margin:latestMargin,free_margin:latestEquity-latestMargin,margin_level_pct:latestMargin>0?latestEquity/latestMargin*100:0,margin_call:latestMargin>0&&latestEquity/latestMargin*100<=Number(settings.margin_call_level_pct||100),floating_pnl:latestFloating},
-        generated_at:new Date().toISOString()});
+        positions:rows,quotes:{},
+        metrics:{balance,credit_bonus:creditBonus,equity,margin,free_margin:equity-margin,margin_level_pct:marginLevel,
+          margin_call:margin>0&&marginLevel<=Number(settings.margin_call_level_pct||100),floating_pnl:floating},
+        generated_at:new Date().toISOString()
+      },200,req.headers.get("Origin"));
     }
-    return json({error:"Unsupported B-Book action."},400);
+    return json({error:"Unsupported B-Book action."},400, req.headers.get("Origin"));
   }catch(e){
     console.error("bbook-engine:",e);
     const message = e instanceof Error ? e.message : (typeof e === "object" && e !== null && "message" in e ? String((e as any).message) : "B-Book engine error.");
@@ -352,12 +357,14 @@ Deno.serve(async (req: Request) => {
     const riskRejected = /order exceeds account exposure limit|insufficient free margin|insufficient funds|negative client account balance/i.test(message);
     const invalidOrder = /invalid b-book order parameters|invalid side or lot size|sl\/tp levels are invalid|target price must|stop loss must|take profit must|instrument is not enabled/i.test(message);
     const adminDenied = /admin permission required/i.test(message);
-    const status = positionLimit || riskRejected ? 409 : invalidOrder ? 422 : kycRequired || adminDenied ? 403 : locked ? 423 : feedUnavailable ? 503 : 500;
+    const invalidAdminSetting = /amount must|invalid liquidity adjustment|audit note|default leverage|maximum leverage|spread configuration|spread markup|margin call level|stop-out level/i.test(message);
+    const liquidityConflict = /withdrawal exceeds unreserved liquidity|master liquidity pool is unavailable/i.test(message);
+    const status = positionLimit || riskRejected || liquidityConflict ? 409 : invalidOrder ? 422 : invalidAdminSetting ? 400 : kycRequired || adminDenied ? 403 : locked ? 423 : feedUnavailable ? 503 : 500;
     return json({
       error: message,
-      code: positionLimit ? "MAX_OPEN_POSITIONS" : riskRejected ? "RISK_LIMIT_REJECTED" : invalidOrder ? "INVALID_ORDER" : kycRequired ? "KYC_REQUIRED" : adminDenied ? "ADMIN_REQUIRED" : locked ? "EXECUTION_LOCKED" : feedUnavailable ? "MARKET_DATA_UNAVAILABLE" : "BBOOK_EXECUTION_ERROR",
+      code: positionLimit ? "MAX_OPEN_POSITIONS" : riskRejected ? "RISK_LIMIT_REJECTED" : liquidityConflict ? "LIQUIDITY_CONFLICT" : invalidOrder ? "INVALID_ORDER" : invalidAdminSetting ? "INVALID_ADMIN_INPUT" : kycRequired ? "KYC_REQUIRED" : adminDenied ? "ADMIN_REQUIRED" : locked ? "EXECUTION_LOCKED" : feedUnavailable ? "MARKET_DATA_UNAVAILABLE" : "BBOOK_EXECUTION_ERROR",
       ...(dbCode ? { database_code: dbCode } : {}),
       request_id: req.headers.get("x-request-id") || null
-    }, status);
+    }, status, 200, req.headers.get("Origin"));
   }
 });
