@@ -867,6 +867,12 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     }
 
 
+    window.bbAdjustTerminalLot=function(delta){
+      const current=Number(state.orderTicket.lots)||0.01;
+      const next=Math.max(0.01,Math.min(100,Number((current+Number(delta||0)).toFixed(2))));
+      state.orderTicket.lots=next;
+      document.querySelectorAll('[data-bb-lot-input]').forEach(input=>{input.value=next.toFixed(2);});
+    };
     function bbQuickMarketOrder(side) {
       state.orderTicket.side = side;
       state.orderTicket.mode = 'Market';
@@ -1302,14 +1308,18 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   <button onclick="state.timeframe='${tf}'; renderApp()" class="px-2.5 py-1 rounded-lg font-bold ${state.timeframe===tf ? 'bg-[#e2e8f0] text-white' : 'text-gray-400'}">${tf}</button>
                 `).join('')}
               </div>
-              <div class="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] gap-2 relative items-stretch">
+              <div class="grid grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 relative items-stretch">
                 <button onclick="bbQuickMarketOrder('Sell')" class="min-w-0 py-2.5 rounded-xl bg-bullRed hover:bg-red-600 text-white text-center shadow">
                   <div class="text-[11px] font-semibold opacity-90">Sell</div>
                   <div data-bid="${inst.symbol}" class="font-mono font-bold text-sm">${inst.bid.toFixed(inst.digits)}</div>
                 </button>
-                <label class="flex flex-col justify-center items-center rounded-xl border border-slate-600 bg-[#202633] px-1 text-[10px] text-slate-300 font-semibold">LOT
-                  <input aria-label="Lot size" type="number" inputmode="decimal" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=this.value" class="w-full min-w-0 bg-transparent text-center text-white font-mono text-sm font-bold outline-none" />
-                </label>
+                <div class="flex flex-col justify-center items-center rounded-xl border border-slate-600 bg-[#202633] px-1 py-1 text-[10px] text-slate-300 font-semibold">LOT
+                  <div class="flex items-center gap-1 w-full">
+                    <button type="button" aria-label="Decrease lot size" onclick="bbAdjustTerminalLot(-0.01)" class="w-6 h-7 rounded-md bg-slate-700 text-white text-base font-bold">−</button>
+                    <input aria-label="Lot size" data-bb-lot-input type="number" inputmode="decimal" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=Math.max(0.01,Math.min(100,Number(this.value)||0.01))" class="w-full min-w-0 bg-transparent text-center text-white font-mono text-sm font-bold outline-none" />
+                    <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-6 h-7 rounded-md bg-slate-700 text-white text-base font-bold">+</button>
+                  </div>
+                </div>
                 <button onclick="bbQuickMarketOrder('Buy')" class="min-w-0 py-2.5 rounded-xl bg-bullBlue hover:bg-blue-600 text-white text-center shadow">
                   <div class="text-[11px] font-semibold opacity-90">Buy</div>
                   <div data-ask="${inst.symbol}" class="font-mono font-bold text-sm">${inst.ask.toFixed(inst.digits)}</div>
@@ -1588,9 +1598,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   <span class="font-sans font-semibold text-[11px] opacity-90">Sell</span>
                   <span data-bid="${inst.symbol}">${inst.bid.toFixed(inst.digits)}</span>
                 </button>
-                <label class="flex items-center gap-1 rounded-md border border-slate-600 bg-[#202633] px-2 text-[10px] text-slate-300 font-semibold">LOT
-                  <input aria-label="Lot size" type="number" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=this.value" class="w-12 bg-transparent text-center text-white font-mono text-xs font-bold outline-none" />
-                </label>
+                <div class="flex items-center gap-1 rounded-md border border-slate-600 bg-[#202633] px-1.5 py-1 text-[10px] text-slate-300 font-semibold">LOT
+                  <button type="button" aria-label="Decrease lot size" onclick="bbAdjustTerminalLot(-0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">−</button>
+                  <input aria-label="Lot size" data-bb-lot-input type="number" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=Math.max(0.01,Math.min(100,Number(this.value)||0.01))" class="w-12 bg-transparent text-center text-white font-mono text-xs font-bold outline-none" />
+                  <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">+</button>
+                </div>
                 <span class="text-[10px] font-mono text-gray-400 px-1">${inst.spread}</span>
                 <button onclick="bbQuickMarketOrder('Buy')" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Buy</span>
