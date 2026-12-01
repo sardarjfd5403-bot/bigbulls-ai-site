@@ -2259,18 +2259,51 @@ async function refresh(silent=true){
   window.__bbBbookMetrics=null;window.__bbBbookExecution=null;
   let rows=[],balance=null,metrics=null,execution=null;
   if(m==='real'){
-   const d=await call('bb-direct-bbook',{action:'status',account_id:a.backendId});metrics=d.metrics||{};execution=d.execution||{};
-   balance=Number(metrics.balance??a.balance);
-   rows=(d.positions||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
-   Object.entries(d.quotes||{}).forEach(([symbol,q])=>applyBookQuote(mapSymbol(symbol),q));
+   try{
+    const d=await call('bb-direct-bbook',{action:'status',account_id:a.backendId});metrics=d.metrics||{};execution=d.execution||{};
+    balance=Number(metrics.balance??a.balance);
+    rows=(d.positions||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
+    Object.entries(d.quotes||{}).forEach(([symbol,q])=>applyBookQuote(mapSymbol(symbol),q));
+   }catch(statusError){
+    // Read-only recovery path: restore already-open B-Book positions if the status RPC is temporarily unavailable.
+    const [positions,account]=await Promise.all([
+     client().from('bb_bbook_positions').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).order('opened_at',{ascending:false}).limit(500),
+     client().from('trading_accounts').select('balance,credit_bonus').eq('id',a.backendId).eq('user_id',session.user.id).maybeSingle()
+    ]);
+    if(positions.error)throw statusError;
+    balance=Number(account.data?.balance??a.balance);
+    rows=(positions.data||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
+    const opened=rows.filter(t=>t.status==='open');
+    const floating=opened.reduce((sum,t)=>sum+calculateOrderPL(t),0);
+    metrics={balance,credit_bonus:Number(account.data?.credit_bonus||0),floating_pnl:floating,margin:opened.reduce((sum,t)=>sum+Number((positions.data||[]).find(p=>String(p.id)===String(t.backendTradeId))?.margin_used||0),0)};
+    console.warn('BIGBULLS real ledger restored using read-only position fallback:',statusError.message||statusError);
+   }
   }else{
-   const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};
-   balance=Number(ledger.virtual_balance??ledger.starting_balance??a.balance);
-   rows=(d.trades||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
-   const floating=(d.trades||[]).filter(t=>t.status==='OPEN').reduce((sum,t)=>sum+Number(t.unrealized_pnl||0),0);
-   const pm=d.metrics||{};window.__bbPaperMetrics={balance,equity:balance+floating,floating_pnl:floating,margin:Number(pm.margin||0),free_margin:Math.max(0,balance+floating-Number(pm.margin||0)),margin_level_pct:Number(pm.margin)>0?(balance+floating)/Number(pm.margin)*100:0};
-   a.equity=balance+floating;a.floatingPL=floating;
-   Object.entries(d.prices||{}).forEach(([symbol,p])=>applyQuote(mapSymbol(symbol),p));
+   try{
+    const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};
+    balance=Number(ledger.virtual_balance??ledger.starting_balance??a.balance);
+    rows=(d.trades||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
+    const floating=(d.trades||[]).filter(t=>t.status==='OPEN').reduce((sum,t)=>sum+Number(t.unrealized_pnl||0),0);
+    const pm=d.metrics||{};window.__bbPaperMetrics={balance,equity:balance+floating,floating_pnl:floating,margin:Number(pm.margin||0),free_margin:Math.max(0,balance+floating-Number(pm.margin||0)),margin_level_pct:Number(pm.margin)>0?(balance+floating)/Number(pm.margin)*100:0};
+    a.equity=balance+floating;a.floatingPL=floating;
+    Object.entries(d.prices||{}).forEach(([symbol,p])=>applyQuote(mapSymbol(symbol),p));
+   }catch(statusError){
+    // Read-only recovery path scoped to this exact user's selected Demo account.
+    const [ledger,trades]=await Promise.all([
+     client().from('bb_paper_execution_accounts').select('virtual_balance,starting_balance').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').maybeSingle(),
+     client().from('bb_paper_execution_trades').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').order('opened_at',{ascending:false}).limit(500)
+    ]);
+    if(trades.error)throw statusError;
+    balance=Number(ledger.data?.virtual_balance??ledger.data?.starting_balance??a.balance);
+    rows=(trades.data||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
+    const opened=rows.filter(t=>t.status==='open');
+    opened.forEach(t=>{const inst=state.instruments[t.symbol];if(inst?.bid>0&&inst?.ask>=inst.bid)t.floatingPL=calculateOrderPL(t);});
+    const floating=opened.reduce((sum,t)=>sum+Number(t.floatingPL||0),0);
+    const margin=opened.reduce((sum,t)=>sum+Number((trades.data||[]).find(p=>String(p.id)===String(t.backendTradeId))?.margin_used||0),0);
+    window.__bbPaperMetrics={balance,equity:balance+floating,floating_pnl:floating,margin,free_margin:Math.max(0,balance+floating-margin),margin_level_pct:margin>0?(balance+floating)/margin*100:0};
+    a.equity=balance+floating;a.floatingPL=floating;
+    console.warn('BIGBULLS Demo ledger restored using read-only position fallback:',statusError.message||statusError);
+   }
   }
   let pendingRows=[];
   if(m==='real'){
