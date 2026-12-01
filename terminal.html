@@ -2425,7 +2425,7 @@ if(typeof originalRender==='function')window.renderApp=function(){
  if(chartVisible&&(!lastChartVisible||mk!==lastMarket)){lastMarket=mk;candles().catch(e=>notify('Chart data unavailable',e.message||'Candles could not be loaded.','error'));void refreshSelectedQuote();}
  lastChartVisible=chartVisible;
 };
-window.submitOrderExecution=place;window.executeCloseOrder=closePosition;
+window.submitOrderExecution=window.bbPlaceMarketOrder;window.executeCloseOrder=closePosition;
 setInterval(()=>{if(typeof bbUpdateMarketSessionUI==='function')bbUpdateMarketSessionUI();},1000);
 window.closeAllOpenOrders=async()=>{const a=getActiveAccount(),real=mode(a)==='real',rows=[...state.openOrders];for(const o of rows){const b={action:'close',account_mode:mode(a),reason:'Closed all positions'};if(real){b.position_id=o.backendTradeId;b.account_id=a.backendId;const q=state.instruments[o.symbol];b.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);b.bid=Number(q?.bid);b.ask=Number(q?.ask);}else{b.trade_id=o.backendTradeId;if(a.backendId)b.account_id=a.backendId;}try{await call(real?'bb-direct-bbook':'paper-execution',b);}catch(e){notify('Close failed',e.message||'A position could not be closed.','error');}}await refresh(true);};
 window.goToClientArea=function(){
