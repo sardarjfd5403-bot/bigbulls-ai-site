@@ -132,7 +132,8 @@ async function mountTopupCard(){
   }catch(err){status.textContent=err.message||"Card redemption failed.";button.disabled=false;button.textContent="Redeem card to Real account";}
  });
 }
-\nfunction scan(){if(!db())return;addStyle();mountWallet();mountAccountModal();mountTopupCard();}
+
+function scan(){if(!db())return;addStyle();mountWallet();mountAccountModal();mountTopupCard();}
 const observer=new MutationObserver(scan);
 function start(){if(!document.body)return;observer.observe(document.body,{childList:true,subtree:true});scan();}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
