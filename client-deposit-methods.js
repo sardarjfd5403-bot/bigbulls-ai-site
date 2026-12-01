@@ -56,13 +56,13 @@ async function mountWallet(){
 }
 async function mountAccountModal(){
  const old=document.getElementById("account-deposit-form");if(!old||old.dataset.bbCdmMounted)return;
- const rows=await loadMethods();if(!rows.length)return;
+ const all=await loadMethods(),rows=all.filter(m=>m.method_type==="crypto"),fiat=all.filter(m=>m.method_type==="fiat");if(!rows.length&&!fiat.length)return;
  old.dataset.bbCdmMounted="1";
  const account=window.bbFinancialContext?.accountId;
  if(!account)return;
  const accountForm=old.parentElement;
  const wrap=document.createElement("div");wrap.id="bb-config-account-deposit";
- wrap.innerHTML='<b>Choose payment method</b><div class="bb-cdm-list">'+rows.map(methodMarkup).join("")+'</div><div id="bb-cdm-account-detail"></div>';
+ wrap.innerHTML='<b>Choose deposit method</b><div class="bb-cdm-list"><button type="button" class="bb-cdm-choice" data-bb-view="card"><span>BIGBULLS Card Top-up</span></button><button type="button" class="bb-cdm-choice" data-bb-view="crypto"><span>Crypto Deposit</span></button><button type="button" class="bb-cdm-choice" data-bb-view="local"><span>Local Banks, Wallets & Wire Transfer</span></button></div><div id="bb-cdm-local-catalog" hidden></div><div id="bb-cdm-account-detail"></div>';
  old.hidden=true;old.insertAdjacentElement("afterend",wrap);
  const render=()=>{const chosen=rows.find(m=>m.id===wrap.querySelector('input[name="bb_method_id"]:checked')?.value);if(!chosen)return;document.getElementById("bb-cdm-account-detail").innerHTML=formMarkup({...chosen,account_id:account});};
  wrap.addEventListener("change",e=>{if(e.target.name==="bb_method_id")render();});render();
