@@ -1071,7 +1071,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       const open=state.openOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
       const pending=state.pendingOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
       const levels=[];
-      open.forEach(o=>{const livePL=calculateOrderPL(o),plText=(livePL>=0?'+':'')+'
+      open.forEach(o=>{const livePL=calculateOrderPL(o),plText=(livePL>=0?'+':'')+formatMoney(livePL)+' USD';levels.push({price:o.openPrice,color:'#60A5FA',dash:[],label:(o.side==='Buy'?'BUY':'SELL')+' '+o.lots.toFixed(2)+' @ '+Number(o.openPrice).toFixed(inst.digits)+' · '+plText});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
       pending.forEach(o=>{levels.push({price:o.targetPrice,color:'#F59E0B',dash:[3,3],label:'PENDING '+o.pendingType+' @ '+Number(o.targetPrice).toFixed(inst.digits)});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
       let minP=Math.min(...candles.map(c=>Number(c.low))),maxP=Math.max(...candles.map(c=>Number(c.high)));
       levels.forEach(v=>{minP=Math.min(minP,v.price);maxP=Math.max(maxP,v.price);});
