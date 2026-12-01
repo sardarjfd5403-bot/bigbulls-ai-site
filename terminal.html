@@ -201,54 +201,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       showChartAccountMenu: false,
       bottomPanelHeight: 185, // Desktop resizable bottom orders panel height in px
 
-      // Accounts State
-      activeAccountId: '474909030',
-      accounts: [
-        {
-          id: '474909030',
-          nickname: 'BigBull_Pro.',
-          type: 'Demo',
-          platform: 'BigBulls Paper',
-          accountClass: 'Standard',
-          balance: 5000.00,
-          leverage: '1:2000',
-          server: 'BigBulls-Demo',
-          archived: false
-        },
-        {
-          id: '16339655',
-          nickname: 'BigBull_Real',
-          type: 'Real',
-          platform: 'BigBulls Native',
-          accountClass: 'Standard',
-          balance: 0.00,
-          leverage: '1:2000',
-          server: 'BigBulls-Real',
-          archived: false
-        },
-        {
-          id: '17000707114',
-          nickname: 'Standard',
-          type: 'Real',
-          platform: 'BigBulls Paper',
-          accountClass: 'Standard',
-          balance: 488.58,
-          leverage: '1:2000',
-          server: 'BigBulls-Real',
-          archived: false
-        },
-        {
-          id: '11840467',
-          nickname: 'Standard',
-          type: 'Real',
-          platform: 'BigBulls Native',
-          accountClass: 'Standard',
-          balance: 0.00,
-          leverage: '1:1000',
-          server: 'BigBulls-MT4Real1',
-          archived: true
-        }
-      ],
+      // Accounts State — populated only from the authenticated Client Area
+      activeAccountId: '',
+      accounts: [],
 
       // Market Instruments
       instruments: {
@@ -1950,6 +1905,10 @@ let session=null,ready=false,busy=false,refreshEpoch=0,candleEpoch=0,lastAccount
 document.documentElement.classList.add('bb-auth-pending');
 // Do not expose the old hard-coded sample accounts while auth/account hydration is pending.
 state.accounts=[];state.activeAccountId='';
+function bbSetNoLinkedAccount(){
+ const row={id:'__no_account__',accountNumber:null,backendId:null,nickname:'No linked account',type:'Demo',platform:'Client Area',accountClass:'—',balance:0,creditBonus:0,equity:0,floatingPL:0,leverage:'—',server:'—',archived:false,status:'unavailable',currency:'USD'};
+ state.accounts=[row];state.activeAccountId=row.id;lastAccount=row.id;
+}
 const BB_URL='https://ztiiyulusburxjkpcfxu.supabase.co',BB_KEY='sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_';
 const MARKET={
  'XAU/USD':'XAU/USD','XAG/USD':'XAG/USD','XPT/USD':'XPT/USD','XPD/USD':'XPD/USD',
@@ -2208,7 +2167,7 @@ async function accounts(preferredBackendId=null){
   accountClass:a.account_type||'Standard',balance:Number(a.account_mode==='demo'?(a.virtual_balance??a.balance):(a.balance||0)),creditBonus:Number(a.credit_bonus||0),equity:Number(a.equity??a.balance??0),floatingPL:Number(a.floating_pnl||0),leverage:a.requested_leverage||'1:100',
   server:a.server_name||'BigBulls',archived:false,status:String(a.status||'pending').toLowerCase(),currency:a.currency||'USD'
  }));
- if(rows.length){state.accounts=rows;try{localStorage.setItem('bb:terminal:accounts:v1:'+session.user.id,JSON.stringify({savedAt:Date.now(),accounts:rows}));window.__bbTerminalCacheOnly=false;}catch(_){}}else if(!state.accounts.some(a=>a.backendId)){state.accounts=[{id:'474909030',accountNumber:'474909030',backendId:null,nickname:'BigBulls Demo',type:'Demo',platform:'BIGBULLS',accountClass:'Standard',balance:0,leverage:'1:100',server:'BIGBULLS',archived:false,status:'unavailable',currency:'USD'}];}
+ if(rows.length){state.accounts=rows;try{localStorage.setItem('bb:terminal:accounts:v1:'+session.user.id,JSON.stringify({savedAt:Date.now(),accounts:rows}));window.__bbTerminalCacheOnly=false;}catch(_){}}else{bbSetNoLinkedAccount();}
  let preferred='demo',selected=null;
  try{const sm=sessionStorage.getItem('bb:terminal:active-mode:'+session.user.id)||localStorage.getItem('bb:terminal:active-mode:'+session.user.id);if(sm==='demo'||sm==='real')preferred=sm;}catch(_){}
  const findByBackend=id=>state.accounts.find(a=>a.backendId===String(id)&&a.status==='approved');
@@ -2598,9 +2557,7 @@ function bbShowBootFallback(error){
  document.documentElement.classList.remove('bb-auth-pending');
  const uid=(window.__bbTerminalAuthSession||window.__bbParentAuthSession)?.user?.id||session?.user?.id;
  const cached=bbPrimeCachedAccounts(uid);
- if(!cached&&!state.accounts.some(a=>a.backendId)){
-  state.accounts=[{id:'474909030',accountNumber:'474909030',backendId:null,nickname:'BigBulls Demo',type:'Demo',platform:'BIGBULLS',accountClass:'Standard',balance:0,equity:0,floatingPL:0,leverage:'1:100',server:'BIGBULLS',archived:false,status:'unavailable',currency:'USD'}];
-  state.activeAccountId='474909030';lastAccount='474909030';
+ if(!cached&&!state.accounts.some(a=>a.backendId)){bbSetNoLinkedAccount();}
  }
  ready=true;startLocalSimulation();
  try{renderApp();}catch(renderError){console.error('Terminal fallback render:',renderError);}
@@ -2694,7 +2651,7 @@ async function start(){
  try{
   if(!ready){
    const bootUid=(window.__bbTerminalAuthSession||window.__bbParentAuthSession)?.user?.id||session?.user?.id;
-   if(!bbPrimeCachedAccounts(bootUid)){state.accounts=[{id:'474909030',accountNumber:'474909030',backendId:null,nickname:'BigBulls Demo',type:'Demo',platform:'BIGBULLS',accountClass:'Standard',balance:0,creditBonus:0,equity:0,floatingPL:0,leverage:'1:100',server:'BIGBULLS',archived:false,status:'unavailable',currency:'USD'}];state.activeAccountId='474909030';lastAccount='474909030';}
+   if(!bbPrimeCachedAccounts(bootUid)){bbSetNoLinkedAccount();}}
    ready=true;
    document.documentElement.classList.remove('bb-auth-pending');
    renderApp();
@@ -2715,7 +2672,7 @@ async function start(){
    session=auth.data?.session||bridgedSession||null;
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
-   if(!bbPrimeCachedAccounts(session.user.id)){state.accounts=[{id:'474909030',accountNumber:'474909030',backendId:null,nickname:'BigBulls Demo',type:'Demo',platform:'BIGBULLS',accountClass:'Standard',balance:0,creditBonus:0,equity:0,floatingPL:0,leverage:'1:100',server:'BIGBULLS',archived:false,status:'unavailable',currency:'USD'}];state.activeAccountId='474909030';lastAccount='474909030';}
+   if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}}
    Object.values(state.instruments).forEach(i=>{i.candles=[];i.bid=0;i.ask=0;});
    // Preserve the last confirmed UI snapshot until the authenticated server ledger rehydrates it.
    ready=true;document.documentElement.classList.remove('bb-auth-pending');
