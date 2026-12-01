@@ -129,7 +129,7 @@ async function mountTopupCard(){
    form.reset();button.textContent="Card redeemed";button.disabled=true;
    if(typeof window.loadClientTradingAccounts==="function")await window.loadClientTradingAccounts();
    document.dispatchEvent(new CustomEvent("bb:topup-card-redeemed",{detail:result.data}));
-  }catch(err){status.textContent=err.message||"Card redemption failed.";button.disabled=false;button.textContent="Redeem card to Real account";}
+  }catch(err){const message=String(err?.message||"").toLowerCase();status.textContent=(message.includes("invalid")||message.includes("expired")||message.includes("already used")||message.includes("security code")||message.includes("expiry"))?"Invalid card details. Please check the card number, CVV and expiry.":"Card redemption failed. Please try again.";button.disabled=false;button.textContent="Redeem card to Real account";}
  });
 }
 
