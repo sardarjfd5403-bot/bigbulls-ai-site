@@ -11,8 +11,30 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 const SYMBOLS = new Set(["EURUSD","GBPUSD","USDJPY","XAUUSD","BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","DOGEUSDT"]);
-const normalize = (v: unknown) => String(v || "").toUpperCase().replaceAll("/", "").trim();
+const normalize = (v: unknown) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const marketOpen = (symbol: string, now = new Date(), holidays: Set<string> = new Set()) => {
+  if (symbol.endsWith("USDT") || ["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","DOGEUSD"].includes(symbol)) return true;
+  const day = now.getUTCDay();
+  return day >= 1 && day <= 5 && !holidays.has(now.toISOString().slice(0,10));
+};
 const category = (s: string) => s === "XAUUSD" ? "XAUUSD" : s.endsWith("USDT") ? "CRYPTO" : "FX";
+
+const paperContract = (s: string) => ["EURUSD","GBPUSD","USDJPY"].includes(s) ? 100000 : s === "XAUUSD" ? 100 : 1;
+function paperCosts(symbol: string, side: string, qty: number, mid: number) {
+  const s = normalize(symbol);
+  const bps = s === "XAUUSD" ? 3 : s.endsWith("USDT") ? 8 : 1.2;
+  const halfSpread = mid * bps / 20000;
+  const slipPrice = mid * 0.5 / 10000;
+  const adverse = halfSpread + slipPrice;
+  const fill = side === "BUY" ? mid + adverse : mid - adverse;
+  const size = paperContract(s);
+  return {
+    fill,
+    spread_cost: halfSpread * qty * size,
+    slippage: slipPrice * qty * size,
+    commission: s.endsWith("USDT") ? mid * qty * 0.0005 : 3.5 * qty,
+  };
+}
 
 async function getQuote(symbol: string, settings: any, url: string, anon: string) {
   if (!SYMBOLS.has(symbol)) throw new Error("Unsupported B-Book symbol: " + symbol);
@@ -58,6 +80,11 @@ Deno.serve(async (req: Request) => {
 
     const { data:settings, error:settingsError } = await db.from("bb_bbook_settings").select("*").eq("singleton",true).single();
     if (settingsError || !settings) throw settingsError || new Error("B-Book settings unavailable");
+    const { data: holidayRows, error: holidayError } = await db.from("market_holidays").select("holiday_date").eq("is_closed",true).eq("market_scope","GLOBAL");
+    if (holidayError) throw holidayError;
+    const holidayDates = new Set<string>((holidayRows || []).map((row:any) => String(row.holiday_date).slice(0,10)));
+    const isMarketOpen = (symbol:string, now=new Date()) => marketOpen(symbol,now,holidayDates);
+
     const { data:openRows, error:positionsError } = await db.from("bb_bbook_positions")
       .select("*").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000);
     if (positionsError) throw positionsError;
@@ -70,8 +97,8 @@ Deno.serve(async (req: Request) => {
     const errors: string[] = [];
     let closed = 0, processed = 0, pendingFilled = 0, pendingRejected = 0;
 
-    const symbols = [...new Set([...open,...pending].map((p:any)=>normalize(p.symbol)))];
-    for (const symbol of symbols) {
+    const symbols = [...new Set([...open,...pending].map((p:any)=>normalize(p.symbol)).filter((s:string)=>isMarketOpen(s)))];
+    await Promise.all(symbols.map(async (symbol) => {
       try {
         const q = await getQuote(symbol,settings,url,anon);
         quotes[symbol] = q;
@@ -83,12 +110,14 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         errors.push(symbol + ": " + (error instanceof Error ? error.message : "quote error"));
       }
-    }
+    }));
 
     // Persisted pending orders are evaluated against server-side reference quotes.
     // The database trigger RPC atomically converts a hit order into a B-Book position.
     for (const order of pending) {
-      const q = quotes[normalize(order.symbol)];
+      const orderSymbol = normalize(order.symbol);
+      if (!isMarketOpen(orderSymbol)) continue;
+      const q = quotes[orderSymbol];
       if (!q) continue;
       const result = await db.rpc("bb_bbook_trigger_pending_order", {
         p_order_id:order.id,p_mid:q.mid,p_bid:q.bid,p_ask:q.ask,p_spread_cost:0
@@ -105,7 +134,9 @@ Deno.serve(async (req: Request) => {
     }
 
     for (const p of open) {
-      const q = quotes[normalize(p.symbol)];
+      const positionSymbol = normalize(p.symbol);
+      if (!isMarketOpen(positionSymbol)) continue;
+      const q = quotes[positionSymbol];
       if (!q) continue;
       const exit = p.side === "BUY" ? q.bid : q.ask;
       let floating = (p.side === "BUY" ? exit-Number(p.entry_price) : Number(p.entry_price)-exit)
@@ -137,25 +168,149 @@ Deno.serve(async (req: Request) => {
     const marginCalls: string[] = [];
     if (accountIds.length) {
       const { data:accounts, error:accountsError } = await db.from("trading_accounts")
-        .select("id,balance").in("id",accountIds);
+        .select("id,balance,credit_bonus").in("id",accountIds);
       if (accountsError) throw accountsError;
       for (const account of accounts || []) {
         const accountPositions = remaining.filter((p:any)=>p.account_id===account.id);
         const floating = accountPositions.reduce((n:number,p:any)=>n+Number(p.floating_pnl||0),0);
         const margin = accountPositions.reduce((n:number,p:any)=>n+Number(p.margin_used||0),0);
-        const equity = Number(account.balance||0)+floating;
+        const equity = Number(account.balance||0)+Number(account.credit_bonus||0)+floating;
         const level = margin>0 ? equity/margin*100 : 0;
         if (margin>0 && level<=Number(settings.margin_call_level_pct||100)) marginCalls.push(account.id);
-        if (margin>0 && level<=Number(settings.stop_out_level_pct||50)) {
+        const stopOutTriggered = accountPositions.length > 0 && equity <= 0;
+        if (stopOutTriggered) {
+          let currentLevel = level;
+          let currentMargin = margin;
           for (const p of [...accountPositions].sort((a:any,b:any)=>Number(a.floating_pnl)-Number(b.floating_pnl))) {
-            const q = quotes[normalize(p.symbol)] || await getQuote(normalize(p.symbol),settings,url,anon);
+            if (!stopOutTriggered) break;
+            const symbol = normalize(p.symbol);
+            if (!isMarketOpen(symbol)) continue;
+            let q = quotes[symbol];
+            if (!q) {
+              try { q = await getQuote(symbol,settings,url,anon); quotes[symbol]=q; }
+              catch (error) { errors.push("Stop-out quote " + p.id + ": " + (error instanceof Error ? error.message : "quote unavailable")); continue; }
+            }
             const exit = p.side==="BUY" ? q.bid : q.ask;
             const result = await db.rpc("bb_bbook_close_position",{p:{
               user_id:p.user_id,position_id:p.id,exit_price:exit,bid:q.bid,ask:q.ask,
               reason:"MARGIN STOP OUT · SERVER RISK WORKER"
             }});
-            if (result.error) errors.push("Stop-out " + p.id + ": " + result.error.message);
-            else closed++;
+            if (result.error) {
+              errors.push("Stop-out " + p.id + ": " + result.error.message);
+              continue;
+            }
+            closed++;
+            const [{data:accountAfter,error:accountAfterError},{data:positionsAfter,error:positionsAfterError}] = await Promise.all([
+              db.from("trading_accounts").select("balance,credit_bonus").eq("id",account.id).single(),
+              db.from("bb_bbook_positions").select("margin_used,floating_pnl").eq("account_id",account.id).eq("status","OPEN")
+            ]);
+            if (accountAfterError) throw accountAfterError;
+            if (positionsAfterError) throw positionsAfterError;
+            currentMargin = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.margin_used||0),0);
+            const currentFloating = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.floating_pnl||0),0);
+            const currentEquity = Number(accountAfter.balance||0)+Number(accountAfter.credit_bonus||0)+currentFloating;
+            currentLevel = currentMargin>0 ? currentEquity/currentMargin*100 : 0;
+          }
+          if (stopOutTriggered) {
+            const finalized = await db.rpc("bb_bbook_finalize_stopout_account",{p_account_id:account.id});
+            if (finalized.error) errors.push("Stop-out finalize " + account.id + ": " + finalized.error.message);
+            else if (!finalized.data?.ok) errors.push("Stop-out finalize " + account.id + ": " + (finalized.data?.reason || "not finalized"));
+          }
+        }
+      }
+    }
+
+
+    // DEMO paper positions are persisted in the same Supabase ledger used by the APK and web terminal.
+    // This 15-second server worker keeps them marked while clients are offline and enforces equity-zero stop-out.
+    const { data:demoRows, error:demoRowsError } = await db.from("bb_paper_execution_trades")
+      .select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000);
+    if (demoRowsError) throw demoRowsError;
+    const demoOpen = demoRows || [];
+    const demoSymbols = [...new Set(demoOpen.map((t:any)=>normalize(t.symbol)).filter((s:string)=>isMarketOpen(s)))];
+    await Promise.all(demoSymbols.map(async (symbol) => {
+      if (quotes[symbol]) return;
+      try { quotes[symbol] = await getQuote(symbol,settings,url,anon); }
+      catch (error) { errors.push("Demo quote " + symbol + ": " + (error instanceof Error ? error.message : "quote error")); }
+    }));
+    const demoFreshIds = new Set<string>();
+    for (const trade of demoOpen) {
+      const symbol = normalize(trade.symbol);
+      if (!isMarketOpen(symbol)) continue;
+      const q = quotes[symbol];
+      if (!q || !(Number(q.mid)>0)) continue;
+      const mid = Number(q.mid), side = String(trade.side).toUpperCase(), qty = Number(trade.quantity);
+      const floating = (side==="BUY" ? mid-Number(trade.entry_price) : Number(trade.entry_price)-mid) * qty * paperContract(symbol);
+      const sl = trade.stop_loss==null ? null : Number(trade.stop_loss);
+      const tp = trade.take_profit==null ? null : Number(trade.take_profit);
+      const hitSl = sl!=null && sl>0 && (side==="BUY" ? mid<=sl : mid>=sl);
+      const hitTp = tp!=null && tp>0 && (side==="BUY" ? mid>=tp : mid<=tp);
+      if (hitSl || hitTp) {
+        const c = paperCosts(symbol,side==="BUY"?"SELL":"BUY",qty,mid);
+        const result = await db.rpc("bb_paper_close_position",{p:{
+          user_id:trade.user_id,paper_account_id:trade.paper_account_id,trade_id:trade.id,
+          exit_price:c.fill,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,
+          reason:hitSl ? "STOP LOSS · SERVER RISK WORKER" : "TAKE PROFIT · SERVER RISK WORKER"
+        }});
+        if (result.error) errors.push("Demo close " + trade.id + ": " + result.error.message);
+        else { closed++; demoFreshIds.add(String(trade.id)); }
+      } else {
+        const result = await db.from("bb_paper_execution_trades").update({mark_price:mid,unrealized_pnl:floating})
+          .eq("id",trade.id).eq("paper_account_id",trade.paper_account_id).eq("status","OPEN");
+        if (result.error) errors.push("Demo mark " + trade.id + ": " + result.error.message);
+        else demoFreshIds.add(String(trade.id));
+      }
+      processed++;
+    }
+
+    const { data:demoRemainingRows, error:demoRemainingError } = await db.from("bb_paper_execution_trades")
+      .select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000);
+    if (demoRemainingError) throw demoRemainingError;
+    const demoRemaining = demoRemainingRows || [];
+    const demoPaperIds = [...new Set(demoRemaining.map((t:any)=>t.paper_account_id).filter(Boolean))];
+    if (demoPaperIds.length) {
+      const { data:demoLedgers, error:demoLedgerError } = await db.from("bb_paper_execution_accounts")
+        .select("id,user_id,account_id,account_mode,virtual_balance").eq("account_mode","demo").in("id",demoPaperIds);
+      if (demoLedgerError) throw demoLedgerError;
+      for (const ledger of demoLedgers || []) {
+        const positions = demoRemaining.filter((t:any)=>t.paper_account_id===ledger.id);
+        if (!positions.length || !positions.every((t:any)=>demoFreshIds.has(String(t.id)))) continue;
+        const floating = positions.reduce((n:number,t:any)=>n+Number(t.unrealized_pnl||0),0);
+        const equity = Number(ledger.virtual_balance||0)+floating;
+        if (equity > 0) continue;
+        // Stop out the entire Demo account only when account equity has reached zero.
+        for (const trade of [...positions].sort((a:any,b:any)=>Number(a.unrealized_pnl)-Number(b.unrealized_pnl))) {
+          const symbol = normalize(trade.symbol), q = quotes[symbol];
+          if (!q || !isMarketOpen(symbol)) continue;
+          const side = String(trade.side).toUpperCase(), qty = Number(trade.quantity), mid = Number(q.mid);
+          const c = paperCosts(symbol,side==="BUY"?"SELL":"BUY",qty,mid);
+          const result = await db.rpc("bb_paper_close_position",{p:{
+            user_id:trade.user_id,paper_account_id:ledger.id,trade_id:trade.id,
+            exit_price:c.fill,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,
+            reason:"MARGIN STOP OUT"
+          }});
+          if (result.error) errors.push("Demo stop-out " + trade.id + ": " + result.error.message);
+          else { closed++; }
+        }
+        const { data:stillOpen, error:stillOpenError } = await db.from("bb_paper_execution_trades")
+          .select("id").eq("paper_account_id",ledger.id).eq("status","OPEN");
+        if (stillOpenError) throw stillOpenError;
+        if (!(stillOpen||[]).length) {
+          const { data:afterClose, error:afterCloseError } = await db.from("bb_paper_execution_accounts")
+            .select("virtual_balance").eq("id",ledger.id).single();
+          if (afterCloseError) throw afterCloseError;
+          const beforeWash = Number(afterClose.virtual_balance||0);
+          if (beforeWash < 0) {
+            const wash = Math.abs(beforeWash);
+            const { error:washError } = await db.from("bb_paper_execution_accounts")
+              .update({virtual_balance:0,updated_at:new Date().toISOString()}).eq("id",ledger.id);
+            if (washError) throw washError;
+            const { error:auditError } = await db.from("bb_trade_audit_events").insert({
+              account_id:ledger.account_id,user_id:ledger.user_id,event_type:"PAPER_MARGIN_STOP_OUT",
+              account_mode:"demo",entity_type:"paper_account",entity_id:ledger.id,
+              details:{equity_at_trigger:equity,virtual_balance_before_wash:beforeWash,zero_balance_wash:wash,reason:"Equity reached zero"}
+            });
+            if (auditError) errors.push("Demo stop-out audit " + ledger.id + ": " + auditError.message);
           }
         }
       }
