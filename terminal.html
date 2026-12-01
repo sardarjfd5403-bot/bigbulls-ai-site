@@ -916,7 +916,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       state.orderTicket.side = side;
       state.orderTicket.mode = 'Market';
       if (state.oneClickTrade) {
-        void place();
+        if (typeof window.bbPlaceMarketOrder === 'function') {
+          void window.bbPlaceMarketOrder();
+        } else {
+          notify('Trading is still connecting', 'The secure order service is not ready yet. Please retry in a moment.', 'error');
+        }
         return;
       }
       openOrderTicketModal(side, 'Market');
@@ -2348,6 +2352,7 @@ async function place(){
   if(!synced)notify('Order accepted; sync retrying','The execution service confirmed the order. It remains visible while the ledger reconnects.','info');
  }catch(e){const msg=/insufficient/i.test(e.message)?'Insufficient Funds':e.message;playTerminalSound('error');notify('Order not placed',msg,'error');}
 }
+window.bbPlaceMarketOrder = place;
 const closingPositions=new Set();
 window.openModifyPositionModal=function(positionId){
  const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
