@@ -2671,7 +2671,7 @@ async function start(){
    session=auth.data?.session||bridgedSession||null;
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
-   if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}}
+   if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}
    Object.values(state.instruments).forEach(i=>{i.candles=[];i.bid=0;i.ask=0;});
    // Preserve the last confirmed UI snapshot until the authenticated server ledger rehydrates it.
    ready=true;document.documentElement.classList.remove('bb-auth-pending');
