@@ -71,7 +71,7 @@ async function mountAccountModal(){
  const showCrypto=()=>{catalog.hidden=true;detail.innerHTML='<b>Choose Crypto Network</b><div class="bb-cdm-list">'+rows.map(methodMarkup).join("")+'</div><div id="bb-cdm-method-form"></div>';};
  wrap.addEventListener("click",e=>{const b=e.target.closest("[data-bb-view]");if(!b)return;if(b.dataset.bbView==="card"){const card=document.getElementById("bb-client-topup-card");if(card)card.scrollIntoView({behavior:"smooth",block:"center"});return;}if(b.dataset.bbView==="crypto"){showCrypto();return;}detail.innerHTML="";catalog.hidden=false;catalog.innerHTML='<b>BIGBULLS · Wallets & International</b><div class="bb-cdm-list">'+wallets.map(x=>tile(x[0],x[1])).join("")+'</div><b>Pakistan Local Banks</b><div class="bb-cdm-list">'+banks.map(x=>tile(x[0],x[1])).join("")+'</div><p class="bb-cdm-muted">These channels will become selectable when BIGBULLS activates verified payment details.</p>';});
  wrap.addEventListener("change",e=>{if(e.target.name==="bb_method_id"){const chosen=rows.find(x=>x.id===e.target.value);if(chosen){const form=detail.querySelector("#bb-cdm-method-form");if(form)form.innerHTML=formMarkup({...chosen,account_id:account});}}});
- showCrypto();
+ showCrypto();const first=detail.querySelector('input[name="bb_method_id"]');if(first){const chosen=rows.find(x=>x.id===first.value);if(chosen)detail.querySelector("#bb-cdm-method-form").innerHTML=formMarkup({...chosen,account_id:account});}
 }
 async function uploadProof(file,userId){
  if(!file)return null;
