@@ -2311,7 +2311,7 @@ async function refresh(silent=true){
   updateLiveDOMElements();if(previousLedgerSignature!==nextSignature)renderApp();return true;
  }catch(e){if(epoch===refreshEpoch){updateLiveDOMElements();if(!silent)notify('Trading connection error',e.message||'Trading ledger could not be refreshed. Existing confirmed orders are retained until the next successful ledger sync.','error');}console.error('BIGBULLS terminal backend:',e);return false;}finally{if(epoch===refreshEpoch)busy=false;}
 }
-async function place(){
+window.bbPlaceMarketOrder = async function place(){
  const a=getActiveAccount(),m=state.orderTicket,s=state.selectedSymbol;if(!a)return;
  if(!a.backendId||a.status!=='approved'){notify('Account approval required','Only approved Client Area trading accounts can place orders.','error');return;}
  if(!session){notify('Login required','Sign in to your client account before trading.','error');return;}
@@ -2352,7 +2352,7 @@ async function place(){
   if(!synced)notify('Order accepted; sync retrying','The execution service confirmed the order. It remains visible while the ledger reconnects.','info');
  }catch(e){const msg=/insufficient/i.test(e.message)?'Insufficient Funds':e.message;playTerminalSound('error');notify('Order not placed',msg,'error');}
 }
-window.bbPlaceMarketOrder = place;
+// Market-order handler is assigned directly at declaration to avoid block-scope ReferenceError.
 const closingPositions=new Set();
 window.openModifyPositionModal=function(positionId){
  const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
