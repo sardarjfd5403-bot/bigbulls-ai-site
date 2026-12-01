@@ -64,8 +64,14 @@ async function mountAccountModal(){
  const wrap=document.createElement("div");wrap.id="bb-config-account-deposit";
  wrap.innerHTML='<b>Choose deposit method</b><div class="bb-cdm-list"><button type="button" class="bb-cdm-choice" data-bb-view="card"><span>BIGBULLS Card Top-up</span></button><button type="button" class="bb-cdm-choice" data-bb-view="crypto"><span>Crypto Deposit</span></button><button type="button" class="bb-cdm-choice" data-bb-view="local"><span>Local Banks, Wallets & Wire Transfer</span></button></div><div id="bb-cdm-local-catalog" hidden></div><div id="bb-cdm-account-detail"></div>';
  old.hidden=true;old.insertAdjacentElement("afterend",wrap);
- const render=()=>{const chosen=rows.find(m=>m.id===wrap.querySelector('input[name="bb_method_id"]:checked')?.value);if(!chosen)return;document.getElementById("bb-cdm-account-detail").innerHTML=formMarkup({...chosen,account_id:account});};
- wrap.addEventListener("change",e=>{if(e.target.name==="bb_method_id")render();});render();
+ const detail=wrap.querySelector("#bb-cdm-account-detail"),catalog=wrap.querySelector("#bb-cdm-local-catalog");
+ const banks=[["HBL","hbl.com"],["UBL","ubldigital.com"],["Meezan Bank","meezanbank.com"],["MCB Bank","mcb.com.pk"],["Allied Bank","abl.com"],["Bank Alfalah","bankalfalah.com"],["Faysal Bank","faysalbank.com"],["Askari Bank","askaribank.com"],["Bank AL Habib","bankalhabib.com"],["National Bank of Pakistan","nbp.com.pk"],["Standard Chartered Pakistan","sc.com"],["JS Bank","jsbl.com"],["Soneri Bank","soneribank.com"],["Dubai Islamic Bank Pakistan","dibpak.com"]];
+ const wallets=[["Easypaisa","easypaisa.com.pk"],["JazzCash","jazzcash.com.pk"],["Skrill","skrill.com"],["PayPal","paypal.com"]];
+ const tile=(name,domain)=>'<div class="bb-cdm-choice" style="opacity:.58;cursor:not-allowed"><img src="https://logo.clearbit.com/'+domain+'" alt="" onerror="this.style.display=\'none\'"><span>'+name+'<small class="bb-cdm-muted" style="display:block">Coming Soon</small></span></div>';
+ const showCrypto=()=>{catalog.hidden=true;detail.innerHTML='<b>Choose Crypto Network</b><div class="bb-cdm-list">'+rows.map(methodMarkup).join("")+'</div><div id="bb-cdm-method-form"></div>';};
+ wrap.addEventListener("click",e=>{const b=e.target.closest("[data-bb-view]");if(!b)return;if(b.dataset.bbView==="card"){const card=document.getElementById("bb-client-topup-card");if(card)card.scrollIntoView({behavior:"smooth",block:"center"});return;}if(b.dataset.bbView==="crypto"){showCrypto();return;}detail.innerHTML="";catalog.hidden=false;catalog.innerHTML='<b>BIGBULLS · Wallets & International</b><div class="bb-cdm-list">'+wallets.map(x=>tile(x[0],x[1])).join("")+'</div><b>Pakistan Local Banks</b><div class="bb-cdm-list">'+banks.map(x=>tile(x[0],x[1])).join("")+'</div><p class="bb-cdm-muted">These channels will become selectable when BIGBULLS activates verified payment details.</p>';});
+ wrap.addEventListener("change",e=>{if(e.target.name==="bb_method_id"){const chosen=rows.find(x=>x.id===e.target.value);if(chosen){const form=detail.querySelector("#bb-cdm-method-form");if(form)form.innerHTML=formMarkup({...chosen,account_id:account});}}});
+ showCrypto();
 }
 async function uploadProof(file,userId){
  if(!file)return null;
