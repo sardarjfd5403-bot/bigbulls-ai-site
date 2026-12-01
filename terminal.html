@@ -2268,7 +2268,7 @@ async function refresh(silent=true){
    balance=Number(ledger.virtual_balance??ledger.starting_balance??a.balance);
    rows=(d.trades||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
    const floating=(d.trades||[]).filter(t=>t.status==='OPEN').reduce((sum,t)=>sum+Number(t.unrealized_pnl||0),0);
-   window.__bbPaperMetrics={balance,equity:balance+floating,floating_pnl:floating,margin:0,free_margin:balance+floating,margin_level_pct:0};
+   const pm=d.metrics||{};window.__bbPaperMetrics={balance,equity:balance+floating,floating_pnl:floating,margin:Number(pm.margin||0),free_margin:Math.max(0,balance+floating-Number(pm.margin||0)),margin_level_pct:Number(pm.margin)>0?(balance+floating)/Number(pm.margin)*100:0};
    a.equity=balance+floating;a.floatingPL=floating;
    Object.entries(d.prices||{}).forEach(([symbol,p])=>applyQuote(mapSymbol(symbol),p));
   }
