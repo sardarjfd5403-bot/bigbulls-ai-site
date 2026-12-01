@@ -2558,7 +2558,6 @@ function bbShowBootFallback(error){
  const uid=(window.__bbTerminalAuthSession||window.__bbParentAuthSession)?.user?.id||session?.user?.id;
  const cached=bbPrimeCachedAccounts(uid);
  if(!cached&&!state.accounts.some(a=>a.backendId)){bbSetNoLinkedAccount();}
- }
  ready=true;startLocalSimulation();
  try{renderApp();}catch(renderError){console.error('Terminal fallback render:',renderError);}
  console.info('BIGBULLS terminal rendered without a blocking connection notice.');
