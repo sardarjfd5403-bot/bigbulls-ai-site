@@ -8,7 +8,7 @@ create table if not exists public.bb_bbook_settings (
   max_leverage integer not null default 500 check (max_leverage between 1 and 1000),
   spread_bps jsonb not null default '{"FX":2,"XAUUSD":4,"CRYPTO":10,"INDEX":6,"OIL":6}'::jsonb,
   margin_call_level_pct numeric(8,2) not null default 100 check (margin_call_level_pct between 50 and 1000),
-  stop_out_level_pct numeric(8,2) not null default 50 check (stop_out_level_pct between 10 and 100),
+  stop_out_level_pct numeric(8,2) not null default 0 check (stop_out_level_pct between 0 and 100),
   max_open_positions integer not null default 10 check (max_open_positions between 1 and 500),
   max_account_exposure numeric(24,2) not null default 100000 check (max_account_exposure > 0),
   updated_at timestamptz not null default now(),
