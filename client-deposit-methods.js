@@ -108,7 +108,31 @@ document.addEventListener("submit",async e=>{
   if(accountId&&typeof window.loadClientTradingAccounts==="function")await window.loadClientTradingAccounts();
  }catch(err){out.textContent=err.message||"Deposit request failed.";button.disabled=false;button.textContent="Submit deposit request";}
 },true);
-function scan(){if(!db())return;addStyle();mountWallet();mountAccountModal();}
+
+async function mountTopupCard(){
+ const old=document.getElementById("account-deposit-form");if(!old||document.getElementById("bb-client-topup-card"))return;
+ const ctx=window.bbFinancialContext,accountId=ctx?.accountId;if(!accountId)return;
+ const host=document.createElement("section");host.id="bb-client-topup-card";host.className="bb-cdm-card";
+ host.style.cssText="margin-top:14px;border:1px solid #bfd5ff;background:#f7faff";
+ host.innerHTML='<div style="display:flex;align-items:center;gap:10px"><span style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#0066ff;color:#fff;font-weight:900">B</span><div><b>BIGBULLS CREDIT CARD</b><div class="bb-cdm-muted">One-time top-up for your approved Real account</div></div></div><form id="bb-topup-redeem-form"><label>Card number<input name="card_number" inputmode="numeric" autocomplete="off" maxlength="23" placeholder="16-digit card number" required></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>CVV<input name="cvv" inputmode="numeric" autocomplete="off" maxlength="3" pattern="[0-9]{3}" placeholder="•••" required></label><label>Expiry (MM/YY)<input name="expiry" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}" required></label></div><button type="submit">Redeem card to Real account</button><p class="bb-cdm-status" role="status"></p></form><p class="bb-cdm-muted">Each card can be redeemed once, only by the client it was issued to. Demo accounts are not eligible.</p>';
+ old.insertAdjacentElement("afterend",host);
+ const form=host.querySelector("#bb-topup-redeem-form"),number=form.elements.card_number,expiry=form.elements.expiry;
+ number.addEventListener("input",()=>{const d=number.value.replace(/\\D/g,"").slice(0,16);number.value=d.replace(/(\\d{4})(?=\\d)/g,"$1 ");});
+ expiry.addEventListener("input",()=>{const d=expiry.value.replace(/\\D/g,"").slice(0,4);expiry.value=d.length>2?d.slice(0,2)+"/"+d.slice(2):d;});
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();const button=form.querySelector("button"),status=form.querySelector(".bb-cdm-status");button.disabled=true;button.textContent="Verifying card…";
+  try{
+   const auth=await db().auth.getUser();if(auth.error||!auth.data.user)throw new Error("Please sign in again.");
+   const result=await db().rpc("redeem_topup_card",{p_card_number:number.value,p_cvv:form.elements.cvv.value,p_expiry:expiry.value,p_account_id:accountId});
+   if(result.error)throw result.error;
+   status.textContent="$"+Number(result.data.amount_usd).toFixed(2)+" successfully credited to your Real account. New balance: $"+Number(result.data.balance_after).toFixed(2)+".";
+   form.reset();button.textContent="Card redeemed";button.disabled=true;
+   if(typeof window.loadClientTradingAccounts==="function")await window.loadClientTradingAccounts();
+   document.dispatchEvent(new CustomEvent("bb:topup-card-redeemed",{detail:result.data}));
+  }catch(err){status.textContent=err.message||"Card redemption failed.";button.disabled=false;button.textContent="Redeem card to Real account";}
+ });
+}
+\nfunction scan(){if(!db())return;addStyle();mountWallet();mountAccountModal();mountTopupCard();}
 const observer=new MutationObserver(scan);
 function start(){if(!document.body)return;observer.observe(document.body,{childList:true,subtree:true});scan();}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
