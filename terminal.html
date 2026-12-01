@@ -2650,7 +2650,7 @@ async function start(){
  try{
   if(!ready){
    const bootUid=(window.__bbTerminalAuthSession||window.__bbParentAuthSession)?.user?.id||session?.user?.id;
-   if(!bbPrimeCachedAccounts(bootUid)){bbSetNoLinkedAccount();}}
+   if(!bbPrimeCachedAccounts(bootUid)){bbSetNoLinkedAccount();}
    ready=true;
    document.documentElement.classList.remove('bb-auth-pending');
    renderApp();
