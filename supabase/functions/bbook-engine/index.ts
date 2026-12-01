@@ -365,6 +365,6 @@ Deno.serve(async (req: Request) => {
       code: positionLimit ? "MAX_OPEN_POSITIONS" : riskRejected ? "RISK_LIMIT_REJECTED" : liquidityConflict ? "LIQUIDITY_CONFLICT" : invalidOrder ? "INVALID_ORDER" : invalidAdminSetting ? "INVALID_ADMIN_INPUT" : kycRequired ? "KYC_REQUIRED" : adminDenied ? "ADMIN_REQUIRED" : locked ? "EXECUTION_LOCKED" : feedUnavailable ? "MARKET_DATA_UNAVAILABLE" : "BBOOK_EXECUTION_ERROR",
       ...(dbCode ? { database_code: dbCode } : {}),
       request_id: req.headers.get("x-request-id") || null
-    }, status, 200, req.headers.get("Origin"));
+    }, status, req.headers.get("Origin"));
   }
 });
