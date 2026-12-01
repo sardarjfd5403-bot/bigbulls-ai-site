@@ -30,13 +30,13 @@ const css=`
 function style(){if(document.getElementById("bbtc-style"))return;const s=document.createElement("style");s.id="bbtc-style";s.textContent=css;document.head.append(s);}
 async function load(){
  const client=db(),host=document.getElementById(ROOT);if(!client||!host)return;
- const status=host.querySelector("[data-bbtc-status]"),list=host.querySelector("[data-bbtc-list]"),sel=host.querySelector("[name=client]");
+ const status=host.querySelector("[data-bbtc-status]"),list=host.querySelector("[data-bbtc-list]");
  const role=await client.rpc("is_bigbulls_admin");if(role.error||role.data!==true){status.textContent="Admin access required.";return;}
  const cards=await client.rpc("admin_list_topup_cards");
  if(cards.error){status.textContent="Cards loaded with an error: "+cards.error.message;return;}
  const rows=cards.data||[];
  status.textContent=rows.length+" issued cards · card secrets are never shown again after initial generation.";
- list.innerHTML=rows.length?'<div style="overflow:auto"><table class="bbtc-table"><thead><tr><th>Client</th><th>Value</th><th>Card</th><th>Expiry</th><th>Status</th><th>Created</th></tr></thead><tbody>'+rows.map(c=>'<tr><td>'+esc((users.data||[]).find(u=>u.user_id===c.assigned_user_id)?.email||c.assigned_user_id)+'</td><td>$'+Number(c.amount_usd).toFixed(2)+'</td><td>•••• '+esc(c.last_four)+'</td><td>'+String(c.expiry_month).padStart(2,"0")+'/'+String(c.expiry_year).slice(-2)+'</td><td>'+esc(c.status)+'</td><td>'+new Date(c.created_at).toLocaleString()+'</td></tr>').join("")+'</tbody></table></div>':'<p class="bbtc-muted">No top-up cards created yet.</p>';
+ list.innerHTML=rows.length?'<div style="overflow:auto"><table class="bbtc-table"><thead><tr><th>Redemption</th><th>Value</th><th>Card</th><th>Expiry</th><th>Status</th><th>Created</th></tr></thead><tbody>'+rows.map(c=>'<tr><td>'+(c.status==='redeemed'?'Redeemed':'Available to any client')+'</td><td>$'+Number(c.amount_usd).toFixed(2)+'</td><td>•••• '+esc(c.last_four)+'</td><td>'+String(c.expiry_month).padStart(2,"0")+'/'+String(c.expiry_year).slice(-2)+'</td><td>'+esc(c.status)+'</td><td>'+new Date(c.created_at).toLocaleString()+'</td></tr>').join("")+'</tbody></table></div>':'<p class="bbtc-muted">No top-up cards created yet.</p>';
 }
 function downloadCard(c){
  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=680;const x=canvas.getContext("2d");
