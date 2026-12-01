@@ -9,6 +9,7 @@ const allowed=new Set(["EURUSD","GBPUSD","USDJPY","XAUUSD","BTCUSDT","ETHUSDT","
 const num=(v:unknown)=>{const n=Number(v);if(!Number.isFinite(n))throw new Error("A valid numeric value is required.");return n;};
 async function quoteFor(symbol:string,url:string,anon:string,admin:any,allowCached=true):Promise<number>{
  const s=norm(symbol);
+ if(allowCached){const {data,error}=await admin.from("bb_bbook_quotes").select("mid,updated_at").eq("symbol",s).maybeSingle();const cached=Number(data?.mid),age=Date.now()-Date.parse(String(data?.updated_at||""));if(!error&&cached>0&&Number.isFinite(age)&&age>=-5000&&age<=12000)return cached;}
  let providerFailure="provider request timed out or returned no fresh price";
  try{
   if(s.endsWith("USDT")){
@@ -63,9 +64,10 @@ Deno.serve(async(req:Request)=>{
   if(action==="status"||action==="refresh"){
    const {data:trades,error}=await admin.from("bb_paper_execution_trades").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).order("opened_at",{ascending:false}).limit(500);if(error)throw error;
    const prices:Record<string,number>={};await Promise.all(([...new Set((trades||[]).filter((t:any)=>t.status==="OPEN").map((t:any)=>t.symbol))] as string[]).map(async s=>{try{prices[s]=await quoteFor(s,url,anon,admin,true);}catch{}}));
-   for(const t of (trades||[]).filter((x:any)=>x.status==="OPEN")){const mid=prices[t.symbol];if(!(mid>0))continue;const floating=(t.side==="BUY"?mid-Number(t.entry_price):Number(t.entry_price)-mid)*Number(t.quantity)*contract(norm(t.symbol));const {error:updateErr}=await admin.from("bb_paper_execution_trades").update({mark_price:mid,unrealized_pnl:floating}).eq("id",t.id).eq("paper_account_id",ledger.id).eq("status","OPEN");if(updateErr)throw updateErr;}
-   const [{data:freshLedger,error:le},{data:freshTrades,error:te}]=await Promise.all([admin.from("bb_paper_execution_accounts").select("*").eq("id",ledger.id).single(),admin.from("bb_paper_execution_trades").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).order("opened_at",{ascending:false}).limit(500)]);if(le||te)throw le||te;
-   return reply({account:{id:accountId,account_mode:mode,currency:account?.currency||"USD"},execution:{mode:"PAPER",label:"Paper execution · testing only",broker_routing:false,paper_enabled:true},ledger:freshLedger,trades:freshTrades||[],prices,generated_at:new Date().toISOString()},200,origin);
+   let floatingTotal=0,marginUsed=0;const leverage=Math.max(1,Number(settings.max_leverage||100));
+   for(const t of (trades||[]).filter((x:any)=>x.status==="OPEN")){const mid=prices[t.symbol];if(!(mid>0))continue;const symbol=norm(t.symbol),qty=Number(t.quantity),size=contract(symbol);const floating=(t.side==="BUY"?mid-Number(t.entry_price):Number(t.entry_price)-mid)*qty*size;t.mark_price=mid;t.unrealized_pnl=floating;floatingTotal+=floating;marginUsed+=(symbol==="USDJPY"?qty*size:mid*qty*size)/leverage;}
+   const balance=Number(ledger.virtual_balance||0),equity=balance+floatingTotal;
+   return reply({account:{id:accountId,account_mode:mode,currency:account?.currency||"USD"},execution:{mode:"PAPER",label:"Paper execution · testing only",broker_routing:false,paper_enabled:true},ledger,trades:trades||[],prices,metrics:{balance,equity,floating_pnl:floatingTotal,margin:marginUsed,free_margin:Math.max(0,equity-marginUsed),leverage},generated_at:new Date().toISOString()},200,origin);
   }
   if(action==="open"){
    const source=String(body.source||"MANUAL");if(source.toUpperCase().startsWith("AI")&&ledger.auto_enabled!==true)return reply({error:"AI automation is not enabled for this account.",code:"AUTO_DISABLED"},423,origin);
