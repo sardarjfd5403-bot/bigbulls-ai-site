@@ -1,0 +1,3 @@
+-- BIGBULLS one-time prepaid top-up voucher cards.
+-- Card numbers and CVVs are bcrypt-hashed; plaintext is returned to Admin once only.
+-- Redeeming is atomic with Real-account credit and B-Book liquidity-pool debit.
