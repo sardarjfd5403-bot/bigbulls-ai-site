@@ -41,7 +41,7 @@ jobs:
                   self.inline=[]
                   self.current=None
               def handle_starttag(self, tag, attrs):
-                  if tag.lower() == 'script' and not dict(attrs).get('src'):
+                  if tag.lower() == 'script' and not dict(attrs).get('src') and dict(attrs).get('type','').lower() not in ('application/ld+json','application/json','importmap'):
                       self.current=[]
               def handle_data(self, data):
                   if self.current is not None:
