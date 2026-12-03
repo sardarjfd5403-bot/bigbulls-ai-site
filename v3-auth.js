@@ -30,7 +30,7 @@ document.addEventListener("submit",async e=>{
 });
 (async()=>{try{
  if(!window.supabase||typeof window.supabase.createClient!=="function")throw new Error("Authentication library failed to load. Refresh the page.");
- sb=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ sb=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},global:{fetch:window.BBAuthNetworkFetch||window.fetch.bind(window)}});
  // Handle both Supabase PKCE (?code=...) and implicit-token (#access_token=...) recovery callbacks.
  const callbackParams=new URLSearchParams(location.search),callbackHash=new URLSearchParams(location.hash.replace(/^#/,""));
  if(mode==="reset"&&callbackParams.has("code")){
