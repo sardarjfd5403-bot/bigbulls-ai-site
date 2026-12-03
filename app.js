@@ -46,7 +46,7 @@ function connectSupabase(){
  if(!window.supabase||!window.supabase.createClient){
   console.error("Supabase client library is unavailable.");return;
  }
- try{if(!SUPABASE_URL||!KEY)throw new Error("Supabase URL or publishable key is missing.");sb=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}catch(error){sb=null;document.documentElement.classList.remove("bb-auth-boot-pending");console.error("BIGBULLS Supabase initialization failed:",error);message("Secure account service could not initialize. Please reload the page or contact BIGBULLS support.",true);return;}
+ try{if(!SUPABASE_URL||!KEY)throw new Error("Supabase URL or publishable key is missing.");sb=window.supabase.createClient(SUPABASE_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:window.BBAuthNetworkFetch||window.fetch.bind(window)}});}catch(error){sb=null;document.documentElement.classList.remove("bb-auth-boot-pending");console.error("BIGBULLS Supabase initialization failed:",error);message("Secure account service could not initialize. Please reload the page or contact BIGBULLS support.",true);return;}
  window.__bbSupabaseClient=sb;
  document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){
