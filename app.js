@@ -2,7 +2,7 @@
 "use strict";
 const SUPABASE_URL="https://ztiiyulusburxjkpcfxu.supabase.co";
 const KEY="sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_";
-let sb=null,modal,body,shell,user=null,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
+let sb=null,modal,body,shell,user=null,sessionBootstrapComplete=false,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
 const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central","admin"];
 // Publish the auth entry point immediately; it must not depend on Supabase loading.
 window.openAuthModal=window.openAuthModal||function(kind,event){
@@ -64,11 +64,12 @@ function connectSupabase(){
   user=session?session.user:null;
   window.__bbAuthSession=session||null;window.__bbTerminalAuthSession=session||null;window.__bbAuthUser=user;
   updateHeader();
-  if(event==="SIGNED_OUT"){window.__bbAuthSession=null;hideApp();}
+  if(event==="SIGNED_OUT"){window.__bbAuthSession=null;if(sessionBootstrapComplete)hideApp();}
  });
  // Restore the persisted session outside the auth callback.
  sb.auth.getSession().then(async({data,error})=>{
   if(error)throw error;
+  sessionBootstrapComplete=true;
   window.__bbAuthSession=data?.session||null;window.__bbTerminalAuthSession=data?.session||null;window.__bbAuthUser=data?.session?.user||null;
   user=data?.session?.user||null;
   updateHeader();
@@ -77,7 +78,7 @@ function connectSupabase(){
   document.documentElement.classList.remove("bb-auth-boot-pending");
  }).catch(error=>{
   console.error("Unable to restore the client session:",error);
-  user=null;updateHeader();hideApp();
+  sessionBootstrapComplete=true;user=null;updateHeader();hideApp();
   document.documentElement.classList.remove("bb-auth-boot-pending");
   console.error("Could not restore client session:",error);
  });
