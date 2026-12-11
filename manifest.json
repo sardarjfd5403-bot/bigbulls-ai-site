@@ -20,13 +20,13 @@
   ],
   "icons": [
     {
-      "src": "icons/bigbulls-192.svg?v=20261211-logo1",
+      "src": "icons/bigbulls-192.svg?v=20261211-exact-blue-logo3",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "icons/bigbulls-512.svg?v=20261211-logo1",
+      "src": "icons/bigbulls-512.svg?v=20261211-exact-blue-logo3",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
