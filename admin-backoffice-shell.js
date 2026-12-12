@@ -13,7 +13,8 @@ const GROUPS=[
  {id:"dealing",label:"Dealing & Execution",icon:"⌁",match:/mt5 trading|demo account monitor|trading account|market signals|publishing control/i},
  {id:"bbook",label:"B-Book Dealing",icon:"◈",match:/^b-book dealing/i},
  {id:"products",label:"Products & Licensing",icon:"⬡",match:/echo system|private echo|product order|license/i},
- {id:"system",label:"Platform Controls",icon:"⚙",match:/other platform controls|website theme|platform controls/i}
+ {id:"system",label:"Platform Controls",icon:"⚙",match:/other platform controls|website theme|platform controls/i},
+ {id:"growth",label:"Growth & Social",icon:"↗",match:/growth assets|social media/i}
 ];
 function addStyles(){
  if(document.getElementById(STYLE_ID))return;
@@ -149,6 +150,34 @@ function decorate(){
  const btn=document.createElement("button");btn.type="button";btn.dataset.bbTab=g.id;btn.innerHTML='<span>'+g.icon+'</span>'+g.label;btn.addEventListener("click",()=>activate(g.id));nav.append(btn);});
  // Native B-Book back-office. All financial writes are routed through the authenticated Edge Function.
  const bbookPane=panes.get("bbook");
+ const growthPane=panes.get("growth");
+ growthPane.innerHTML='<section class="client-panel"><div class="bb-bbook-head"><div><small>BIGBULLS BRAND OPERATIONS</small><h3>Growth Assets &amp; Social Media</h3><p>Upload approved creative assets to the private admin workflow and obtain a public media URL for Metricool.</p></div></div><form data-bb-growth-upload><label>Creative image (PNG, JPG or WEBP)<input name="asset" type="file" accept="image/png,image/jpeg,image/webp" required></label><button type="submit" class="portal-primary">Upload to Growth Assets</button><p class="notice" data-bb-growth-status>Only verified administrators can upload. Files are stored in the bb-growth-assets bucket.</p><label>Public asset URL<input data-bb-growth-url type="url" readonly placeholder="Upload an image to generate its URL"></label><button type="button" class="copy-wallet" data-bb-growth-copy disabled>Copy public URL</button></form></section>';
+ const growthForm=growthPane.querySelector("[data-bb-growth-upload]");
+ growthForm.addEventListener("submit",async e=>{
+   e.preventDefault();
+   const file=growthForm.elements.asset.files?.[0],button=growthForm.querySelector('button[type="submit"]'),status=growthForm.querySelector("[data-bb-growth-status]"),urlField=growthPane.querySelector("[data-bb-growth-url]"),copy=growthPane.querySelector("[data-bb-growth-copy]");
+   if(!file)return;
+   if(!["image/png","image/jpeg","image/webp"].includes(file.type)){status.textContent="Unsupported file type. Choose PNG, JPG or WEBP.";return;}
+   if(file.size>8*1024*1024){status.textContent="Image is larger than 8 MB. Compress it and try again.";return;}
+   const client=window.__bbSupabaseClient||window.bigbullsSupabase;
+   if(!client?.functions?.invoke){status.textContent="Secure Supabase connection unavailable. Nothing was uploaded.";return;}
+   button.disabled=true;copy.disabled=true;urlField.value="";status.textContent="Uploading securely to Growth Assets…";
+   try{
+     const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||"");resolve(value.slice(value.indexOf(",")+1));};reader.onerror=()=>reject(new Error("Could not read the selected image."));reader.readAsDataURL(file);});
+     const result=await client.functions.invoke("admin-growth-asset-upload",{body:{filename:file.name,contentType:file.type,base64}});
+     if(result.error)throw new Error(result.error.message||"Upload request failed.");
+     const data=result.data||{},publicUrl=data.publicUrl||data.public_url||data.url;
+     if(!publicUrl)throw new Error(data.error||"Upload response did not include a public URL.");
+     urlField.value=publicUrl;copy.disabled=false;status.textContent="Upload complete. Copy this URL into Metricool when creating the post.";
+   }catch(err){status.textContent="Upload not completed: "+(err?.message||"Unknown error")+". No success was reported.";}
+   finally{button.disabled=false;}
+ });
+ growthPane.querySelector("[data-bb-growth-copy]").addEventListener("click",async()=>{
+   const value=growthPane.querySelector("[data-bb-growth-url]").value;if(!value)return;
+   try{await navigator.clipboard.writeText(value);growthPane.querySelector("[data-bb-growth-status]").textContent="Public asset URL copied.";}
+   catch(_){growthPane.querySelector("[data-bb-growth-status]").textContent="Copy was blocked by this browser. Select and copy the URL manually.";}
+ });
+
  bbookPane.innerHTML='<section class="bb-bbook-admin"><div class="bb-bbook-head"><div><small>IN-HOUSE MARKET MAKER</small><h3>B-Book Liquidity &amp; Execution Control</h3><p>REAL account counterparty ledger, liquidity reserve, spread controls and open exposure.</p></div><button type="button" data-bb-bbook-refresh>Refresh</button><button type="button" data-bb-bbook-worker-toggle>Pause risk worker</button></div><p class="notice" data-bb-bbook-worker-note>Server-side risk monitoring runs every minute, independently of an open client terminal. It uses indicative price references, not an external liquidity provider.</p><div class="bb-bbook-stats" data-bb-bbook-stats><div>Loading B-Book state…</div></div><div class="bb-bbook-grid"><section class="client-panel"><h3>Master B-Book Book Capital</h3><p class="notice">The opening balance is a configured internal book-capital ledger, not independently verified cash reserves. Only record capital movements backed by verified funding or payout references.</p><form data-bb-bbook-capital><label>Action<select name="direction"><option value="DEPOSIT">Record verified capital inflow</option><option value="WITHDRAWAL">Record capital withdrawal</option></select></label><label>Amount (USD)<input name="amount" type="number" min="0.01" step="0.01" required></label><label>Audit note<input name="note" maxlength="250" placeholder="Settled funding reference / bank proof ID" required></label><button type="submit" class="portal-primary">Record capital movement</button><p data-bb-bbook-capital-status class="notice">Only record capital already received and independently verified. Movements are audit logged; reserved payouts cannot be withdrawn.</p></form></section><section class="client-panel"><h3>Spread, Leverage &amp; Risk Controls</h3><form data-bb-bbook-settings><div class="bb-bbook-formgrid"><label>Default leverage<input name="default_leverage" type="number" min="1" max="500" step="1"></label><label>Maximum leverage<input name="max_leverage" type="number" min="1" max="1000" step="1"></label><label>FX spread (bps)<input name="FX" type="number" min="0" max="100" step=".1"></label><label>Gold spread (bps)<input name="XAUUSD" type="number" min="0" max="100" step=".1"></label><label>Crypto spread (bps)<input name="CRYPTO" type="number" min="0" max="100" step=".1"></label><label>Margin call level (%)<input name="margin_call_level_pct" type="number" min="50" max="1000"></label><label>Stop-out level (%)<input name="stop_out_level_pct" type="number" min="10" max="100"></label></div><button type="submit" class="portal-primary">Save dealing controls</button><p data-bb-bbook-settings-status class="notice">Execution status is synced from live B-Book settings. Risk, margin and liquidity controls remain enforced.</p></form><button type="button" data-bb-bbook-enable class="bb-bbook-enable">Enable REAL B-Book</button></section></div><section class="client-panel"><div class="bb-bbook-head"><h3>Live Open Positions &amp; House Exposure</h3><span data-bb-bbook-exposure>—</span></div><div class="bb-bbook-tablewrap"><table><thead><tr><th>Account</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Margin</th><th>Floating P/L</th><th>Opened</th></tr></thead><tbody data-bb-bbook-positions><tr><td colspan="8">Loading positions…</td></tr></tbody></table></div></section><section class="client-panel"><h3>Liquidity Audit Ledger</h3><div class="bb-bbook-tablewrap"><table><thead><tr><th>Time</th><th>Type</th><th>Direction</th><th>Amount</th><th>Balance After</th><th>Note</th></tr></thead><tbody data-bb-bbook-ledger><tr><td colspan="6">Loading ledger…</td></tr></tbody></table></div></section></section>';
  const bbookClient=()=>window.__bbSupabaseClient||window.bigbullsSupabase||null;
  const bbookEsc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
