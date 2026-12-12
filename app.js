@@ -2,7 +2,7 @@
 "use strict";
 const SUPABASE_URL="https://ztiiyulusburxjkpcfxu.supabase.co";
 const KEY="sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_";
-let sb=null,modal,body,shell,user=null,sessionBootstrapComplete=false,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
+let sb=null,modal,body,shell,user=null,sessionBootstrapComplete=false,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,adminServerVerified=false,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
 const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central","admin"];
 // Publish the auth entry point immediately; it must not depend on Supabase loading.
 window.openAuthModal=window.openAuthModal||function(kind,event){
@@ -62,6 +62,7 @@ function connectSupabase(){
  sb.auth.onAuthStateChange((event,session)=>{
   if(event==="PASSWORD_RECOVERY"){location.replace("auth.html?mode=reset"+location.hash);return;}
   user=session?session.user:null;
+  if(!user)adminServerVerified=false;
   window.__bbAuthSession=session||null;window.__bbTerminalAuthSession=session||null;window.__bbAuthUser=user;
   updateHeader();
   if(event==="SIGNED_OUT"){window.__bbAuthSession=null;if(sessionBootstrapComplete)hideApp();}
@@ -159,7 +160,13 @@ function hideApp(){
  updateHeader();
  if(body)closeModal();
 }
-function isAdmin(){return String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
+function isAdmin(){return adminServerVerified&&String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
+function loadAdminEnhancements(){
+ if(!isAdmin()||window.__bbAdminScriptsPromise)return window.__bbAdminScriptsPromise||Promise.resolve(false);
+ const files=["admin-client-management.js?v=20261212-owner-gated1","admin-backoffice-shell.js?v=20261212-owner-gated1","admin-finance-queue.js?v=20261212-owner-gated1","admin-deposit-methods.js?v=20261212-owner-gated1","admin-topup-cards.js?v=20261212-owner-gated1"];
+ window.__bbAdminScriptsPromise=files.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=src;script.async=false;script.onload=resolve;script.onerror=()=>reject(new Error("Admin module failed to load: "+src));document.body.appendChild(script);})),Promise.resolve()).then(()=>true).catch(error=>{window.__bbAdminScriptsPromise=null;console.error("Owner admin modules could not be loaded:",error);return false;});
+ return window.__bbAdminScriptsPromise;
+}
 function showFinancialNotice(row){
  if(!row||!["approved","rejected","processing","completed"].includes(row.status))return;
  const node=document.createElement("div");node.className="bb-financial-toast";
@@ -248,9 +255,13 @@ async function applyReferenceClientUI(attempt=0){
 }
 async function showApp(page,options={}){
  if(!user||!shell)return;
- // Resolve the owner UI synchronously from the exact authenticated email; all privileged operations remain server-authorized.
- const primaryOwner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";
+ // Verify the primary owner through the server before exposing admin navigation or loading admin modules.
+ const ownerEmail=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";
+ adminServerVerified=false;
+ if(ownerEmail){try{const gate=await sb.rpc("is_bigbulls_admin");adminServerVerified=!gate.error&&gate.data===true;}catch(error){console.warn("Owner authorization could not be verified:",error);adminServerVerified=false;}}
+ const primaryOwner=isAdmin();
  adminAccessUserId=user.id;window.__bbAdminAccess=primaryOwner;adminAccessPromise=Promise.resolve(primaryOwner);
+ if(primaryOwner)void loadAdminEnhancements();
  // AI analysis pages require an authenticated client with the latest KYC submission approved.
  let requested=pages.includes(page)?page:"accounts";
  if(requested==="dashboard")requested="accounts";
