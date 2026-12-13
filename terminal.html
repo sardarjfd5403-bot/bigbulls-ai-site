@@ -1409,7 +1409,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
           <div class="space-y-2">
             ${Object.values(state.instruments).filter(item=>(state.watchlistTab==='All'||(state.watchlistTab==='Favorites'?state.favorites.includes(item.symbol):item.category===state.watchlistTab))&&(!state.marketSearch||((item.symbol+' '+item.name+' '+item.category).toLowerCase().includes(state.marketSearch)))).map(item => `
-              <div onclick="openSymbolChart('${item.symbol}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition">
+              <div data-market-row data-market-symbol="${item.symbol}" data-market-search="${(item.symbol+' '+item.name+' '+item.category).toLowerCase()}" data-market-category="${item.category}" onclick="openSymbolChart('${item.symbol}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition">
                 <div class="flex items-center gap-3">
                   <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold text-white" style="background:${item.iconBg}">${item.iconText}</div>
                   <div>
@@ -2187,7 +2187,7 @@ function filterMarketWatch(value){
  document.querySelectorAll('[data-market-row]').forEach(row=>{
   const text=(row.dataset.marketSearch||'').toLowerCase(),cat=row.dataset.marketCategory||'';
   const matchesText=!state.marketSearch||text.includes(state.marketSearch);
-  const matchesCategory=state.watchlistTab==='All'||cat===state.watchlistTab;
+  const matchesCategory=state.watchlistTab==='All'||(state.watchlistTab==='Favorites'?state.favorites.includes(row.dataset.marketSymbol):cat===state.watchlistTab);
   row.style.display=matchesText&&matchesCategory?'':'none';
  });
 }
