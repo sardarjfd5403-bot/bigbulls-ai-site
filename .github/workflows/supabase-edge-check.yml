@@ -15,6 +15,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Real B-Book and Demo execution functions
-        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts supabase/functions/bbook-worker/index.ts supabase/functions/bbook-worker/risk_test.ts supabase/functions/market-data/index.ts
+        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts supabase/functions/bbook-worker/index.ts supabase/functions/bbook-worker/risk_test.ts supabase/functions/_shared/money_test.ts supabase/functions/market-data/index.ts
       - name: Test configurable stop-out risk rules
-        run: deno test supabase/functions/bbook-worker/risk_test.ts
+        run: deno test supabase/functions/bbook-worker/risk_test.ts supabase/functions/_shared/money_test.ts
