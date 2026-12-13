@@ -14,6 +14,9 @@ as $function$
   ),false);
 $function$;
 
+-- RLS policies call this current-user-only predicate; authenticated clients need EXECUTE.
+GRANT EXECUTE ON FUNCTION private.client_platform_access_allowed() TO authenticated;
+
 create or replace function public.private_client_wallet_kyc_allowed(p_user uuid)
 returns boolean
 language sql
