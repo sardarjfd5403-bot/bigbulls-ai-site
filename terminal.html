@@ -486,6 +486,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           el.textContent = available ? '' : 'Price unavailable';
           el.hidden = available;
         });
+        document.querySelectorAll(`[data-spread="${inst.symbol}"]`).forEach(el=>{el.textContent=available?String(inst.spread):'-';});
+        document.querySelectorAll(`[data-current-close="${inst.symbol}"]`).forEach(el=>{el.textContent=formatLiveQuote(inst,'bid');});
       });
       document.querySelectorAll('[data-requires-live-quote]').forEach(el => {
         const symbol=el.getAttribute('data-requires-live-quote')||state.selectedSymbol;
@@ -1626,7 +1628,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   O <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.open?.toFixed(inst.digits)||'-'}</span>
                   H <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.high?.toFixed(inst.digits)||'-'}</span>
                   L <span class="text-bullRed">${inst.candles[inst.candles.length-1]?.low?.toFixed(inst.digits)||'-'}</span>
-                  C <span class="text-white">${formatLiveQuote(inst,'bid')}</span>
+                  C <span data-current-close="${inst.symbol}" class="text-white">${formatLiveQuote(inst,'bid')}</span>
                 </span>
               </div>
 
@@ -1644,7 +1646,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   <input aria-label="Lot size" data-bb-lot-input type="number" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=Math.max(0.01,Math.min(100,Number(this.value)||0.01))" class="w-12 bg-transparent text-center text-white font-mono text-xs font-bold outline-none" />
                   <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">+</button>
                 </div>
-                <span class="text-[10px] font-mono text-gray-400 px-1">${hasFreshQuote(inst)?inst.spread:'-'}</span>
+                <span data-spread="${inst.symbol}" class="text-[10px] font-mono text-gray-400 px-1">${hasFreshQuote(inst)?inst.spread:'-'}</span>
                 <span data-price-status="${inst.symbol}" class="text-[9px] text-gray-500 whitespace-nowrap" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</span>
                 <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Buy')" aria-label="Buy ${formatLiveQuote(inst,'ask')}" title="${hasFreshQuote(inst)?'':'Price unavailable'}" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Buy</span>
