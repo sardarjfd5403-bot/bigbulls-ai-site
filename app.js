@@ -181,7 +181,7 @@ function bbActionDialog(options){
   const finish=value=>{
    if(finished)return;finished=true;modal.dataset.bbDialogActive="false";body.innerHTML=previous;
    if(wasOpen)showModal();else closeModal();
-   if(previousFocus&&typeof previousFocus.focus==="function")setTimeout(()=>previousFocus.focus(),0);
+   if(previousFocus?.isConnected&&typeof previousFocus.focus==="function")setTimeout(()=>previousFocus.focus(),0);
    resolve(value);
   };
   cancel.addEventListener("click",()=>finish(options.type==="confirm"?false:null));
