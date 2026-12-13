@@ -1,0 +1,18 @@
+name: Supabase Edge Function type checks
+on:
+  push:
+    branches:
+      - delivery/full-platform
+  pull_request:
+    branches:
+      - main
+jobs:
+  edge-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Real B-Book and Demo execution functions
+        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts
