@@ -2507,7 +2507,13 @@ async function refresh(silent=true){
   if(m==='real'){
    const pr=await client().from('bb_bbook_pending_orders').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('status','PENDING').order('created_at',{ascending:false});
    if(pr.error)throw pr.error;
-   pendingRows=(pr.data||[]).map((p,n)=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,symbol:mapSymbol(p.symbol)||state.selectedSymbol,
+   pendingRows=(pr.data||[]).map((p,n)=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'real',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
+    side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
+    targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
+  }else{
+   const pr=await client().from('bb_execution_pending_orders').select('*').eq('paper_account_id',ledgerId).eq('user_id',session.user.id).eq('account_mode','demo').eq('status','PENDING').order('created_at',{ascending:false});
+   if(pr.error)throw pr.error;
+   pendingRows=(pr.data||[]).map(p=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'demo',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
     side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
     targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
   }
@@ -2534,7 +2540,6 @@ window.bbPlaceMarketOrder = async function place(){
  bbOrderInFlight=true;
  try{
   const real=mode(a)==='real';
-  if(!real&&m.mode!=='Market')throw new Error('Pending orders are currently enabled for Real B-Book accounts only.');
   const b={action:m.mode==='Market'?'open':'pending',account_mode:mode(a),symbol,side:m.side.toUpperCase(),quantity,stop_loss:sl,take_profit:tp,contract_size:Number(liveQuote.contractSize||state.instruments[s]?.contractSize||1)};
   if(real&&m.mode==='Market'){b.mid=(Number(liveQuote.bid)+Number(liveQuote.ask))/2;b.bid=Number(liveQuote.bid);b.ask=Number(liveQuote.ask);b.contract_size=Number(liveQuote.contractSize||state.instruments[s]?.contractSize||1);b.spread_cost=Number(liveQuote.ask)-Number(liveQuote.bid);}
   if(a.backendId)b.account_id=a.backendId;
@@ -2698,8 +2703,10 @@ window.savePendingModification=async function(id){
  const sl=slRaw===''?null:Number(slRaw),tp=tpRaw===''?null:Number(tpRaw);
  if(!(target>0)||!Number.isFinite(target)||(sl!==null&&(!(sl>0)||!Number.isFinite(sl)))||(tp!==null&&(!(tp>0)||!Number.isFinite(tp)))){notify('Invalid pending order','Enter valid positive prices.','error');return;}
  try{
-  const account=getActiveAccount();if(!account?.backendId)throw new Error('Select a linked Real account before modifying a pending order.');
-  const data=await call('bb-direct-bbook',{action:'modify_pending',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp});
+  const account=getActiveAccount();if(!account?.backendId)throw new Error('Select a linked trading account before modifying a pending order.');
+  const data=mode(account)==='real'
+   ? await call('bb-direct-bbook',{action:'modify_pending',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp})
+   : await call('paper-execution',{action:'modify_pending',account_mode:'demo',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp});
   if(data?.success!==true)throw new Error('Pending order modification was not confirmed.');
   closeModal();await refresh(true);notify('Pending order updated',o.symbol+' · '+target,'success');
  }catch(e){notify('Modify failed',e.message||'Pending order could not be modified.','error');}
@@ -2707,8 +2714,12 @@ window.savePendingModification=async function(id){
 window.cancelPendingOrder=async function(id){
  const a=getActiveAccount(),o=state.pendingOrders.find(x=>String(x.id)===String(id));
  if(!o)return;
- if(mode(a)!=='real'||!o.backendOrderId){notify('Cancel failed','This pending order is not linked to the B-Book ledger.','error');return;}
- try{await call('bb-direct-bbook',{action:'cancel_pending',account_id:a.backendId,order_id:o.backendOrderId});await refresh(true);notify('Pending order cancelled',o.symbol+' '+o.pendingType,'success');}
+ if(!o.backendOrderId){notify('Cancel failed','This pending order is not linked to the server ledger.','error');return;}
+ try{
+  if(mode(a)==='real')await call('bb-direct-bbook',{action:'cancel_pending',account_id:a.backendId,order_id:o.backendOrderId});
+  else await call('paper-execution',{action:'cancel_pending',account_mode:'demo',account_id:a.backendId,order_id:o.backendOrderId});
+  await refresh(true);notify('Pending order cancelled',o.symbol+' '+o.pendingType,'success');
+ }
  catch(e){notify('Cancel failed',e.message||'Pending order could not be cancelled.','error');}
 };
 window.submitDeposit=()=>notify('Funding managed in Client Area','No terminal balance was changed. Open the Client Area to submit a deposit.','info');
