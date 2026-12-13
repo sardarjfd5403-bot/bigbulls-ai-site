@@ -2301,7 +2301,6 @@ async function startBbookRealtime(c){
    .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_positions',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);if(mode(getActiveAccount())==='real')await refresh(true);}catch(e){console.warn('Real account directory realtime sync:',e.message);}})
    .on('postgres_changes',{event:'*',schema:'public',table:'bb_bbook_pending_orders',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);if(mode(getActiveAccount())==='real')await refresh(true);}catch(e){console.warn('Real pending/account realtime sync:',e.message);}})
    .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_trades',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);if(mode(getActiveAccount())!=='real')await refresh(true);}catch(e){console.warn('Demo account directory realtime sync:',e.message);}})
-   .on('postgres_changes',{event:'*',schema:'public',table:'bb_execution_pending_orders',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);if(mode(getActiveAccount())!=='real')await refresh(true);}catch(e){console.warn('Demo pending order realtime sync:',e.message);}})
    .on('postgres_changes',{event:'*',schema:'public',table:'bb_paper_execution_accounts',filter:'user_id=eq.'+session.user.id},async()=>{try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}catch(e){console.warn('Demo balance realtime sync:',e.message);}})
    .on('postgres_changes',{event:'*',schema:'public',table:'trading_accounts',filter:'user_id=eq.'+session.user.id},async()=>{
     try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}
@@ -2479,7 +2478,7 @@ async function refresh(silent=true){
    }
   }else{
    try{
-    const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};a.paperLedgerId=ledger.id||null;
+    const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};a.paperLedgerId=ledger.id||null;a.paperPendingOrders=d.pending_orders||[];
     balance=Number(ledger.virtual_balance??ledger.starting_balance??a.balance);
     rows=(d.trades||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
     const floating=(d.trades||[]).filter(t=>t.status==='OPEN').reduce((sum,t)=>sum+Number(t.unrealized_pnl||0),0);
@@ -2493,7 +2492,7 @@ async function refresh(silent=true){
      client().from('bb_paper_execution_trades').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').order('opened_at',{ascending:false}).limit(500)
     ]);
     if(trades.error)throw statusError;
-    a.paperLedgerId=ledger.data?.id||null;balance=Number(ledger.data?.virtual_balance??ledger.data?.starting_balance??a.balance);
+    a.paperLedgerId=ledger.data?.id||null;a.paperPendingOrders=[];balance=Number(ledger.data?.virtual_balance??ledger.data?.starting_balance??a.balance);
     rows=(trades.data||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
     const opened=rows.filter(t=>t.status==='open');
     opened.forEach(t=>{const inst=state.instruments[t.symbol];if(inst?.bid>0&&inst?.ask>=inst.bid)t.floatingPL=calculateOrderPL(t);});
@@ -2512,9 +2511,7 @@ async function refresh(silent=true){
     side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
     targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
   }else{
-   const pr=await client().from('bb_execution_pending_orders').select('*').eq('paper_account_id',a.paperLedgerId).eq('user_id',session.user.id).eq('account_mode','demo').eq('status','PENDING').order('created_at',{ascending:false});
-   if(pr.error)throw pr.error;
-   pendingRows=(pr.data||[]).map(p=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'demo',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
+   pendingRows=(a.paperPendingOrders||[]).map(p=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'demo',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
     side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
     targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
   }
