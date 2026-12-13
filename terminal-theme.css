@@ -78,3 +78,26 @@ html,body,#appStage,.mobile-shell{
 #appStage button[class*="bg-bullBlue"],#appStage button[class*="bg-bullRed"],#appStage button[class*="bg-bullGreen"],#appStage button[class*="bg-blue-"],#appStage button[class*="bg-red-"],#appStage button[class*="bg-rose-"],#appStage button[class*="bg-green-"],#appStage button[class*="bg-emerald-"]{color:#FFFFFF!important}
 #appStage button[class*="bg-bullBlue"] *,#appStage button[class*="bg-bullRed"] *,#appStage button[class*="bg-bullGreen"] *,#appStage button[class*="bg-blue-"] *,#appStage button[class*="bg-red-"] *,#appStage button[class*="bg-rose-"] *,#appStage button[class*="bg-green-"] *,#appStage button[class*="bg-emerald-"] *{color:#FFFFFF!important}
 #appStage button[data-requires-live-quote]:disabled{opacity:.48!important;cursor:not-allowed!important;filter:saturate(.65)}
+
+/* Responsive terminal navigation and mobile positions workspace */
+#appStage .bb-mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:max(8px,env(safe-area-inset-bottom));gap:2px}
+#appStage .bb-mobile-nav button{min-width:0;min-height:48px;padding:5px 1px;white-space:nowrap}
+#appStage .bb-mobile-nav button svg{width:19px;height:19px;flex:none}
+#appStage .bb-mobile-nav button span{font-size:10px;line-height:1.15;letter-spacing:-.01em}
+#appStage .bb-mobile-nav button:focus-visible{outline:2px solid var(--bb-terminal-blue);outline-offset:2px}
+#appStage .bb-mobile-nav button:active{background:var(--bb-terminal-panel)}
+@media(max-width:360px){
+  #appStage .bb-mobile-nav{padding-left:3px;padding-right:3px;gap:0}
+  #appStage .bb-mobile-nav button span{font-size:9px}
+  #appStage .bb-mobile-nav button svg{width:17px;height:17px}
+}
+@media(min-width:768px){#appStage .bb-mobile-nav{display:none!important}}
+
+@media(max-width:767px){
+ #bbTerminalSoundToggle{bottom:calc(76px + env(safe-area-inset-bottom))!important;right:12px!important}
+ #appStage .mobile-shell>div:first-child{gap:5px!important;padding-left:9px!important;padding-right:9px!important}
+ #appStage .mobile-shell>div:first-child>div:first-child{white-space:nowrap!important;flex:0 0 auto!important;min-width:max-content!important}
+ #appStage .mobile-shell>div:first-child>div:first-child .text-sm{font-size:11px!important;white-space:nowrap!important}
+ #appStage .mobile-shell>div:first-child [data-terminal-connection]{font-size:9px!important;white-space:nowrap!important;max-width:42px;overflow:hidden}
+ #appStage .mobile-shell>div:first-child button[aria-label="Return to Client Area"]{padding:6px 7px!important;font-size:10px!important;white-space:nowrap!important}
+}

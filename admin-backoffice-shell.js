@@ -106,6 +106,20 @@ function addStyles(){
  #${ROOT_ID} .bb-bbook-tablewrap table{width:100%;border-collapse:collapse;min-width:720px;font-size:11px}
  #${ROOT_ID} .bb-bbook-tablewrap th,#${ROOT_ID} .bb-bbook-tablewrap td{padding:9px 8px;border-bottom:1px solid var(--bb-line);text-align:left;white-space:nowrap}
  #${ROOT_ID} .bb-bbook-tablewrap th{color:var(--bb-muted);font-size:9px;text-transform:uppercase}
+ @media(prefers-color-scheme:dark){
+  #${ROOT_ID}{--bb-ink:#E8EEF9;--bb-muted:#9AAAC2;--bb-line:#25334D;--bb-blue:#2F6BF0;color:var(--bb-ink)}
+  #${ROOT_ID} .bb-admin-top,#${ROOT_ID} .bb-admin-workspace,#${ROOT_ID} .bb-admin-client-table-wrap,#${ROOT_ID} .bb-admin-client-table tbody td,#${ROOT_ID} .bb-admin-client-table tbody tr:nth-child(even) td,#${ROOT_ID} .bb-admin-account-line,#${ROOT_ID} .bb-admin-demo-list,#${ROOT_ID} .bb-admin-status,#${ROOT_ID} .bb-bbook-head>button,#${ROOT_ID} .bb-bbook-enable,#${ROOT_ID} .bb-bbook-stats>div,#${ROOT_ID} .bb-bbook-admin input,#${ROOT_ID} .bb-bbook-admin select{background:#121C2F!important;color:#E8EEF9!important;border-color:#25334D!important}
+  #${ROOT_ID} .bb-admin-client-table thead th{background:#16243A;color:#E8EEF9;border-bottom-color:#2F6BF0}
+  #${ROOT_ID} .bb-admin-client-name,#${ROOT_ID} .bb-admin-account-meta>b,#${ROOT_ID} .bb-admin-account-balance>b,#${ROOT_ID} .bb-admin-pagehead h2,#${ROOT_ID} .bb-bbook-head h3,#${ROOT_ID} .bb-bbook-stats b{color:#E8EEF9!important}
+  #${ROOT_ID} .bb-admin-client-country,#${ROOT_ID} .bb-admin-account-meta small,#${ROOT_ID} .bb-admin-account-mode,#${ROOT_ID} .bb-admin-empty{color:#9AAAC2}
+  #${ROOT_ID} .bb-admin-demo-adjust{background:#25334D;color:#E8EEF9}
+  #${ROOT_ID} .bb-admin-no-account{background:#1A2940;color:#9AAAC2}
+  #${ROOT_ID} .bb-admin-status{background:#16243A}
+  #${ROOT_ID} .bb-admin-notice{background:#2F6BF0;color:#fff}
+  #${ROOT_ID} .bb-bbook-tablewrap th,#${ROOT_ID} .bb-bbook-tablewrap td{border-color:#25334D;color:#E8EEF9}
+  #${ROOT_ID} .bb-bbook-admin .notice{background:#172B49;color:#DCE8FA}
+ }
+
  @media(max-width:700px){#${ROOT_ID} .bb-bbook-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#${ROOT_ID} .bb-bbook-grid{grid-template-columns:1fr}}
 
  @media(max-width:900px){#${ROOT_ID} .bb-admin-frame{grid-template-columns:1fr}#${ROOT_ID} .bb-admin-sidebar{position:relative;min-height:0}#${ROOT_ID} .bb-admin-nav{grid-template-columns:repeat(2,minmax(0,1fr))}#${ROOT_ID} .bb-admin-foot{display:none}}
