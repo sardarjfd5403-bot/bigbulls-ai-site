@@ -36,7 +36,7 @@
 html,body,#appStage,.mobile-shell{
   width:100%;min-width:0;height:100%;min-height:100%;margin:0!important;padding:0!important;
   background:var(--bb-terminal-bg)!important;color:var(--bb-terminal-ink)!important;
-  color-scheme:light;font-family:Inter, sans-serif;
+  color-scheme:inherit;font-family:Inter, sans-serif;
 }
 #appStage{width:100%!important;height:100dvh!important;min-height:100dvh!important;overflow:hidden}
 .mobile-shell{width:100%;max-width:none;height:100dvh;min-height:100dvh;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--bb-terminal-bg)!important}
