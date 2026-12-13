@@ -25,6 +25,15 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
+-- Client wallet accounts are part of the original funding schema.
+CREATE TABLE IF NOT EXISTS public.client_wallet_accounts (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  currency text NOT NULL DEFAULT 'USD' CHECK (currency='USD'),
+  balance numeric NOT NULL DEFAULT 0 CHECK (balance>=0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.client_wallet_accounts ENABLE ROW LEVEL SECURITY;
 -- Core B-Book pool objects predate the tracked migration chain.
 CREATE TABLE IF NOT EXISTS public.bb_bbook_liquidity_pool (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
