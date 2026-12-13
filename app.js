@@ -1451,6 +1451,29 @@ async function refreshMainWalletHeader(){
  if(error){node.textContent="Unavailable";console.warn("Main wallet header balance failed:",error);return;}
  node.textContent="$"+Number(data||0).toFixed(2);
 }
+async function renderClientPreferences(box){
+ if(!box||!sb||!user)return;
+ box.innerHTML='<h3>Notification preferences</h3><p class="muted">Loading your saved preferences…</p>';
+ const [notifications,daily]=await Promise.all([
+  sb.from("notification_preferences").select("push_enabled,deposits_withdrawals,kyc_updates,trade_updates,marketing_updates").eq("user_id",user.id).maybeSingle(),
+  sb.from("daily_email_preferences").select("daily_statement_enabled,kyc_reminder_enabled,ib_marketing_enabled").eq("user_id",user.id).maybeSingle()
+ ]);
+ if(notifications.error||daily.error){box.innerHTML='<h3>Notification preferences</h3><p class="notice error">Preferences could not be loaded: '+esc(notifications.error?.message||daily.error?.message)+'</p>';return;}
+ const n=notifications.data||{},d=daily.data||{};
+ const check=(name,label,checked,description)=>'<label class="bb-preference-row"><span><b>'+label+'</b><small>'+description+'</small></span><input type="checkbox" name="'+name+'" '+(checked?'checked':'')+'></label>';
+ box.innerHTML='<h3>Notification preferences</h3><p class="muted">Choose which account events can notify you. Changes apply to this signed-in account.</p><form id="client-preferences-form" class="client-form">'+
+ '<h4>Push notifications</h4>'+
+ check("push_enabled","Push notifications",n.push_enabled!==false,"Master switch for device push alerts. Device permission is still required.")+
+ check("deposits_withdrawals","Deposits & withdrawals",n.deposits_withdrawals!==false,"Payment submissions, approvals and payout status.")+
+ check("kyc_updates","KYC updates",n.kyc_updates!==false,"Verification requests, approval and rejection updates.")+
+ check("trade_updates","Trading updates",n.trade_updates!==false,"Order execution, position and account trading updates.")+
+ check("marketing_updates","Platform announcements",n.marketing_updates===true,"Optional product and platform announcements.")+
+ '<h4>Email preferences</h4>'+
+ check("daily_statement_enabled","Daily account statement",d.daily_statement_enabled!==false,"Daily email summary of account activity.")+
+ check("kyc_reminder_enabled","KYC reminders",d.kyc_reminder_enabled!==false,"Reminders when verification is incomplete.")+
+ check("ib_marketing_enabled","IB marketing emails",d.ib_marketing_enabled===true,"Optional partner and Introducing Broker marketing emails.")+
+ '<button class="portal-primary" type="submit">Save notification preferences</button><div data-page-message role="status" aria-live="polite"></div></form>';
+}
 async function loadWalletHistory(){
  const box=document.getElementById('wallet-history-list');if(!box||!sb||!user)return;
  box.textContent='Loading wallet history…';
@@ -1468,6 +1491,19 @@ async function renderDepositQr(node,address){if(!node)return;node.innerHTML="";n
 function showSelectedWallet(wallets){const id=document.getElementById("deposit-asset")?.value,w=wallets.find(x=>String(x.id)===String(id)),box=document.getElementById("selected-wallet");if(!box||!w)return;box.innerHTML='<div class="wallet-address-card"><small>ADMIN CONTROLLED · '+esc(w.asset)+' / '+esc(w.network)+'</small><div class="deposit-qr" id="deposit-wallet-qr" aria-label="Deposit wallet QR code"></div><code>'+esc(w.address)+'</code><button type="button" data-copy-address="'+esc(w.address)+'">Copy address</button><p>'+esc(w.label||"Official deposit wallet")+'</p></div><form class="client-form" id="wallet-form"><input type="hidden" name="kind" value="deposit"><label>Amount (USD equivalent)<input name="amount_usd" type="number" min="1" step=".01" required></label><label>Amount in crypto<input name="amount_crypto" required></label><label>Blockchain TXID<input name="tx_hash" required></label><button class="portal-primary">Submit for verification</button></form><div data-page-message></div><div class="notice">Only send the selected asset on the exact network. Admin must verify the blockchain transaction before approval.</div>';renderDepositQr(document.getElementById("deposit-wallet-qr"),w.address);}
 async function submitHandler(e){
  const f=e.target;if(!(f instanceof HTMLFormElement))return;
+ if(f.id==="client-preferences-form"){
+  e.preventDefault();
+  const out=f.querySelector("[data-page-message]"),d=new FormData(f);
+  const notifications={user_id:user.id,push_enabled:d.has("push_enabled"),deposits_withdrawals:d.has("deposits_withdrawals"),kyc_updates:d.has("kyc_updates"),trade_updates:d.has("trade_updates"),marketing_updates:d.has("marketing_updates"),updated_at:new Date().toISOString()};
+  const daily={user_id:user.id,daily_statement_enabled:d.has("daily_statement_enabled"),kyc_reminder_enabled:d.has("kyc_reminder_enabled"),ib_marketing_enabled:d.has("ib_marketing_enabled"),updated_at:new Date().toISOString()};
+  const [nResult,dResult]=await Promise.all([
+   sb.from("notification_preferences").upsert(notifications,{onConflict:"user_id"}),
+   sb.from("daily_email_preferences").upsert(daily,{onConflict:"user_id"})
+  ]);
+  if(nResult.error||dResult.error){if(out)out.textContent="Preferences were not fully saved: "+(nResult.error?.message||dResult.error?.message);return;}
+  if(out)out.textContent="Your notification preferences have been saved.";
+  return;
+ }
  if(f.id==="signup-form"||f.id==="login-form"){
   e.preventDefault();
   if(f.dataset.explicitAuthSubmit!=="1")return;
@@ -1815,7 +1851,7 @@ async function clickHandler(e){
  const removeAdmin=el.closest("[data-admin-remove]");
  if(removeAdmin){e.preventDefault();if(!isAdmin()||user?.email?.toLowerCase()!=="sardarjfd5403@gmail.com"){message("Only the primary owner can remove another administrator.",true);return;}if(!await bbConfirm("Remove admin access from "+removeAdmin.dataset.adminRemove+"?"))return;removeAdmin.disabled=true;const {error}=await sb.rpc("admin_set_user_role",{p_email:removeAdmin.dataset.adminRemove,p_make_admin:false});if(error){message(error.message,true);removeAdmin.disabled=false;}else{message("Admin access removed. The user must refresh or sign in again.");await loadAdminUsers();}return;}
  const wt=el.closest("[data-wallet-tab]");if(wt){document.querySelectorAll("[data-wallet-tab]").forEach(x=>x.classList.toggle("active",x===wt));if(wt.dataset.walletTab==="history"){const box=document.getElementById("wallet-content");if(box){box.innerHTML='<h3>Wallet history</h3><div id="wallet-history-list">Loading…</div>';loadWalletHistory();}}else if(wt.dataset.walletTab==="transfer"){renderWalletTransfer();}else if(wt.dataset.walletTab==="withdraw"){renderMainWalletWithdrawal();}else{loadPageData();}return;}
- const st=el.closest("[data-settings-tab]");if(st){document.querySelectorAll("[data-settings-tab]").forEach(x=>x.classList.toggle("active",x===st));const box=document.getElementById("settings-content");if(box){if(st.dataset.settingsTab==="security"){box.innerHTML='<h3>Security management</h3><p>Signed in as '+esc(user.email)+'</p><button class="copy-wallet" data-action="forgot">Send password reset email</button><div class="notice">KYC approval unlocks the client platform and its available functions. Keep your password private and use a strong password.</div>';}else if(st.dataset.settingsTab==="preferences"){box.innerHTML='<h3>Platform preferences</h3><p>Display preferences and notification controls will be available here.</p><div class="empty-state">Preference controls coming soon.</div>';}else{box.innerHTML='<h3>Manage profile</h3><form id="profile-form" class="client-form"><label>Full name<input name="full_name" value="'+esc(user.user_metadata?.full_name||"")+'" required></label><label>Email address<input value="'+esc(user.email||"")+'" disabled></label><button class="portal-primary">Save profile</button></form><div data-page-message></div>';}}return;}
+ const st=el.closest("[data-settings-tab]");if(st){document.querySelectorAll("[data-settings-tab]").forEach(x=>x.classList.toggle("active",x===st));const box=document.getElementById("settings-content");if(box){if(st.dataset.settingsTab==="security"){box.innerHTML='<h3>Security management</h3><p>Signed in as '+esc(user.email)+'</p><button class="copy-wallet" data-action="forgot">Send password reset email</button><div class="notice">KYC approval unlocks the client platform and its available functions. Keep your password private and use a strong password.</div>';}else if(st.dataset.settingsTab==="preferences"){await renderClientPreferences(box);}else{box.innerHTML='<h3>Manage profile</h3><form id="profile-form" class="client-form"><label>Full name<input name="full_name" value="'+esc(user.user_metadata?.full_name||"")+'" required></label><label>Email address<input value="'+esc(user.email||"")+'" disabled></label><button class="portal-primary">Save profile</button></form><div data-page-message></div>';}}return;}
  const financialBack=el.closest("[data-financial-back]");if(financialBack){const ctx=window.bbFinancialContext;const account=(window.bbClientAccounts||[]).find(x=>x.id===ctx?.accountId);if(account)openAccountFinancialModal(account.id,"withdraw",ctx.methods);return;}
  const copy=el.closest("[data-copy-address]");if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.copyAddress);else await bbAlert(copy.dataset.copyAddress);return;}
  const toggle=el.closest("[data-wallet-toggle]");if(toggle&&isAdmin()){const {error}=await sb.from("crypto_wallets").update({active:toggle.dataset.active!=="true"}).eq("id",toggle.dataset.walletToggle);if(error)await bbAlert(error.message);else loadPageData();return;}
