@@ -1892,12 +1892,12 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             ${tabs.map(t => {
               const active=(t.action==='markets'&&state.activeTab==='trade'&&state.tradeSubView==='list')||(t.action==='chart'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='trade'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='positions'&&state.activeTab==='trade'&&state.tradeSubView==='positions')||(t.action==='account'&&state.activeTab==='accounts');
               const handler=t.action==='markets'?"state.activeTab='trade';state.tradeSubView='list';renderApp();":t.action==='chart'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();":t.action==='trade'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();setTimeout(()=>openOrderTicketModal('Buy','Market'),30);":t.action==='positions'?"state.activeTab='trade';state.tradeSubView='positions';renderApp();":"state.activeTab='accounts';renderApp();";
-              return \`
+              return `
                 <button type="button" onclick="${handler}" class="flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${active ? 'text-white' : 'text-gray-500 hover:text-gray-300'}">
                   <div class="${active ? 'text-bullBlue' : ''}">${t.svg}</div>
                   <span class="text-[10px] font-semibold">${t.label}</span>
                 </button>
-              \`;
+              `;
             }).join('')}
           </nav>
         </div>
