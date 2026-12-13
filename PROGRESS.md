@@ -29,7 +29,8 @@ Last updated: 2026-12-13
 - [x] Existing account/position/pending/Demo trade Realtime subscriptions remain in place for server-sourced account state.
 - [ ] Server-authoritative sync verification for balances, orders, positions, history and notifications across two real test devices/users.
 - [x] Added transactional idempotency for Real B-Book open/close/modify/pending/cancel RPCs; client now attaches UUID request keys. Cached response replay and mismatched-key regression SQL are included.
-- [ ] Add equivalent server-side idempotency to Demo paper execution and the direct Edge Function partial-close path.
+- [x] Added server-side idempotency to Demo paper open/close/modify, Demo balance adjustment and automation toggles, plus Real partial-close Edge Function path. Request keys persist across safe client retries until a confirmed response.
+- [ ] Validate idempotency replay/concurrency under staging load and verify failed/ambiguous requests reconcile cleanly.
 - [ ] Offline/stale quote safeguards and cross-device integration tests.
 
 ## 4. Client portal and back-office
@@ -83,3 +84,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Updated terminal Real B-Book calls to attach cryptographically random UUID idempotency keys. Added staging replay/mismatch test `supabase/tests/bbook_idempotency_replay.sql`.
 - 2026-12-13: Main branch tree was verified clean of these staging-only migration/test files after removing them; no database migration was applied.
 - 2026-12-13: Latest visual test still failed at desktop widths because the test had not switched the desktop workspace from Accounts to Terminal. The test now explicitly clicks Terminal at desktop widths; this corrected version has not yet produced a CI result.
+
+- 2026-12-13: Extended idempotency coverage to Demo paper execution (open/close/modify/set_balance/auto_toggle/stop) and Real B-Book partial close. Added per-action retry-key persistence in sessionStorage so a retry of the same payload reuses the original key until the server confirms success.
+- 2026-12-13: Added a Deno type-check workflow for both Edge Functions. First run exposed a pre-existing missing `max_leverage` field in the Demo settings select; fixed the select in the feature branch. Re-run pending.
+- 2026-12-13: Added `modify_pending` to the transactional Real B-Book idempotency RPC and routed pending-order edits through it.
