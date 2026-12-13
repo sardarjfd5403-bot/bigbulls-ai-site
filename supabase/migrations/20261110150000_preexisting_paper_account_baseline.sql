@@ -113,6 +113,18 @@ CREATE TABLE IF NOT EXISTS public.daily_email_outbox (
   sent_at timestamptz
 );
 ALTER TABLE public.daily_email_outbox ENABLE ROW LEVEL SECURITY;
+-- Configured deposit addresses are part of the pre-existing funding schema.
+CREATE TABLE IF NOT EXISTS public.crypto_wallets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asset text NOT NULL,
+  network text NOT NULL,
+  label text,
+  address text NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.crypto_wallets ENABLE ROW LEVEL SECURITY;
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
