@@ -532,7 +532,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           el.className = pl >= 0 ? 'text-bullGreen font-mono font-semibold text-xs' : 'text-bullRed font-mono font-semibold text-xs';
         });
         document.querySelectorAll(`[data-order-curr="${o.id}"]`).forEach(el => {
-          el.textContent = curr.toFixed(inst.digits);
+          el.textContent = hasFreshQuote(inst) ? curr.toFixed(inst.digits) : '-';
         });
       });
 
@@ -802,7 +802,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       const inst=state.instruments[state.selectedSymbol],acc=getActiveAccount(),m=state.orderTicket;
       const lev=Math.max(1,parseInt(String(acc?.leverage||'1:100').split(':')[1],10)||100);
       const price=m.mode==='Market'?(m.side==='Buy'?Number(inst?.ask):Number(inst?.bid)):Number(m.targetPrice);
-      const valid=Number.isFinite(price)&&price>0;
+      const valid=(m.mode!=='Market'||hasFreshQuote(inst))&&Number.isFinite(price)&&price>0;
       const required=valid?(Number(m.lots||0)*Number(inst?.contractSize||1)*price)/lev:0;
       document.querySelectorAll('[data-ticket-required-margin]').forEach(el=>{el.textContent=valid?formatMoney(required)+' USD':'Waiting for live quote';});
       const free=getAccountMetrics().freeMargin;
@@ -1758,7 +1758,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                               <td class="py-1.5 font-sans font-bold ${o.side==='Buy' ? 'text-bullBlue' : 'text-bullRed'}">● ${o.side}</td>
                               <td class="py-1.5 text-white">${o.lots.toFixed(2)}</td>
                               <td class="py-1.5 text-gray-300">${o.openPrice.toFixed(item.digits)}</td>
-                              <td data-order-curr="${o.id}" class="py-1.5 text-white">${curr.toFixed(item.digits)}</td>
+                              <td data-order-curr="${o.id}" title="${hasFreshQuote(item)?'':'Price unavailable'}" class="py-1.5 text-white">${formatLiveQuote(item,o.side==='Buy'?'bid':'ask')}</td>
                               <td class="py-1.5 text-gray-400">${o.sl || '--'} / ${o.tp || '--'}</td>
                               <td data-order-pl="${o.id}" class="py-1.5 text-right font-bold ${pl >= 0 ? 'text-bullGreen' : 'text-bullRed'}">${pl >= 0 ? '+' : ''}${formatMoney(pl)}</td>
                               <td class="py-1.5 text-right">
