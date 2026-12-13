@@ -2105,15 +2105,45 @@ function bbNewIdempotencyKey(){
  const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
 }
+const bbIdempotencyMemory=new Map();
+function bbIdempotencyScope(fn,body){
+ return [fn,body?.action||'',body?.account_id||'',body?.position_id||body?.trade_id||body?.order_id||''].join(':');
+}
+function bbIdempotencyFingerprint(body){
+ const copy={};Object.keys(body||{}).sort().forEach(k=>{if(k!=='idempotency_key')copy[k]=body[k];});
+ return JSON.stringify(copy);
+}
+function bbGetIdempotencyKey(fn,body){
+ const scope=bbIdempotencyScope(fn,body),fingerprint=bbIdempotencyFingerprint(body),now=Date.now();
+ let cached=bbIdempotencyMemory.get(scope);
+ try{const saved=JSON.parse(sessionStorage.getItem('bb:idem:'+scope)||'null');if(saved&&(!cached||saved.createdAt>cached.createdAt))cached=saved;}catch(_){}
+ if(cached&&cached.fingerprint===fingerprint&&now-cached.createdAt<120000){bbIdempotencyMemory.set(scope,cached);return cached.key;}
+ const next={key:bbNewIdempotencyKey(),fingerprint,createdAt:now};bbIdempotencyMemory.set(scope,next);
+ try{sessionStorage.setItem('bb:idem:'+scope,JSON.stringify(next));}catch(_){}
+ return next.key;
+}
+function bbClearIdempotencyKey(fn,body){
+ const scope=bbIdempotencyScope(fn,body);bbIdempotencyMemory.delete(scope);
+ try{sessionStorage.removeItem('bb:idem:'+scope);}catch(_){}
+}
 async function call(fn,body){
+ let idempotent=false;
  // REAL B-Book operations route directly to the authenticated Supabase Database RPC.
  if(fn==='bb-direct-bbook'){
-  if(body?.action&&body.action!=='status'&&!body.idempotency_key)body.idempotency_key=bbNewIdempotencyKey();
+  if(body?.action&&body.action!=='status'){
+   if(!body.idempotency_key)body.idempotency_key=bbGetIdempotencyKey(fn,body);
+   idempotent=true;
+  }
   if(window.__bbTerminalCacheOnly&&body?.action!=='status')throw new Error('Trading is activating after secure account verification.');
   const {data,error}=await client().rpc('bb_client_bbook_action',{p_action:body.action,p_payload:body});
-  if(error)throw error;return data||{};
+  if(error)throw error;
+  if(idempotent)bbClearIdempotencyKey(fn,body);
+  return data||{};
  }
- if(fn==='paper-execution'&&body?.action&&!['status','refresh'].includes(body.action)&&!body.idempotency_key)body.idempotency_key=bbNewIdempotencyKey();
+ if(fn==='paper-execution'&&body?.action&&!['status','refresh'].includes(body.action)){
+  if(!body.idempotency_key)body.idempotency_key=bbGetIdempotencyKey(fn,body);
+  idempotent=true;
+ }
  // Cached account snapshots are for instant display only. Never submit account mutations until a live account list is confirmed.
  if(window.__bbTerminalCacheOnly&&((fn==='trading-gateway'&&!['accounts'].includes(body?.action))||(fn==='paper-execution'&&!['status'].includes(body?.action))))throw new Error('Trading is activating after secure account verification.');
  const r=await client().functions.invoke(fn,{body});
@@ -2124,6 +2154,7 @@ async function call(fn,body){
   error.code=payload?.code||r.error?.code||null;error.details=payload?.details||null;throw error;
  }
  if(r.data?.error){const error=new Error(r.data.error);error.code=r.data.code||null;throw error;}
+ if(idempotent)bbClearIdempotencyKey(fn,body);
  return r.data||{};
 }
 const mode=a=>String(a?.type||'Demo').toLowerCase()==='real'?'real':'demo';
@@ -2552,7 +2583,7 @@ window.bbSubmitPartialClose=async function(positionId){
  partialClosingPositions.add(String(positionId));
  const submit=document.querySelector('#modalContent button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Processing…';}
  try{
-  const result=await client().functions.invoke('bbook-engine',{body:{action:'partial_close',idempotency_key:bbNewIdempotencyKey(),account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}});
+  const result=await client().functions.invoke('bbook-engine',{body:{action:'partial_close',idempotency_key:bbGetIdempotencyKey('bbook-engine',{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}),account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}});
   if(result.error){let detail=result.data||{};try{const c=result.error.context;if(c?.json)detail=await c.json();}catch(_){}throw new Error(detail.error||detail.message||result.error.message||'Partial close request failed.');}
   if(result.data?.success!==true)throw new Error(result.data?.error||'The execution service did not confirm the partial close.');
   closeModal();await refresh(true);
