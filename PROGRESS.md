@@ -88,3 +88,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Extended idempotency coverage to Demo paper execution (open/close/modify/set_balance/auto_toggle/stop) and Real B-Book partial close. Added per-action retry-key persistence in sessionStorage so a retry of the same payload reuses the original key until the server confirms success.
 - 2026-12-13: Added a Deno type-check workflow for both Edge Functions. First run exposed a pre-existing missing `max_leverage` field in the Demo settings select; fixed the select in the feature branch. Re-run pending.
 - 2026-12-13: Added `modify_pending` to the transactional Real B-Book idempotency RPC and routed pending-order edits through it.
+
+- 2026-12-13: Verified production stop-out configuration is currently `0.00%` (disabled). Existing admin form incorrectly converted zero to 50 and required minimum 10; fixed the UI and added `20261213154000_allow_zero_stopout_disable.sql` to allow explicit 0–100. No stop-out percentage was changed.
+- 2026-12-13: Confirmed `bb_bbook_admin_control` already enforces admin identity and audits settings updates; new migration retains that gate and strengthens its search_path.
+- 2026-12-13: Deno Edge Function type-check run 49095576133 completed successfully after adding `max_leverage` to the Demo settings select.
