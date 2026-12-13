@@ -223,10 +223,6 @@ CREATE POLICY "clients read own tickets" ON public.support_tickets
 DROP POLICY IF EXISTS "clients create own tickets" ON public.support_tickets;
 CREATE POLICY "clients create own tickets" ON public.support_tickets
   FOR INSERT TO authenticated WITH CHECK (user_id=(SELECT auth.uid()) AND status='open' AND admin_reply IS NULL);
-DROP POLICY IF EXISTS client_kyc_aal2_gate ON public.support_tickets;
-CREATE POLICY client_kyc_aal2_gate ON public.support_tickets
-  FOR ALL TO authenticated USING (public.is_bigbulls_admin() OR private.client_platform_access_allowed())
-  WITH CHECK (public.is_bigbulls_admin() OR private.client_platform_access_allowed());
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
