@@ -54,8 +54,12 @@ async function getQuote(symbol: string, settings: any, url: string, anon: string
       signal: AbortSignal.timeout(12000),
     });
     if (!r.ok) throw new Error("Market reference feed unavailable (" + r.status + ")");
-    mid = Number((await r.json()).price);
-    provider = "Twelve Data Indicative Reference";
+    const quote = await r.json();
+    if (quote.available === false || quote.fallback === true || quote.stale === true || quote.marketState !== "open") {
+      throw new Error("Fresh live market quote unavailable; stop-out marking paused rather than using a cached or closed-market price.");
+    }
+    mid = Number(quote.price);
+    provider = "BiQuote Live Reference";
   }
   if (!(mid > 0) || !Number.isFinite(mid)) throw new Error("Invalid reference price for " + symbol);
   const spreads = settings.spread_bps || {};
