@@ -15,9 +15,11 @@ async function quoteFor(symbol:string,url:string,anon:string,admin:any,allowCach
   if(s.endsWith("USDT")){
    const r=await fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol="+encodeURIComponent(s),{signal:AbortSignal.timeout(3500)});
    if(!r.ok)throw new Error("Crypto quote provider returned "+r.status);
-   const d=await r.json(),p=Number(d.price);
-   if(p>0)return p;
-   throw new Error("Crypto quote provider returned an invalid price");
+    const d=await r.json();
+    if(d.available===false||d.fallback===true||d.stale===true||d.marketState!=="open")throw new Error("Fresh live market quote unavailable; Demo order blocked.");
+    const p=Number(d.price);
+    if(p>0)return p;
+    throw new Error("Market data service returned an invalid price");
   }
   const provider=({EURUSD:"EUR/USD",GBPUSD:"GBP/USD",USDJPY:"USD/JPY",XAUUSD:"XAU/USD"} as Record<string,string>)[s];
   if(provider){
@@ -32,7 +34,7 @@ async function quoteFor(symbol:string,url:string,anon:string,admin:any,allowCach
  if(allowCached){
   const {data,error}=await admin.from("bb_bbook_quotes").select("mid,updated_at").eq("symbol",s).maybeSingle();
   const price=Number(data?.mid),age=Date.now()-Date.parse(String(data?.updated_at||""));
-  if(!error&&price>0&&Number.isFinite(age)&&age>=-5000&&age<=60000)return price;
+  if(!error&&price>0&&Number.isFinite(age)&&age>=-5000&&age<=12000)return price;
  }
  throw new Error("Live quote unavailable for "+symbol+". "+providerFailure+". No order was sent; retry when the market feed reconnects.");
 }
