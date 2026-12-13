@@ -1085,6 +1085,26 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       }
       return bbChart;
     }
+    function bbSetIndicator(name,enabled){
+      if(name==='sma'){bbShowSma=!!enabled;bbSmaSeries?.applyOptions({visible:bbShowSma});}
+      if(name==='ema'){bbShowEma=!!enabled;bbEmaSeries?.applyOptions({visible:bbShowEma});}
+    }
+    function bbSetDrawTool(tool){
+      bbDrawTool=tool||'none';bbDrawPending=null;
+      const labels={trend:'Trend line: click two points',horizontal:'Horizontal line: click a price',fibonacci:'Fibonacci: click high then low'};
+      showToast('Drawing tool',labels[bbDrawTool]||'Drawing tool off','info');
+    }
+    window.bbSetDrawTool=bbSetDrawTool;window.bbSetIndicator=bbSetIndicator;
+    function bbHandleChartClick(param){
+      if(bbDrawTool==='none'||!param?.time||!param?.point||!bbChart||!bbCandleSeries)return;
+      const price=bbCandleSeries.coordinateToPrice(param.point.y);if(!Number.isFinite(price))return;
+      if(bbDrawTool==='horizontal'){bbDrawings.push({type:'horizontal',price});bbSetDrawTool('none');queueChartPaint();return;}
+      const point={time:Number(param.time),price};
+      if(!bbDrawPending){bbDrawPending=point;showToast('Drawing','Select the second point','info');return;}
+      if(bbDrawTool==='trend')bbDrawings.push({type:'trend',points:[bbDrawPending,point]});
+      if(bbDrawTool==='fibonacci')bbDrawings.push({type:'fibonacci',high:Math.max(bbDrawPending.price,point.price),low:Math.min(bbDrawPending.price,point.price)});
+      bbSetDrawTool('none');queueChartPaint();
+    }
     function bbMovingAverage(rows,period,exponential){
       const out=[];let value=null,alpha=2/(period+1);
       for(let i=0;i<rows.length;i++){
