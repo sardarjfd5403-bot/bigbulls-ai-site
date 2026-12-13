@@ -1047,7 +1047,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     // 5. TRADINGVIEW LIGHTWEIGHT CHARTS RENDERER
     // ==========================================
     let bbChart=null,bbCandleSeries=null,bbSmaSeries=null,bbEmaSeries=null,bbChartHost=null,bbChartResize=null,bbPriceLines=[];
-    let bbChartHasFit=false;
+    let bbChartHasFit=false,bbShowSma=true,bbShowEma=true,bbDrawTool='none',bbDrawPending=null,bbDrawings=[],bbDrawingSeries=[];
     function bbChartTheme(){
       const dark=document.documentElement.classList.contains('dark');
       return {background:dark?'#0B1220':'#FFFFFF',text:dark?'#A9B8CF':'#475569',grid:dark?'#25334D':'#E2E8F0',border:dark?'#334155':'#CBD5E1'};
@@ -1077,6 +1077,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       });
       bbSmaSeries=bbChart.addLineSeries({color:'#F59E0B',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'SMA 20'});
       bbEmaSeries=bbChart.addLineSeries({color:'#A78BFA',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'EMA 50'});
+      bbSmaSeries.applyOptions({visible:bbShowSma});bbEmaSeries.applyOptions({visible:bbShowEma});
+      bbChart.subscribeClick(param=>bbHandleChartClick(param));
       if(typeof ResizeObserver==='function'){
         bbChartResize=new ResizeObserver(entries=>{const box=entries[0]?.contentRect;if(box&&bbChart)bbChart.applyOptions({width:Math.max(1,Math.floor(box.width)),height:Math.max(180,Math.floor(box.height))});});
         bbChartResize.observe(host);
@@ -1103,6 +1105,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       bbCandleSeries.setData(rows);
       bbSmaSeries.setData(bbMovingAverage(rows,20,false));
       bbEmaSeries.setData(bbMovingAverage(rows,50,true));
+      bbSmaSeries.applyOptions({visible:bbShowSma});bbEmaSeries.applyOptions({visible:bbShowEma});
+      bbDrawingSeries.forEach(series=>{try{chart.removeSeries(series);}catch(e){}});bbDrawingSeries=[];
       bbPriceLines.forEach(line=>{try{bbCandleSeries.removePriceLine(line);}catch(e){}});
       bbPriceLines=[];
       const activeId=getActiveAccount()?.id;
@@ -1121,6 +1125,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         if(Number(o.tp)>0)addLevel(o.tp,'#00C076','TP');
       });
       if(hasFreshQuote(inst))addLevel(inst.bid,'#F87171','BID',LightweightCharts.LineStyle.Dotted);
+      bbDrawings.forEach(d=>{
+        if(d.type==='horizontal')addLevel(d.price,'#F59E0B','DRAWN');
+        if(d.type==='fibonacci'){const span=d.high-d.low;[0,.236,.382,.5,.618,.786,1].forEach(level=>addLevel(d.high-span*level,'#F59E0B','FIB '+level));}
+        if(d.type==='trend'){const pts=[...d.points].sort((a,b)=>a.time-b.time);const line=chart.addLineSeries({color:'#F59E0B',lineWidth:2,priceLineVisible:false,lastValueVisible:false});line.setData(pts.map(p=>({time:p.time,value:p.price})));bbDrawingSeries.push(line);}
+      });
       if(!bbChartHasFit){chart.timeScale().fitContent();bbChartHasFit=true;}
       const theme=bbChartTheme();
       chart.applyOptions({layout:{background:{type:'solid',color:theme.background},textColor:theme.text},grid:{vertLines:{color:theme.grid},horzLines:{color:theme.grid}},rightPriceScale:{borderColor:theme.border},timeScale:{borderColor:theme.border}});
@@ -1662,9 +1671,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
               <!-- Left Vertical Drawing Toolbar -->
               <div class="w-10 bg-[#131722] border-r border-[#1E2430] flex flex-col items-center py-2.5 gap-3.5 text-gray-400 text-xs shrink-0">
                 <button onclick="showToast('Crosshair Tool', 'Active on chart', 'info')" class="hover:text-white">╋</button>
-                <button onclick="showToast('Trend Line', 'Click chart to draw trendline', 'info')" class="hover:text-white">╱</button>
-                <button onclick="showToast('Horizontal Line', 'Price level marker active', 'info')" class="hover:text-white">―</button>
-                <button onclick="showToast('Fibonacci Retracement', 'Fib levels ready', 'info')" class="hover:text-white">☰</button>
+                <button onclick="bbSetDrawTool('trend')" class="hover:text-white">╱</button>
+                <button onclick="bbSetDrawTool('horizontal')" class="hover:text-white">―</button>
+                <button onclick="bbSetDrawTool('fibonacci')" class="hover:text-white">☰</button>
                 <button onclick="openOrderTicketModal('Buy', 'Pending')" title="Pending Order" class="hover:text-bullBlue font-bold">⏰</button>
                 <button onclick="openChartPreferencesModal()" title="Chart Settings" class="mt-auto hover:text-white">⚙️</button>
               </div>
