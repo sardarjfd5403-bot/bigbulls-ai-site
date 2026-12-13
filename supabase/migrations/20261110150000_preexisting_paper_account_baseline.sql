@@ -196,6 +196,33 @@ CREATE TABLE IF NOT EXISTS public.kyc_submissions (
   document_number text
 );
 ALTER TABLE public.kyc_submissions ENABLE ROW LEVEL SECURITY;
+-- Daily email delivery preferences and outbox predate the tracked branch migrations.
+CREATE TABLE IF NOT EXISTS public.daily_email_preferences (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  daily_statement_enabled boolean NOT NULL DEFAULT true,
+  kyc_reminder_enabled boolean NOT NULL DEFAULT true,
+  ib_marketing_enabled boolean NOT NULL DEFAULT false,
+  unsubscribe_token uuid NOT NULL DEFAULT gen_random_uuid(),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.daily_email_preferences ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.daily_email_outbox (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  campaign_date date NOT NULL,
+  campaign_type text NOT NULL,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'pending',
+  attempts integer NOT NULL DEFAULT 0,
+  provider_message_id text,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz
+);
+ALTER TABLE public.daily_email_outbox ENABLE ROW LEVEL SECURITY;
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
