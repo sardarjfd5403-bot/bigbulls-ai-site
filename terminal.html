@@ -2113,6 +2113,7 @@ async function call(fn,body){
   const {data,error}=await client().rpc('bb_client_bbook_action',{p_action:body.action,p_payload:body});
   if(error)throw error;return data||{};
  }
+ if(fn==='paper-execution'&&body?.action&&!['status','refresh'].includes(body.action)&&!body.idempotency_key)body.idempotency_key=bbNewIdempotencyKey();
  // Cached account snapshots are for instant display only. Never submit account mutations until a live account list is confirmed.
  if(window.__bbTerminalCacheOnly&&((fn==='trading-gateway'&&!['accounts'].includes(body?.action))||(fn==='paper-execution'&&!['status'].includes(body?.action))))throw new Error('Trading is activating after secure account verification.');
  const r=await client().functions.invoke(fn,{body});
