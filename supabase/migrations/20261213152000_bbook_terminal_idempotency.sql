@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.bb_execution_idempotency (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   idempotency_key uuid NOT NULL,
-  action text NOT NULL CHECK (action IN ('open','close','modify','pending','cancel_pending','modify_pending')),
+  action text NOT NULL CHECK (action IN ('open','close','modify','pending','cancel_pending','modify_pending','partial_close','set_balance','auto_toggle','stop')),
   account_id uuid NOT NULL,
   request_hash text NOT NULL,
   status text NOT NULL DEFAULT 'processing' CHECK (status IN ('processing','completed')),
