@@ -1,9 +1,24 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E1117" /><meta name="robots" content="noindex,nofollow,noarchive" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFFFFF" /><meta name="robots" content="noindex,nofollow,noarchive" />
+  <script id="bb-device-theme">
+    (function(){
+      var media=window.matchMedia('(prefers-color-scheme: dark)');
+      function applyTheme(){
+        var dark=media.matches;
+        document.documentElement.classList.toggle('dark',dark);
+        document.documentElement.dataset.theme=dark?'dark':'light';
+        var meta=document.querySelector('meta[name="theme-color"]');
+        if(meta)meta.setAttribute('content',dark?'#0B1220':'#FFFFFF');
+      }
+      applyTheme();
+      if(media.addEventListener)media.addEventListener('change',applyTheme);
+      else if(media.addListener)media.addListener(applyTheme);
+    })();
+  </script>
   <title>BigBull Terminal — Pro Trading Platform</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1067,8 +1082,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       const dpr=window.devicePixelRatio||1;canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
       const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
       const w=rect.width,h=rect.height,chartW=Math.max(40,w-72),inst=state.instruments[state.selectedSymbol];
-      ctx.fillStyle='#0E1117';ctx.fillRect(0,0,w,h);
-      ctx.strokeStyle='#191F2C';ctx.lineWidth=1;
+      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-bg').trim()||'#0B1220';ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-grid').trim()||'#25334D';ctx.lineWidth=1;
       for(let i=1;i<7;i++){const y=h*i/7;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();}
       for(let i=1;i<9;i++){const x=chartW*i/9;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
       const all=inst?.candles||[];if(!all.length)return;
@@ -1100,7 +1115,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       }
       levels.forEach(drawLevel);
       if(inst.bid>0){const y=priceToY(inst.bid);ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#F87171';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#F87171';ctx.fillRect(chartW,y-9,70,18);ctx.fillStyle='#fff';ctx.font='bold 10px JetBrains Mono,monospace';ctx.fillText(inst.bid.toFixed(inst.digits),chartW+3,y+3);ctx.restore();}
-      ctx.fillStyle='#8B95A7';ctx.font='10px JetBrains Mono,monospace';
+      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-muted').trim()||'#9AAAC2';ctx.font='10px JetBrains Mono,monospace';
       for(let i=0;i<=6;i++){const p=maxP-(maxP-minP)*i/6;ctx.fillText(p.toFixed(inst.digits),chartW+3,h*i/6+3);}
     }
 
