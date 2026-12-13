@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.bb_execution_idempotency (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   idempotency_key uuid NOT NULL,
-  action text NOT NULL CHECK (action IN ('open','close','modify','pending','cancel_pending')),
+  action text NOT NULL CHECK (action IN ('open','close','modify','pending','cancel_pending','modify_pending')),
   account_id uuid NOT NULL,
   request_hash text NOT NULL,
   status text NOT NULL DEFAULT 'processing' CHECK (status IN ('processing','completed')),
@@ -42,7 +42,7 @@ DECLARE
   v_idem public.bb_execution_idempotency%rowtype;
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='42501'; END IF;
-  IF p_action NOT IN ('open','close','modify','pending','cancel_pending','status') THEN
+  IF p_action NOT IN ('open','close','modify','pending','cancel_pending','modify_pending','status') THEN
     RAISE EXCEPTION 'Unsupported B-Book action';
   END IF;
 
@@ -125,6 +125,19 @@ BEGIN
   ELSIF p_action='pending' THEN
     v_payload:=v_payload_in||jsonb_build_object('user_id',v_user);
     v_result:=public.bb_bbook_create_pending_order(v_payload);
+
+  ELSIF p_action='modify_pending' THEN
+    v_id:=nullif(v_payload_in->>'order_id','')::uuid;
+    IF v_id IS NULL OR NOT EXISTS(
+      SELECT 1 FROM public.bb_bbook_pending_orders
+      WHERE id=v_id AND account_id=v_account AND user_id=v_user AND status='PENDING'
+    ) THEN RAISE EXCEPTION 'Pending REAL order not found'; END IF;
+    v_result:=public.bb_bbook_modify_pending_order(
+      v_id,
+      nullif(v_payload_in->>'target_price','')::numeric,
+      nullif(v_payload_in->>'stop_loss','')::numeric,
+      nullif(v_payload_in->>'take_profit','')::numeric
+    );
 
   ELSIF p_action='cancel_pending' THEN
     v_id:=nullif(v_payload_in->>'order_id','')::uuid;
