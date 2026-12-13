@@ -2266,7 +2266,14 @@ async function startBbookRealtime(c){
     try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}
     catch(e){notify('Account sync failed',e.message||'Client Area account updates could not be loaded.','error');}
    })
-   .subscribe((status,error)=>{
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_terminal_preferences',filter:'user_id=eq.'+session.user.id},payload=>{
+     const row=payload.new||null;
+     if(row){const before=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});bbApplyTerminalPrefs(row);
+      const after=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+      if(before!==after&&state.activeTab==='trade')renderApp();
+     }
+    })
+    .subscribe((status,error)=>{
     if(status==='SUBSCRIBED'){
      if(bbookRealtimeRetryTimer){clearTimeout(bbookRealtimeRetryTimer);bbookRealtimeRetryTimer=null;}
      console.info('BIGBULLS Realtime channel connected.');
