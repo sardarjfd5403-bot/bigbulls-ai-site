@@ -306,3 +306,10 @@ textarea.bb-dialog-input{min-height:130px;resize:vertical}
 .bb-dialog-secondary{border:1px solid #c8d7ed;background:#fff;color:#25466f}
 .bb-dialog-primary:focus-visible,.bb-dialog-secondary:focus-visible{outline:3px solid rgba(0,102,255,.28);outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){.bb-dialog-panel{animation:bbDialogIn .16s ease-out}@keyframes bbDialogIn{from{opacity:.7;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}}
+
+.bb-preference-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 15px;border:1px solid #dbe6f5;border-radius:14px;background:#fff}
+.bb-preference-row span{display:grid;gap:4px;min-width:0}
+.bb-preference-row b{color:#17365f;font-size:14px}
+.bb-preference-row small{color:#64748b;font-size:12px;line-height:1.45}
+.bb-preference-row input[type=checkbox]{width:20px;height:20px;accent-color:#0066ff;flex:0 0 auto}
+#client-preferences-form h4{margin:18px 0 4px;color:#17427c}
