@@ -25,35 +25,6 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
--- Wallet transactions are a pre-existing client finance table.
-CREATE TABLE IF NOT EXISTS public.wallet_transactions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('deposit','withdrawal')),
-  asset text NOT NULL,
-  network text NOT NULL,
-  destination_address text,
-  amount_crypto numeric NOT NULL CHECK (amount_crypto > 0),
-  amount_usd numeric NOT NULL CHECK (amount_usd > 0),
-  tx_hash text,
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','otp_pending','processing','approved','rejected','completed')),
-  admin_note text,
-  reviewed_by uuid REFERENCES auth.users(id),
-  reviewed_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  account_id uuid REFERENCES public.trading_accounts(id) ON DELETE SET NULL,
-  invoice_id text NOT NULL DEFAULT ('BB-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,12))),
-  proof_path text,
-  payout_reference text,
-  otp_verified_at timestamptz,
-  completed_at timestamptz,
-  rejection_reason text,
-  pool_reserved_amount numeric NOT NULL DEFAULT 0 CHECK (pool_reserved_amount >= 0),
-  promo_code text,
-  CONSTRAINT deposit_has_tx_hash CHECK (kind <> 'deposit' OR (tx_hash IS NOT NULL AND length(tx_hash)>10)),
-  CONSTRAINT withdrawal_has_destination CHECK (kind <> 'withdrawal' OR (destination_address IS NOT NULL AND length(destination_address)>10))
-);
-ALTER TABLE public.wallet_transactions ENABLE ROW LEVEL SECURITY;
 -- Core B-Book pool objects predate the tracked migration chain.
 CREATE TABLE IF NOT EXISTS public.bb_bbook_liquidity_pool (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
@@ -154,6 +125,35 @@ CREATE TABLE IF NOT EXISTS public.trading_accounts (
   stopout_house_absorbed numeric NOT NULL DEFAULT 0
 );
 ALTER TABLE public.trading_accounts ENABLE ROW LEVEL SECURITY;
+-- Wallet transactions are a pre-existing client finance table.
+CREATE TABLE IF NOT EXISTS public.wallet_transactions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('deposit','withdrawal')),
+  asset text NOT NULL,
+  network text NOT NULL,
+  destination_address text,
+  amount_crypto numeric NOT NULL CHECK (amount_crypto > 0),
+  amount_usd numeric NOT NULL CHECK (amount_usd > 0),
+  tx_hash text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','otp_pending','processing','approved','rejected','completed')),
+  admin_note text,
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  account_id uuid REFERENCES public.trading_accounts(id) ON DELETE SET NULL,
+  invoice_id text NOT NULL DEFAULT ('BB-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,12))),
+  proof_path text,
+  payout_reference text,
+  otp_verified_at timestamptz,
+  completed_at timestamptz,
+  rejection_reason text,
+  pool_reserved_amount numeric NOT NULL DEFAULT 0 CHECK (pool_reserved_amount >= 0),
+  promo_code text,
+  CONSTRAINT deposit_has_tx_hash CHECK (kind <> 'deposit' OR (tx_hash IS NOT NULL AND length(tx_hash)>10)),
+  CONSTRAINT withdrawal_has_destination CHECK (kind <> 'withdrawal' OR (destination_address IS NOT NULL AND length(destination_address)>10))
+);
+ALTER TABLE public.wallet_transactions ENABLE ROW LEVEL SECURITY;
 -- Reconstruct the legacy paper-account table that predates the tracked
 -- migration chain. Production already contains this table; it was created
 -- before the first repository migration and is therefore required by clean
