@@ -1301,10 +1301,25 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       `;
     }
 
+    function renderMobilePositionsTab() {
+      const acc=getActiveAccount(),open=state.openOrders.filter(o=>o.accountId===acc.id),pending=state.pendingOrders.filter(o=>o.accountId===acc.id),closed=state.closedOrders.filter(o=>o.accountId===acc.id);
+      const tab=state.ordersSubTab||'open',rows=tab==='pending'?pending:tab==='closed'?closed:open;
+      const card=(o,kind)=>{
+        const pl=kind==='open'?calculateOrderPL(o):Number(o.realizedPL||0),id=String(o.backendTradeId||o.backendOrderId||o.id),entry=Number(o.openPrice||o.targetPrice||0);
+        let html='<article class="rounded-2xl border border-[#e2e8f0] bg-[#ffffff] p-3 space-y-2"><div class="flex items-start justify-between gap-3"><div><b class="text-sm text-white">'+o.symbol+'</b> <span class="text-xs '+(o.side==='Buy'?'text-bullBlue':'text-bullRed')+'">'+o.side+'</span><div class="text-[11px] text-gray-500 mt-1">'+Number(o.lots||0).toFixed(2)+' lots · '+kind+'</div></div><b class="font-mono text-sm '+(pl>=0?'text-bullGreen':'text-bullRed')+'">'+(pl>=0?'+':'')+formatMoney(pl)+' USD</b></div><div class="grid grid-cols-2 gap-2 text-[11px] text-gray-500"><span>Entry <b class="block text-white font-mono">'+(entry>0?entry.toFixed(state.instruments[o.symbol]?.digits||2):'-')+'</b></span><span>SL / TP <b class="block text-white font-mono">'+(o.sl||'-')+' / '+(o.tp||'-')+'</b></span></div>';
+        if(kind==='open')html+='<div class="grid grid-cols-2 gap-2"><button type="button" onclick="openModifyPositionModal(\\''+id+'\\')" class="rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-bold text-white">Modify</button><button type="button" onclick="openClosePositionModal(\\''+id+'\\')" class="rounded-lg bg-bullRed px-3 py-2 text-xs font-bold text-white">Close</button></div>';
+        if(kind==='pending')html+='<div class="grid grid-cols-2 gap-2"><button type="button" onclick="openModifyPendingModal(\\''+id+'\\')" class="rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-bold text-white">Modify</button><button type="button" onclick="cancelPendingOrder(\\''+id+'\\')" class="rounded-lg bg-bullRed px-3 py-2 text-xs font-bold text-white">Cancel</button></div>';
+        return html+'</article>';
+      };
+      return '<section class="flex-1 min-h-0 overflow-y-auto px-3 pt-4 pb-4 space-y-3 bg-[#f8fafc]"><header class="flex items-center justify-between"><div><h1 class="text-xl font-extrabold text-white">Positions</h1><p class="text-[11px] text-gray-500 mt-1">Live account ledger</p></div></header><div class="grid grid-cols-3 gap-1 rounded-xl bg-[#e2e8f0] p-1">'+[['open','Open',open.length],['pending','Pending',pending.length],['closed','History',closed.length]].map(x=>'<button type="button" onclick="state.ordersSubTab=\\''+x[0]+'\\';renderApp()" class="rounded-lg px-2 py-2 text-xs font-bold '+(tab===x[0]?'bg-[#ffffff] text-white shadow-sm':'text-gray-500')+'">'+x[1]+' ('+x[2]+')</button>').join('')+'</div><div class="space-y-2">'+(rows.length?rows.map(o=>card(o,tab)).join(''):'<div class="rounded-2xl border border-dashed border-[#e2e8f0] p-8 text-center text-xs text-gray-500">No '+(tab==='open'?'open positions':tab==='pending'?'pending orders':'closed trades')+' for this account.</div>')+'</div></section>';
+    }
+
     function renderTradeTab() {
       const acc = getActiveAccount();
       const m = getAccountMetrics();
       const inst = state.instruments[state.selectedSymbol];
+
+      if (state.tradeSubView === 'positions') return renderMobilePositionsTab();
 
       if (state.tradeSubView === 'chart') {
         const symOrders = state.openOrders.filter(o => o.accountId === acc.id && o.symbol === inst.symbol);
@@ -1856,26 +1871,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       else if (state.activeTab === 'performance') mainBody = renderPerformanceTab();
 
       const tabs = [
-        {
-          id: 'accounts',
-          label: 'Accounts',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`
-        },
-        {
-          id: 'trade',
-          label: 'Trade',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="6" y1="4" x2="6" y2="20"/><rect x="4" y="8" width="4" height="7" rx="1" fill="currentColor"/><line x1="18" y1="4" x2="18" y2="20"/><rect x="16" y="10" width="4" height="6" rx="1"/></svg>`
-        },
-        {
-          id: 'insights',
-          label: 'Insights',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>`
-        },
-        {
-          id: 'performance',
-          label: 'Performance',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`
-        }
+        { id:'markets',label:'Markets',action:'markets',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>' },
+        { id:'chart',label:'Chart',action:'chart',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 6-7"/></svg>' },
+        { id:'trade',label:'Trade',action:'trade',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>' },
+        { id:'positions',label:'Positions',action:'positions',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>' },
+        { id:'account',label:'Account',action:'account',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>' }
       ];
 
       stage.innerHTML = `
@@ -1888,15 +1888,16 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           ${mainBody}
 
           <!-- Bottom 4-Tab Navigation Bar -->
-          <nav class="bg-[#131722] border-t border-[#e2e8f0] px-2 py-2 grid grid-cols-4 shrink-0 z-20">
+          <nav aria-label="Terminal navigation" class="bb-mobile-nav bg-[#131722] border-t border-[#e2e8f0] px-1.5 py-2 grid grid-cols-5 shrink-0 z-20">
             ${tabs.map(t => {
-              const active = state.activeTab === t.id;
-              return `
-                <button onclick="switchTab('${t.id}')" class="flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${active ? 'text-white' : 'text-gray-500 hover:text-gray-300'}">
-                  <div class="${active ? 'text-bullYellow' : ''}">${t.svg}</div>
-                  <span class="text-[11px] font-semibold">${t.label}</span>
+              const active=(t.action==='markets'&&state.activeTab==='trade'&&state.tradeSubView==='list')||(t.action==='chart'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='trade'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='positions'&&state.activeTab==='trade'&&state.tradeSubView==='positions')||(t.action==='account'&&state.activeTab==='accounts');
+              const handler=t.action==='markets'?"state.activeTab='trade';state.tradeSubView='list';renderApp();":t.action==='chart'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();":t.action==='trade'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();setTimeout(()=>openOrderTicketModal('Buy','Market'),30);":t.action==='positions'?"state.activeTab='trade';state.tradeSubView='positions';renderApp();":"state.activeTab='accounts';renderApp();";
+              return \`
+                <button type="button" onclick="${handler}" class="flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${active ? 'text-white' : 'text-gray-500 hover:text-gray-300'}">
+                  <div class="${active ? 'text-bullBlue' : ''}">${t.svg}</div>
+                  <span class="text-[10px] font-semibold">${t.label}</span>
                 </button>
-              `;
+              \`;
             }).join('')}
           </nav>
         </div>
