@@ -1,4 +1,5 @@
 -- Transaction-scoped Demo partial-close accounting regression.
+-- Fixture includes explicit zero SL/TP values required by the production table constraints.
 BEGIN;
 DO $$
 DECLARE
