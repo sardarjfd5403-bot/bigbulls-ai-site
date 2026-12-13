@@ -54,7 +54,7 @@ Last updated: 2026-12-13
 - [x] Deterministic Deno risk tests cover disabled threshold, boundary trigger, recovery, zero-wash and bounds (run 49095970925); realistic staged liquidation test pending.
 
 ## 7. Automated tests
-- [ ] Money/accounting invariants and rounding tests.
+- [x] Added shared, production-used money helpers for position P/L (including USDJPY conversion), equity and margin level, with Deno unit tests for long/short gains/losses, contract sizing, conversion, zero margin and invalid inputs. CI run pending.
 - [ ] Security/RLS/RPC privilege tests.
 - [ ] Sync/idempotency/concurrency tests.
 - [x] Playwright viewport/theme visual tests passed; latest rerun after final branch changes pending.
@@ -121,3 +121,5 @@ Last updated: 2026-12-13
 - 2026-12-13: Reviewed the six RLS-enabled/no-policy tables and their grants. Outbox queues, stop-out deficits and top-up card storage are service_role/postgres-only and intentionally have no client policy; direct client access remains denied. The daily_email_preferences row is different: branch migration adds a caller-owned policy because the client Settings page needs it.
 - 2026-12-13: Added `20261213160000_index_daily_email_outbox_user.sql` for the one unindexed FK. Kept all 74 unused indexes: advisor's low-usage sample is not enough evidence to drop potentially cold-path FK/financial/analytics indexes.
 - 2026-12-13: Added local Supabase replay workflow. First clean replay failed before the first tracked migration because legacy `public.bb_paper_accounts` did not exist. Added a pre-history baseline migration with the production table shape and admin predicate dependencies; clean replay rerun is in progress.
+
+- 2026-12-13: Added `supabase/functions/_shared/money.ts` and tests. The B-Book risk worker now uses these tested calculations for Real position floating P/L, USDJPY conversion, account equity, margin level and Demo P/L/equity. This is production-used logic, not a disconnected test-only duplicate.
