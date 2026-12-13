@@ -360,7 +360,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function hasFreshQuote(inst, maxAgeMs = 12000) {
       const bid=Number(inst?.bid),ask=Number(inst?.ask),received=Number(inst?.quoteReceivedAt||0);
       const age=Date.now()-received;
-      return bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
+      return navigator.onLine!==false&&bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
     }
     function formatLiveQuote(inst, side = 'bid') {
       return hasFreshQuote(inst) ? Number(inst[side]).toFixed(inst.digits) : '-';
@@ -456,6 +456,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function updateLiveDOMElements() {
       const metrics = getAccountMetrics();
       const acc = getActiveAccount();
+      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=Object.values(state.instruments).some(hasFreshQuote);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
 
       // Update live equity/balance displays
       document.querySelectorAll('[data-live-equity]').forEach(el => {
@@ -1583,6 +1584,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
               <div class="flex items-center gap-2">
                 <span class="text-bullBlue font-extrabold text-base tracking-tight">bigbulls</span>
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-bullBlue/15 text-bullBlue font-bold">WEB TERMINAL</span>
+                <span data-terminal-connection class="text-[10px] font-bold text-gray-500" role="status">Connecting</span>
               </div>
               <button type="button" onclick="goToClientArea()" class="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#ffffff] hover:bg-[#e2e8f0] px-2.5 py-1.5 text-[11px] font-bold text-white whitespace-nowrap" aria-label="Return to Client Area">← Client Area</button>
               <div class="hidden md:flex items-center gap-1 text-xs">
@@ -1883,6 +1885,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           <div class="shrink-0 flex items-center justify-between gap-3 bg-[#131722] border-b border-[#e2e8f0] px-3 py-2.5">
             <div class="min-w-0"><div class="text-sm font-extrabold tracking-tight text-white">BIGBULLS <span class="text-bullBlue">TERMINAL</span></div><div class="text-[10px] text-gray-500">Trading workspace</div></div>
             ${window.renderAiAutoTradeSwitch('mobile')}
+            <span data-terminal-connection class="text-[10px] font-bold text-gray-500" role="status">Connecting</span>
             <button type="button" onclick="goToClientArea()" class="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#ffffff] active:bg-[#e2e8f0] px-3 py-2 text-xs font-bold text-white" aria-label="Return to Client Area">← Client Area</button>
           </div>
           ${mainBody}
@@ -2035,6 +2038,8 @@ const bbRepaintForTheme=()=>queueChartPaint();
 if(bbChartThemeMedia.addEventListener)bbChartThemeMedia.addEventListener('change',bbRepaintForTheme);
 else if(bbChartThemeMedia.addListener)bbChartThemeMedia.addListener(bbRepaintForTheme);
 window.addEventListener('bb:device-theme-change',bbRepaintForTheme);
+window.addEventListener('online',()=>{updateLiveDOMElements();if(typeof refresh==='function')void refresh(true);if(typeof refreshSelectedQuote==='function')void refreshSelectedQuote();});
+window.addEventListener('offline',()=>{updateLiveDOMElements();});
 function updateCandleFromTick(symbol,bid,stamp=Date.now()){
  const inst=state.instruments[symbol];if(!inst||!(bid>0))return;
  const raw=Number(stamp),parsed=Number.isFinite(raw)?raw:(Date.parse(stamp)/1000),epoch=Number.isFinite(parsed)?(parsed>1e12?parsed/1000:parsed):Date.now()/1000;
