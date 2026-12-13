@@ -144,6 +144,49 @@ function closeModal(){modal.classList.remove("show");modal.setAttribute("aria-hi
 function signupForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>Create your BIGBULLS profile</h2><form id="signup-form"><label>Full name<input name="full_name" autocomplete="name" required></label><label>Email<input name="email" type="email" autocomplete="email" required></label><div class="form-two"><label>Country<input name="country" autocomplete="country-name" placeholder="Country" required></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" placeholder="+ country code"></label></div><label>Account type<select name="account_type"><option>Individual</option><option>Corporate</option></select></label><label>Referral code (optional)<input name="referral_code"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label class="check-line"><input type="checkbox" name="terms" required> I agree to the Terms, Privacy Policy and risk disclosure.</label><button class="portal-primary" type="submit">Create account</button></form><div data-msg></div><button class="copy-wallet" data-auth-view="login">Already registered? Login</button>';const referral=new URLSearchParams(location.search).get("ref");const referralInput=body.querySelector('#signup-form [name="referral_code"]');if(referral&&referralInput)referralInput.value=referral.trim().toUpperCase();}
 function loginForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>Welcome back</h2><form id="login-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label class="check-line"><input type="checkbox" name="remember" checked> Remember me on this device</label><button class="portal-primary" type="submit">Secure login</button></form><div data-msg></div><button class="copy-wallet" data-auth-view="signup">Create account</button><button class="copy-wallet" data-action="forgot">Forgot password?</button>';}
 function message(t,bad){let el=body.querySelector("[data-msg]");if(!el){el=document.createElement("div");el.dataset.msg="";body.append(el);}el.className="notice auth-message"+(bad?" error":"");el.textContent=t;}
+function bbActionDialog(options){
+ return new Promise(resolve=>{
+  const previous=body.innerHTML,wasOpen=modal.classList.contains("show"),previousFocus=document.activeElement;
+  const root=document.createElement("section");root.className="bb-dialog-panel";root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");
+  const title=document.createElement("h2");title.className="bb-dialog-title";title.textContent=options.title||"BIGBULLS confirmation";
+  const description=document.createElement("p");description.className="bb-dialog-description";description.textContent=String(options.message||"");
+  root.append(title,description);
+  let control=null;
+  const form=document.createElement("form");form.className="bb-dialog-form";
+  if(options.type==="prompt"){
+   control=options.multiline?document.createElement("textarea"):document.createElement("input");
+   if(!options.multiline)control.type="text";
+   control.className="bb-dialog-input";control.value=options.value==null?"":String(options.value);
+   control.setAttribute("aria-label",options.label||"Your response");
+   if(options.placeholder)control.placeholder=options.placeholder;
+   form.append(control);
+  }
+  const actions=document.createElement("div");actions.className="bb-dialog-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="bb-dialog-secondary";cancel.textContent=options.cancelText||"Cancel";cancel.dataset.bbDialogCancel="1";
+  const confirm=document.createElement("button");confirm.type=options.type==="prompt"?"submit":"button";confirm.className="bb-dialog-primary";confirm.textContent=options.confirmText||(options.type==="alert"?"Continue":options.type==="confirm"?"Confirm":"Save");
+  actions.append(cancel,confirm);form.append(actions);root.append(form);body.replaceChildren(root);
+  let finished=false;
+  const finish=value=>{
+   if(finished)return;finished=true;modal.dataset.bbDialogActive="false";body.innerHTML=previous;
+   if(wasOpen)showModal();else closeModal();
+   if(previousFocus&&typeof previousFocus.focus==="function")setTimeout(()=>previousFocus.focus(),0);
+   resolve(value);
+  };
+  cancel.addEventListener("click",()=>finish(options.type==="confirm"?false:null));
+  form.addEventListener("submit",event=>{event.preventDefault();finish(options.type==="prompt"?control.value:true);});
+  if(options.type!=="prompt")confirm.addEventListener("click",()=>finish(options.type==="confirm"?true:undefined));
+  root.addEventListener("keydown",event=>{
+   if(event.key==="Escape"){event.preventDefault();event.stopPropagation();finish(options.type==="confirm"?false:null);}
+  });
+  modal.dataset.bbDialogActive="true";showModal();
+  setTimeout(()=>{if(control)control.focus();else confirm.focus();},0);
+ });
+}
+function bbPrompt(text,defaultValue="",options={}){return bbActionDialog({type:"prompt",title:options.title||"Enter details",message:text,value:defaultValue,multiline:!!options.multiline,placeholder:options.placeholder||""});}
+function bbConfirm(text,options={}){return bbActionDialog({type:"confirm",title:options.title||"Please confirm",message:text,confirmText:options.confirmText||"Confirm",cancelText:"Cancel"});}
+function bbAlert(text,options={}){return bbActionDialog({type:"alert",title:options.title||"BIGBULLS",message:text,confirmText:"Continue",cancelText:"Close"});}
+window.bbPrompt=bbPrompt;window.bbConfirm=bbConfirm;window.bbAlert=bbAlert;
+
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
  document.body.classList.remove("bb-v3-active");
@@ -1824,6 +1867,7 @@ async function clickHandler(e){
   if(action.dataset.action==="logout"){const {error}=await sb.auth.signOut();if(error)alert(error.message);else{user=null;hideApp();window.scrollTo({top:0,behavior:"smooth"});}return;}
   if(action.dataset.action==="forgot"){const email=prompt("Registered email address:");if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL("auth.html?mode=reset",location.href).toString()});if(error)alert(error.message);else alert("Password reset email requested. Check your inbox.");return;}
  }
+ if(el===modal&&modal.dataset.bbDialogActive==="true"){body.querySelector("[data-bb-dialog-cancel]")?.click();return;}
  if(el.closest("[data-close]")||el.classList.contains("portal-close")||el===modal)closeModal();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
