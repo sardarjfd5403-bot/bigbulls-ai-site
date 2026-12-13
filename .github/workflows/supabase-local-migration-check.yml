@@ -24,7 +24,7 @@ jobs:
         with:
           version: 2.67.1
       - name: Start isolated local Supabase
-        run: supabase start -x studio,edge-runtime,logflare,vector,imgproxy,supavisor,auth,rest,realtime,meta,functions
+        run: supabase start -x studio,edge-runtime,logflare,vector,imgproxy,pooler,realtime,analytics
       - name: Replay every repository migration from an empty database
         run: supabase db reset --local
       - name: Verify local database is healthy
