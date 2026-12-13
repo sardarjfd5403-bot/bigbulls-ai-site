@@ -201,6 +201,19 @@ ALTER TABLE public.account_balance_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.client_wallet_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 
+CREATE TABLE IF NOT EXISTS public.bb_trade_audit_events (
+  id bigserial PRIMARY KEY,
+  account_id uuid REFERENCES public.trading_accounts(id),
+  user_id uuid REFERENCES auth.users(id),
+  actor_user_id uuid REFERENCES auth.users(id),
+  event_type text NOT NULL,
+  account_mode text,
+  entity_type text,
+  entity_id uuid,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.bb_trade_audit_events ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS public.bb_bbook_positions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id uuid NOT NULL REFERENCES public.trading_accounts(id),
