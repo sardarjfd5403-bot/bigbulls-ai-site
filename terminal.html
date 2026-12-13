@@ -1694,6 +1694,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                 <button onclick="bbSetDrawTool('trend')" class="hover:text-white">╱</button>
                 <button onclick="bbSetDrawTool('horizontal')" class="hover:text-white">―</button>
                 <button onclick="bbSetDrawTool('fibonacci')" class="hover:text-white">☰</button>
+                <button onclick="bbSetIndicator('sma',!bbShowSma)" title="Toggle SMA 20" class="hover:text-white">SMA</button>
+                <button onclick="bbSetIndicator('ema',!bbShowEma)" title="Toggle EMA 50" class="hover:text-white">EMA</button>
                 <button onclick="openOrderTicketModal('Buy', 'Pending')" title="Pending Order" class="hover:text-bullBlue font-bold">⏰</button>
                 <button onclick="openChartPreferencesModal()" title="Chart Settings" class="mt-auto hover:text-white">⚙️</button>
               </div>
