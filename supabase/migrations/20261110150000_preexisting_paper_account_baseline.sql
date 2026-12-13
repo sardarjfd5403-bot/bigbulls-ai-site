@@ -145,6 +145,30 @@ CREATE TABLE IF NOT EXISTS public.partner_applications (
   notes text
 );
 ALTER TABLE public.partner_applications ENABLE ROW LEVEL SECURITY;
+-- Partner referral ownership rows predate the tracked IB commission migrations.
+CREATE TABLE IF NOT EXISTS public.partner_referrals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  partner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  referred_user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  referral_code text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT partner_cannot_refer_self CHECK (partner_user_id<>referred_user_id)
+);
+ALTER TABLE public.partner_referrals ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS partner_referrals_partner_idx
+  ON public.partner_referrals(partner_user_id);
+DROP POLICY IF EXISTS "admins insert referrals" ON public.partner_referrals;
+CREATE POLICY "admins insert referrals" ON public.partner_referrals
+  FOR INSERT TO authenticated WITH CHECK (public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "admins update referrals" ON public.partner_referrals;
+CREATE POLICY "admins update referrals" ON public.partner_referrals
+  FOR UPDATE TO authenticated USING (public.is_bigbulls_admin()) WITH CHECK (public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "admins delete referrals" ON public.partner_referrals;
+CREATE POLICY "admins delete referrals" ON public.partner_referrals
+  FOR DELETE TO authenticated USING (public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "partners own or admins read referrals" ON public.partner_referrals;
+CREATE POLICY "partners own or admins read referrals" ON public.partner_referrals
+  FOR SELECT TO authenticated USING (partner_user_id=(SELECT auth.uid()) OR public.is_bigbulls_admin());
 -- Partner commission ledger predates the tracked IB engine migration.
 CREATE TABLE IF NOT EXISTS public.partner_commission_ledger (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
