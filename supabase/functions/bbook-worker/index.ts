@@ -222,7 +222,7 @@ Deno.serve(async (req: Request) => {
             currentMargin = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.margin_used||0),0);
             const currentFloating = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.floating_pnl||0),0);
             currentEquity = Number(accountAfter.balance||0)+Number(accountAfter.credit_bonus||0)+currentFloating;
-            currentLevel = currentMargin>0 ? currentEquity/currentMargin*100 : 0;
+            currentLevel = calculateMarginLevel(currentEquity,currentMargin);
             stopOutActive = shouldContinueStopOut({
               positionCount:positionsAfter?.length||0,margin:currentMargin,equity:currentEquity,
               marginLevel:currentLevel,threshold:stopOutThreshold
