@@ -458,7 +458,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function updateLiveDOMElements() {
       const metrics = getAccountMetrics();
       const acc = getActiveAccount();
-      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=hasFreshQuote(state.instruments[state.selectedSymbol]);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
+      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=hasFreshQuote(state.instruments[state.selectedSymbol]);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':window.innerWidth<480?'No feed':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
 
       // Update live equity/balance displays
       document.querySelectorAll('[data-live-equity]').forEach(el => {
@@ -2065,13 +2065,7 @@ function startLocalSimulation(){
  const hasLiveQuote=Object.values(state.instruments).some(inst=>hasFreshQuote(inst));
  if(hasLiveQuote){Object.values(state.instruments).forEach(inst=>{if(!hasFreshQuote(inst)){inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;}});document.getElementById('bb-local-sim-banner')?.remove();updateLiveDOMElements();return;}
  Object.values(state.instruments).forEach(inst=>{inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;inst.candles=[];});
- let banner=document.getElementById('bb-local-sim-banner');
- if(!banner){
-  banner=document.createElement('div');banner.id='bb-local-sim-banner';
-  banner.textContent='WAITING FOR LIVE MARKET DATA · NO SIMULATED PRICES · TRADING LOCKED';
-  banner.style.cssText='position:fixed;z-index:60;top:calc(env(safe-area-inset-top, 0px) + 58px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(94vw,560px);padding:7px 11px;border:1px solid #f59e0b;border-radius:10px;background:#211a10;color:#fcd34d;font:700 10px/1.35 Inter,sans-serif;letter-spacing:.03em;text-align:center;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 18px #0008;pointer-events:none';
-  document.body.appendChild(banner);
- }
+ document.getElementById('bb-local-sim-banner')?.remove();
  updateLiveDOMElements();
 }
 
