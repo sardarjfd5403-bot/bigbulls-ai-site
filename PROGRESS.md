@@ -171,3 +171,15 @@ Last updated: 2026-12-13
 - 2026-12-13: Latest CI on commit f18d928af83a89a2f5c25e384d3f993b627f13b6 passed: clean local migration replay, local DB health, non-admin admin-RPC rejection, visual viewport/theme matrix, B-Book validation and Edge Function type checks. Demo partial-close SQL fixture fixed with valid SL/TP values.
 - 2026-12-13: Supabase branch inventory still reports the default main branch status as MIGRATIONS_FAILED even though the production project is ACTIVE_HEALTHY, all eight production migrations are recorded in schema_migrations, and direct schema/ACL verification passed. This branch metadata status remains under investigation; do not reset/rebase the default branch blindly.
 - 2026-12-13: Remaining production health item: Supabase Advisor still reports a critical market-data Edge Function 5xx rate. Do not mark the full platform release complete until the production market-data fix is separately staged/deployed and the error rate recovers.
+
+## Production release update — 2026-12-13
+- [x] Owner explicitly requested remediation and complete website deployment.
+- [x] Supabase production migrations: 8 additive migrations applied and verified; production migration history now lists 140 migrations total.
+- [x] Market-data Edge Function deployed to production as version 39 from reviewed delivery branch source; JWT verification remains enabled.
+- [x] Supabase Health Advisor rechecked after deployment: zero critical issues returned across security, performance and health checks at verification time.
+- [x] Supabase default branch rebase operation returned success. Branch inventory transitioned from MIGRATIONS_FAILED to CREATING_PROJECT; preview project remains ACTIVE_HEALTHY. Branch metadata has not yet returned to a terminal READY state, so do not report branch provisioning fully complete.
+- [x] PR #85 merged into main with squash commit 6d8c553171650cb742fa8034377901ed05e6517d.
+- [x] GitHub Pages deployment run 49107880111 completed successfully; JavaScript validation, artifact preparation, Pages configuration, upload and deploy steps all passed.
+- [ ] Recheck Supabase branch inventory after provisioning settles; current status is CREATING_PROJECT, not MIGRATIONS_FAILED.
+- [ ] Production end-to-end tests across real client devices and complete KYC/deposit/withdrawal/IB workflows remain separate validation work.
+- AI auto-trading remains NOT activated. Production balances, existing trades and the configured 0.00% stop-out setting were not changed by this release.
