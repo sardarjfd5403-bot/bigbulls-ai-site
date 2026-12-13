@@ -57,7 +57,7 @@ async function getQuote(symbol: string, settings: any, url: string, anon: string
     });
     if (!r.ok) throw new Error("Market reference feed unavailable (" + r.status + ")");
     const quote = await r.json();
-    if (quote.available === false || quote.fallback === true || quote.stale === true || quote.marketState !== "open") {
+    if (quote.available === false || quote.fallback === true || quote.stale === true || quote.marketState === "closed") {
       throw new Error("Fresh live market quote unavailable; stop-out marking paused rather than using a cached or closed-market price.");
     }
     mid = Number(quote.price);
