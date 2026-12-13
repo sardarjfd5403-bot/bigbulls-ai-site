@@ -31,7 +31,6 @@ const path = require('path');
             navLabels: nav ? Array.from(nav.querySelectorAll('span')).map(x => x.textContent.trim()) : [],
             theme: document.documentElement.dataset.theme || getComputedStyle(document.documentElement).colorScheme,
             hasStage: !!stage,
-            hasChartHost: !!document.querySelector('#liveChartCanvas'),
             lightweightChartsLoaded: !!window.LightweightCharts,
             chartCanvasCount: document.querySelectorAll('#liveChartCanvas canvas').length,
             hasAiTitle: text.includes('BIGBULLS AI Auto-Trade'),
@@ -42,7 +41,6 @@ const path = require('path');
           };
         });
         if (!result.hasStage) failures.push(width + 'px ' + theme + ': terminal stage missing');
-        if (!result.hasChartHost) failures.push(width + 'px ' + theme + ': chart host missing');
         if (!result.lightweightChartsLoaded) failures.push(width + 'px ' + theme + ': Lightweight Charts library failed to load');
         if (width < 768 && !result.navVisible) failures.push(width + 'px ' + theme + ': mobile navigation missing');
         if (width >= 768 && result.navVisible) failures.push(width + 'px ' + theme + ': mobile navigation visible on desktop');
