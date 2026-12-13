@@ -112,3 +112,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Supabase Advisor also reports a critical market-data Edge Function 5xx rate. Log inspection found expected upstream quote/market-closed failures being surfaced as HTTP 502, including internal Deno callers and browser requests.
 - 2026-12-13: Branch fix now returns structured `available:false` responses for unavailable quotes/candles instead of treating provider/market-closed conditions as Edge Function crashes. B-Book risk worker and Demo execution now reject unavailable, stale or fallback prices; Real execution already rejects cache fallback. Genuine internal/database errors still return 502.
 - 2026-12-13: Added market-data to Deno type checks. Production advisor will remain critical until the fix is staged, tested and approved for production deployment.
+
+- 2026-12-13: Latest Deno CI initially exposed one implicit-any parameter in the new batch quote handler; typed it as `string`. Re-run `49097229447` completed successfully.
+- 2026-12-13: Added `.github/workflows/supabase-local-migration-check.yml` to boot an isolated local Supabase stack on GitHub Actions and replay the entire migration history from an empty database. This is the no-cost path to diagnose the production branch's `MIGRATIONS_FAILED` history; first run pending.
+- 2026-12-13: Supabase branch inventory still shows only production `main` with `MIGRATIONS_FAILED`. No paid staging branch was created. A development branch costs approximately **$0.01344/hour** and production data is not copied into it.
