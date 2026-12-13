@@ -43,6 +43,10 @@ const adminCheck = async (auth: any) => {
   if (error) throw error;
   if (data !== true) throw new Error("Admin permission required.");
 };
+async function requestHash(value:unknown):Promise<string>{
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
 
 async function quote(symbol: string, settings: any, url: string, anon: string, db: any) {
   if (!SYMBOLS.has(symbol)) throw new Error("Instrument is not enabled for B-Book execution.");
@@ -226,6 +230,37 @@ Deno.serve(async (req: Request) => {
     if(accountError)throw accountError;
     if(!account||account.account_mode!=="real"||account.status!=="approved"||account.archived_at||account.deleted_at)return json({error:"Approved REAL account not found."},403, req.headers.get("Origin"));
 
+    let partialIdempotencyKey:string|null=null;
+    let completePartialIdempotency:((response:any)=>Promise<Response>)|null=null;
+    if(action==="partial_close"){
+      partialIdempotencyKey=String(body.idempotency_key||"");
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(partialIdempotencyKey)){
+        return json({error:"A valid idempotency key is required for partial close."},400,req.headers.get("Origin"));
+      }
+      const fingerprint={...body};delete fingerprint.idempotency_key;
+      const hash=await requestHash({action,account_id:accountId,payload:fingerprint});
+      const inserted=await db.from("bb_execution_idempotency").insert({
+        user_id:user.id,idempotency_key:partialIdempotencyKey,action,account_id:accountId,
+        request_hash:hash,status:"processing"
+      }).select("idempotency_key").maybeSingle();
+      if(inserted.error?.code==="23505"){
+        const existing=await db.from("bb_execution_idempotency").select("request_hash,status,response")
+          .eq("user_id",user.id).eq("idempotency_key",partialIdempotencyKey).maybeSingle();
+        if(existing.error)throw existing.error;
+        if(!existing.data||existing.data.request_hash!==hash)return json({error:"Idempotency key was already used for a different request."},409,req.headers.get("Origin"));
+        if(existing.data.status==="completed")return json(existing.data.response,200,req.headers.get("Origin"));
+        return json({error:"This partial close is still being processed. Refresh the account ledger before retrying."},409,req.headers.get("Origin"));
+      }
+      if(inserted.error)throw inserted.error;
+      completePartialIdempotency=async(response:any)=>{
+        const {error}=await db.from("bb_execution_idempotency").update({
+          status:"completed",response,completed_at:new Date().toISOString()
+        }).eq("user_id",user.id).eq("idempotency_key",partialIdempotencyKey);
+        if(error)throw error;
+        return json(response,200,req.headers.get("Origin"));
+      };
+    }
+
     if(action==="pending"){
       if(!settings.enabled)return json({error:"B-Book execution is not enabled."},423, req.headers.get("Origin"));
       const symbol=normalize(body.symbol),side=String(body.side||"").toUpperCase();
@@ -308,7 +343,8 @@ Deno.serve(async (req: Request) => {
       else if(position.symbol==="EURGBP")conversionRate=(await quote("GBPUSD",settings,url,anon,db)).mid;
       const {data,error:partialError}=await db.rpc("bb_bbook_partial_close_position",{p:{user_id:user.id,position_id:positionId,close_quantity:closeQuantity,exit_price:exit,bid:q.bid,ask:q.ask,conversion_rate:conversionRate,reason:String(body.reason||"PARTIAL CLOSE").slice(0,100)}});
       if(partialError)throw partialError;
-      return json({success:true,...data,quote:q}, 200, req.headers.get("Origin"));
+      const response={success:true,...data,quote:q};
+      return completePartialIdempotency?await completePartialIdempotency(response):json(response,200,req.headers.get("Origin"));
     }
 
     if(action==="cancel_pending"){
