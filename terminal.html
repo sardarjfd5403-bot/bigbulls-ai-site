@@ -1671,7 +1671,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
               <!-- Live Candlestick Canvas -->
               <div class="flex-1 relative">
-                <canvas id="liveChartCanvas" class="w-full h-full block"></canvas>
+                <div id="liveChartCanvas" class="w-full h-full block" role="img" aria-label="Live candlestick price chart"></div>
 
                 <!-- Floating Position Tag on Chart -->
                 ${symOpenOrders.length > 0 ? `
