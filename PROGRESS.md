@@ -21,7 +21,7 @@ Last updated: 2026-12-13
 - [x] Added SMA 20 / EMA 50, trendline, horizontal and Fibonacci drawing tools, timeframe/symbol controls and SL/TP/pending overlays.
 - [ ] Complete market/limit/stop/stop-limit order workflows and validation.
 - [ ] Complete modify, partial close, close-all, pending and history flows across Real and Demo.
-- [ ] Verify all layouts and dialogs at 360, 390, 768 and 1366 px in light/dark themes.
+- [x] Verify responsive layouts at 360, 390, 768 and 1366 px in light/dark themes (run 49104258892); [ ] complete every-popup matrix.
 
 ## 3. Server-side sync
 - [x] Existing account/session API and realtime pathways inspected in PR #84 scope.
@@ -57,7 +57,7 @@ Last updated: 2026-12-13
 - [x] Added shared, production-used money helpers for position P/L (including USDJPY conversion), equity and margin level, with Deno unit tests for long/short gains/losses, contract sizing, conversion, zero margin and invalid inputs. CI run pending.
 - [x] Security/RLS/RPC privilege tests: non-admin RPC denial, two-user terminal/email preference isolation.
 - [x] Sync/idempotency replay and mismatched-key tests; concurrency/staging-load verification remains pending.
-- [x] Playwright viewport/theme visual tests passed; latest rerun after final branch changes pending.
+- [x] Playwright viewport/theme visual tests passed on current branch head (run 49104258892); portal popup matrix and real-device sync remain pending.
 - [x] CI run IDs, advisor findings and migration replay failures are recorded below.
 
 ## Current verified findings
@@ -161,3 +161,5 @@ Last updated: 2026-12-13
 - 2026-12-13: After granting the RLS predicate, the two-user RLS test advanced but its email-preference own-row assertions returned zero because the fixture users had no approved KYC; the live policy intentionally gates those rows on current KYC status. Added approved KYC submissions for both local test users so the suite tests cross-user isolation rather than the unrelated KYC gate. No real client records are involved.
 
 - 2026-12-13: Local Supabase verification is fully green on run 49103986704: all 82 migrations replay from an empty database, Supabase health/status passes, non-admin SECURITY DEFINER denial passes, two-user terminal/email preference RLS isolation passes, and B-Book idempotency replay/mismatched-key rejection passes. Fixed the RLS helper grant and added KYC-approved local fixtures. Cleaned the Supabase CLI service exclusion list; a fresh run is validating the warning-free startup.
+
+- 2026-12-13: Cleaned local Supabase startup exclusions and reran full verification successfully in run 49104247206: local start, 82-migration reset, health check, non-admin RPC denial, two-user RLS and idempotency SQL tests all passed. Current-branch viewport/theme matrix passed in run 49104258892 (360/390/768/1366 × light/dark); Deno type checks and stop-out tests passed in run 49104254216; B-Book/browser/Edge syntax validation passed in run 49104247226.
