@@ -823,7 +823,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         const acc = getActiveAccount();
         const lev = parseInt(acc.leverage.split(':')[1]) || 2000;
         const execPrice = m.mode === 'Market' ? (m.side === 'Buy' ? inst.ask : inst.bid) : parseFloat(m.targetPrice || inst.ask);
-        const marginReq = ((m.lots * inst.contractSize * execPrice) / lev).toFixed(2);
+        const marginReq = hasFreshQuote(inst) ? ((m.lots * inst.contractSize * execPrice) / lev).toFixed(2) : 'Waiting for live quote';
 
         return `
           <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between">
@@ -887,7 +887,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             </div>
 
             <div class="flex justify-between text-[11px] text-gray-400 pt-1">
-              <span>Required margin: <strong data-ticket-required-margin class="text-white font-mono">${marginReq} USD</strong></span>
+              <span>Required margin: <strong data-ticket-required-margin class="text-white font-mono">${marginReq}${hasFreshQuote(inst)?' USD':''}</strong></span>
               <span>Free margin: <strong data-ticket-free-margin class="text-white font-mono">${formatMoney(getAccountMetrics().freeMargin)} USD</strong></span>
             </div>
             <div class="flex justify-between text-[10px] text-gray-500"><span>Contract size: ${Number(inst.contractSize||1).toLocaleString()} units</span><span>Leverage: ${acc.leverage}</span></div><div class="text-[10px] text-gray-500">Trading hours: ${bbIsCryptoSymbol(inst.symbol)?'24/7':'Mon–Fri 00:00–23:59 UTC; holidays excluded'}</div>
