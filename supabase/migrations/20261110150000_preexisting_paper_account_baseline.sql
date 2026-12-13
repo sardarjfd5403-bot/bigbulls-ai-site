@@ -25,6 +25,19 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
+-- The client profile table predates the tracked migration chain as well.
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name text,
+  created_at timestamptz DEFAULT now(),
+  country text,
+  phone text,
+  account_type text NOT NULL DEFAULT 'Individual',
+  status text NOT NULL DEFAULT 'active',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  email text
+);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 -- The trading account relation also predates the tracked migration chain.
 -- Keep its original broker-owned data model available before dependent migrations.
 CREATE TABLE IF NOT EXISTS public.trading_accounts (
