@@ -165,7 +165,7 @@ function bbActionDialog(options){
   }
   const actions=document.createElement("div");actions.className="bb-dialog-actions";
   const cancel=document.createElement("button");cancel.type="button";cancel.className="bb-dialog-secondary";cancel.textContent=options.cancelText||"Cancel";cancel.dataset.bbDialogCancel="1";
-  const confirm=document.createElement("button");confirm.type=options.type==="prompt"?"submit":"button";confirm.className="bb-dialog-primary";confirm.textContent=options.confirmText||(options.type==="alert"?"Continue":options.type==="confirm"?"Confirm":"Save");
+  const confirm=document.createElement("button");confirm.type=options.type==="prompt"||options.type==="select"?"submit":"button";confirm.className="bb-dialog-primary";confirm.textContent=options.confirmText||(options.type==="alert"?"Continue":options.type==="confirm"?"Confirm":"Save");
   actions.append(cancel,confirm);form.append(actions);root.append(form);body.replaceChildren(root);
   let finished=false;
   const finish=value=>{
@@ -175,8 +175,8 @@ function bbActionDialog(options){
    resolve(value);
   };
   cancel.addEventListener("click",()=>finish(options.type==="confirm"?false:null));
-  form.addEventListener("submit",event=>{event.preventDefault();finish(options.type==="prompt"?control.value:true);});
-  if(options.type!=="prompt")confirm.addEventListener("click",()=>finish(options.type==="confirm"?true:undefined));
+  form.addEventListener("submit",event=>{event.preventDefault();finish(options.type==="prompt"||options.type==="select"?control.value:true);});
+  if(options.type!=="prompt"&&options.type!=="select")confirm.addEventListener("click",()=>finish(options.type==="confirm"?true:undefined));
   root.addEventListener("keydown",event=>{
    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();finish(options.type==="confirm"?false:null);}
   });
