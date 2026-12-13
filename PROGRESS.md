@@ -55,8 +55,8 @@ Last updated: 2026-12-13
 
 ## 7. Automated tests
 - [x] Added shared, production-used money helpers for position P/L (including USDJPY conversion), equity and margin level, with Deno unit tests for long/short gains/losses, contract sizing, conversion, zero margin and invalid inputs. CI run pending.
-- [ ] Security/RLS/RPC privilege tests.
-- [ ] Sync/idempotency/concurrency tests.
+- [x] Security/RLS/RPC privilege tests: non-admin RPC denial, two-user terminal/email preference isolation.
+- [x] Sync/idempotency replay and mismatched-key tests; concurrency/staging-load verification remains pending.
 - [x] Playwright viewport/theme visual tests passed; latest rerun after final branch changes pending.
 - [x] CI run IDs, advisor findings and migration replay failures are recorded below.
 
@@ -65,7 +65,7 @@ Last updated: 2026-12-13
 - Supabase advisors currently report 33 authenticated-callable SECURITY DEFINER function findings, one pg_net-in-public finding, and leaked-password protection disabled.
 - PR #84 is open and explicitly states Lightweight Charts replacement, guaranteed cross-device sync/idempotency, persistent settings storage, complete portal/back-office and Demo E2E are outstanding.
 - PR #84 visual workflow previously reported 8 viewport/theme combinations passing; re-run required for current evidence.
-- PR #85 is a separate review-only security PR; it is not merged and does not constitute the complete 33-function audit.
+- PR #85 is the active, unmerged delivery branch PR; it now carries the complete 33-function audit register, search_path hardening, local migration baseline fixes and regression tests.
 
 ## Execution log
 - 2026-12-13: Created this checklist on `terminal/step3-responsive-terminal`.
@@ -160,4 +160,4 @@ Last updated: 2026-12-13
 
 - 2026-12-13: After granting the RLS predicate, the two-user RLS test advanced but its email-preference own-row assertions returned zero because the fixture users had no approved KYC; the live policy intentionally gates those rows on current KYC status. Added approved KYC submissions for both local test users so the suite tests cross-user isolation rather than the unrelated KYC gate. No real client records are involved.
 
-- 2026-12-13: Local Supabase verification is now fully green on run 49103986704: all 82 migrations replay from an empty database, Supabase health/status passes, the non-admin SECURITY DEFINER denial test passes, two-user terminal/email preference RLS isolation passes, and B-Book idempotency replay/mismatched-key rejection passes. Fixed the RLS helper grant and added KYC-approved local fixtures. Removed invalid Supabase CLI service exclusion names that caused a non-fatal warning; next run confirms the cleaned startup command.
+- 2026-12-13: Local Supabase verification is fully green on run 49103986704: all 82 migrations replay from an empty database, Supabase health/status passes, non-admin SECURITY DEFINER denial passes, two-user terminal/email preference RLS isolation passes, and B-Book idempotency replay/mismatched-key rejection passes. Fixed the RLS helper grant and added KYC-approved local fixtures. Cleaned the Supabase CLI service exclusion list; a fresh run is validating the warning-free startup.
