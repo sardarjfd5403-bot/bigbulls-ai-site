@@ -126,7 +126,7 @@
       to { transform: translateY(0); opacity: 1; }
     }
     .sheet-animate { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-    #liveChartCanvas{touch-action:none;user-select:none;-webkit-user-select:none;display:block;width:100%;height:100%;}
+    #liveChartCanvas{touch-action:pan-y;user-select:none;-webkit-user-select:none;display:block;width:100%;height:100%;min-height:180px;}
   html, body { width:100%; min-width:0; height:100%; min-height:100%; margin:0!important; padding:0!important; background:#0E1117!important; }
     #appStage { width:100vw!important; height:100dvh!important; min-height:100dvh!important; margin:0!important; padding:0!important; background:#0E1117!important; }
     .mobile-shell { width:100%; max-width:none; height:100dvh; min-height:100dvh; max-height:none; margin:0; border:0; border-radius:0; box-shadow:none; background:#0E1117; }
@@ -196,6 +196,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     </div>
   </div>
 
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <script>
     // ==========================================
     // 1. APPLICATION STATE & MOCK LIVE MARKET DATA
@@ -1043,110 +1044,88 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     }
 
     // ==========================================
-    // 5. LIVE CANDLESTICK CHART CANVAS RENDERER
+    // 5. TRADINGVIEW LIGHTWEIGHT CHARTS RENDERER
     // ==========================================
-
-    // Local chart-renderer scheduler: this scope owns drawChartCanvas and gesture handlers.
-    let chartPaintFramePending=false;
-    function queueChartPaint(){
-      if(chartPaintFramePending)return;
-      chartPaintFramePending=true;
-      const paint=()=>{
-        chartPaintFramePending=false;
-        try{drawChartCanvas();}
-        catch(error){console.error('[BIGBULLS chart] Canvas repaint failed:',error);}
-      };
-      if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(paint);
-      else window.setTimeout(paint,16);
+    let bbChart=null,bbCandleSeries=null,bbSmaSeries=null,bbEmaSeries=null,bbChartHost=null,bbChartResize=null,bbPriceLines=[];
+    let bbChartHasFit=false;
+    function bbChartTheme(){
+      const dark=document.documentElement.classList.contains('dark');
+      return {background:dark?'#0B1220':'#FFFFFF',text:dark?'#A9B8CF':'#475569',grid:dark?'#25334D':'#E2E8F0',border:dark?'#334155':'#CBD5E1'};
     }
-    window.queueChartPaint = queueChartPaint;
-    let chartView={count:90,offset:0,priceShift:0};
-    const chartPointers=new Map();
-    let chartGesture=null;
-    function bindChartGestures(canvas){
-      if(canvas.dataset.gesturesBound==='1')return;
-      canvas.dataset.gesturesBound='1';
-      canvas.style.touchAction='none';
-      canvas.addEventListener('pointerdown',e=>{
-        canvas.setPointerCapture?.(e.pointerId);
-        chartPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        if(chartPointers.size===1)chartGesture={mode:'pan',x:e.clientX,y:e.clientY,offset:chartView.offset,shift:chartView.priceShift};
-        else if(chartPointers.size===2){
-          const p=[...chartPointers.values()],dx=p[0].x-p[1].x,dy=p[0].y-p[1].y;
-          chartGesture={mode:'pinch',distance:Math.hypot(dx,dy),count:chartView.count,midY:(p[0].y+p[1].y)/2};
-        }
+    function ensureLightweightChart(){
+      const host=document.getElementById('liveChartCanvas');
+      if(!host||!window.LightweightCharts)return null;
+      if(bbChart&&bbChartHost===host)return bbChart;
+      if(bbChartResize){bbChartResize.disconnect();bbChartResize=null;}
+      if(bbChart){try{bbChart.remove();}catch(e){}}
+      bbChartHost=host;bbChartHasFit=false;bbPriceLines=[];
+      const theme=bbChartTheme();
+      bbChart=LightweightCharts.createChart(host,{
+        width:Math.max(1,host.clientWidth),height:Math.max(180,host.clientHeight),
+        layout:{background:{type:'solid',color:theme.background},textColor:theme.text,fontFamily:'JetBrains Mono, monospace',fontSize:11},
+        grid:{vertLines:{color:theme.grid},horzLines:{color:theme.grid}},
+        rightPriceScale:{borderColor:theme.border,scaleMargins:{top:.12,bottom:.12}},
+        timeScale:{borderColor:theme.border,timeVisible:true,secondsVisible:false,rightOffset:4,barSpacing:8},
+        crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
+        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+        handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true},
+        localization:{locale:'en-US'}
       });
-      canvas.addEventListener('pointermove',e=>{
-        if(!chartPointers.has(e.pointerId))return;
-        chartPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        const rect=canvas.getBoundingClientRect();
-        if(chartPointers.size>=2&&chartGesture?.mode==='pinch'){
-          const p=[...chartPointers.values()],dx=p[0].x-p[1].x,dy=p[0].y-p[1].y,d=Math.max(1,Math.hypot(dx,dy));
-          chartView.count=Math.max(18,Math.min(500,Math.round(chartGesture.count*chartGesture.distance/d)));
-          chartView.offset=Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),chartView.offset);
-          queueChartPaint();
-        }else if(chartPointers.size===1&&chartGesture?.mode==='pan'){
-          const barsPerPx=chartView.count/Math.max(100,rect.width-70);
-          const dx=e.clientX-chartGesture.x,dy=e.clientY-chartGesture.y;
-          chartView.offset=Math.max(0,Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),Math.round(chartGesture.offset+dx*barsPerPx)));
-          chartView.priceShift=chartGesture.shift+dy/Math.max(1,rect.height);
-          queueChartPaint();
-        }
+      bbCandleSeries=bbChart.addCandlestickSeries({
+        upColor:'#2979FF',downColor:'#FF4D4D',borderUpColor:'#2979FF',borderDownColor:'#FF4D4D',
+        wickUpColor:'#2979FF',wickDownColor:'#FF4D4D',priceLineVisible:true,lastValueVisible:true
       });
-      const finish=e=>{chartPointers.delete(e.pointerId);if(chartPointers.size===0)chartGesture=null;else if(chartPointers.size===1){const p=[...chartPointers.values()][0];chartGesture={mode:'pan',x:p.x,y:p.y,offset:chartView.offset,shift:chartView.priceShift};}};
-      canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
-      canvas.addEventListener('wheel',e=>{
-        e.preventDefault();const factor=e.deltaY>0?1.18:0.85;
-        chartView.count=Math.max(18,Math.min(500,Math.round(chartView.count*factor)));
-        chartView.offset=Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),chartView.offset);
-        queueChartPaint();
-      },{passive:false});
-      canvas.addEventListener('dblclick',()=>{chartView={count:90,offset:0,priceShift:0};queueChartPaint();});
-    }
-    function drawChartCanvas() {
-      const canvas=document.getElementById('liveChartCanvas');if(!canvas)return;
-      const rect=canvas.parentElement.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;
-      bindChartGestures(canvas);
-      const dpr=window.devicePixelRatio||1;canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
-      const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-      const w=rect.width,h=rect.height,chartW=Math.max(40,w-72),inst=state.instruments[state.selectedSymbol];
-      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-bg').trim()||'#0B1220';ctx.fillRect(0,0,w,h);
-      ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-grid').trim()||'#25334D';ctx.lineWidth=1;
-      for(let i=1;i<7;i++){const y=h*i/7;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();}
-      for(let i=1;i<9;i++){const x=chartW*i/9;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
-      const all=inst?.candles||[];if(!all.length)return;
-      const count=Math.max(18,Math.min(all.length,chartView.count));
-      const end=Math.max(1,all.length-Math.max(0,chartView.offset)),start=Math.max(0,end-count),candles=all.slice(start,end);
-      const open=state.openOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
-      const pending=state.pendingOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
-      const levels=[];
-      open.forEach(o=>{const livePL=calculateOrderPL(o),plText=(livePL>=0?'+':'')+formatMoney(livePL)+' USD';levels.push({price:o.openPrice,color:'#60A5FA',dash:[],label:(o.side==='Buy'?'BUY':'SELL')+' '+o.lots.toFixed(2)+' @ '+Number(o.openPrice).toFixed(inst.digits)+' · '+plText});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
-      pending.forEach(o=>{levels.push({price:o.targetPrice,color:'#2F6BF0',dash:[3,3],label:'PENDING '+o.pendingType+' @ '+Number(o.targetPrice).toFixed(inst.digits)});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
-      let minP=Math.min(...candles.map(c=>Number(c.low))),maxP=Math.max(...candles.map(c=>Number(c.high)));
-      levels.forEach(v=>{minP=Math.min(minP,v.price);maxP=Math.max(maxP,v.price);});
-      if(hasFreshQuote(inst)){minP=Math.min(minP,inst.bid);maxP=Math.max(maxP,inst.bid);}
-      let range=Math.max(maxP-minP,Math.abs(maxP)*0.00001,0.00001),pad=range*.08;
-      minP-=pad;maxP+=pad;const baseMin=minP,baseMax=maxP;
-      minP-=range*chartView.priceShift;maxP-=range*chartView.priceShift;
-      const priceToY=p=>h-((p-minP)/(maxP-minP))*h;
-      const stepX=chartW/candles.length,bodyW=Math.max(1.5,Math.min(12,stepX*.68));
-      candles.forEach((c,i)=>{
-        const x=i*stepX+stepX/2,bull=c.close>=c.open,color=bull?'#2979FF':'#FF4D4D';
-        ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,Math.min(1.5,stepX*.16));ctx.beginPath();ctx.moveTo(x,priceToY(c.high));ctx.lineTo(x,priceToY(c.low));ctx.stroke();
-        const y1=priceToY(c.open),y2=priceToY(c.close),top=Math.min(y1,y2),bh=Math.max(1,Math.abs(y2-y1));
-        ctx.fillStyle=color;ctx.fillRect(x-bodyW/2,top,bodyW,bh);
-      });
-      function drawLevel(level){
-        const y=priceToY(level.price);if(y<0||y>h)return;
-        ctx.save();ctx.setLineDash(level.dash);ctx.strokeStyle=level.color;ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);
-        ctx.font='10px JetBrains Mono,monospace';const label=level.label.slice(0,34);ctx.fillStyle=level.color;ctx.fillText(label,5,Math.max(11,Math.min(h-4,y-4)));ctx.restore();
+      bbSmaSeries=bbChart.addLineSeries({color:'#F59E0B',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'SMA 20'});
+      bbEmaSeries=bbChart.addLineSeries({color:'#A78BFA',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'EMA 50'});
+      if(typeof ResizeObserver==='function'){
+        bbChartResize=new ResizeObserver(entries=>{const box=entries[0]?.contentRect;if(box&&bbChart)bbChart.applyOptions({width:Math.max(1,Math.floor(box.width)),height:Math.max(180,Math.floor(box.height))});});
+        bbChartResize.observe(host);
       }
-      levels.forEach(drawLevel);
-      if(hasFreshQuote(inst)){const y=priceToY(inst.bid);ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#F87171';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#F87171';ctx.fillRect(chartW,y-9,70,18);ctx.fillStyle='#fff';ctx.font='bold 10px JetBrains Mono,monospace';ctx.fillText(inst.bid.toFixed(inst.digits),chartW+3,y+3);ctx.restore();}
-      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-muted').trim()||'#9AAAC2';ctx.font='10px JetBrains Mono,monospace';
-      for(let i=0;i<=6;i++){const p=maxP-(maxP-minP)*i/6;ctx.fillText(p.toFixed(inst.digits),chartW+3,h*i/6+3);}
+      return bbChart;
     }
-
+    function bbMovingAverage(rows,period,exponential){
+      const out=[];let value=null,alpha=2/(period+1);
+      for(let i=0;i<rows.length;i++){
+        const close=Number(rows[i].close);if(!Number.isFinite(close))continue;
+        if(exponential)value=value===null?close:close*alpha+value*(1-alpha);
+        else {const window=rows.slice(Math.max(0,i-period+1),i+1);value=window.reduce((sum,c)=>sum+Number(c.close),0)/window.length;}
+        if(i>=period-1)out.push({time:Math.floor(Number(rows[i].time)/1000),value});
+      }
+      return out;
+    }
+    function drawChartCanvas(){
+      const chart=ensureLightweightChart();if(!chart||!bbCandleSeries)return;
+      const inst=state.instruments[state.selectedSymbol];const all=inst?.candles||[];
+      if(!all.length){bbCandleSeries.setData([]);bbSmaSeries.setData([]);bbEmaSeries.setData([]);return;}
+      const rows=all.filter(c=>Number.isFinite(Number(c.open))&&Number.isFinite(Number(c.high))&&Number.isFinite(Number(c.low))&&Number.isFinite(Number(c.close))&&Number(c.time)>0)
+        .map(c=>({time:Math.floor(Number(c.time)/1000),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
+        .filter((c,i,a)=>i===0||c.time>a[i-1].time);
+      bbCandleSeries.setData(rows);
+      bbSmaSeries.setData(bbMovingAverage(rows,20,false));
+      bbEmaSeries.setData(bbMovingAverage(rows,50,true));
+      bbPriceLines.forEach(line=>{try{bbCandleSeries.removePriceLine(line);}catch(e){}});
+      bbPriceLines=[];
+      const activeId=getActiveAccount()?.id;
+      const addLevel=(price,color,title,style)=>{
+        const p=Number(price);if(!(p>0)||!Number.isFinite(p))return;
+        bbPriceLines.push(bbCandleSeries.createPriceLine({price:p,color,lineWidth:1,lineStyle:style||LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title}));
+      };
+      state.openOrders.filter(o=>o.accountId===activeId&&o.symbol===state.selectedSymbol).forEach(o=>{
+        addLevel(o.openPrice,'#60A5FA',(o.side==='Buy'?'BUY':'SELL')+' '+Number(o.lots).toFixed(2));
+        if(Number(o.sl)>0)addLevel(o.sl,'#FF4D4D','SL');
+        if(Number(o.tp)>0)addLevel(o.tp,'#00C076','TP');
+      });
+      state.pendingOrders.filter(o=>o.accountId===activeId&&o.symbol===state.selectedSymbol).forEach(o=>{
+        addLevel(o.targetPrice,'#2F6BF0','PENDING '+o.pendingType);
+        if(Number(o.sl)>0)addLevel(o.sl,'#FF4D4D','SL');
+        if(Number(o.tp)>0)addLevel(o.tp,'#00C076','TP');
+      });
+      if(hasFreshQuote(inst))addLevel(inst.bid,'#F87171','BID',LightweightCharts.LineStyle.Dotted);
+      if(!bbChartHasFit){chart.timeScale().fitContent();bbChartHasFit=true;}
+      const theme=bbChartTheme();
+      chart.applyOptions({layout:{background:{type:'solid',color:theme.background},textColor:theme.text},grid:{vertLines:{color:theme.grid},horzLines:{color:theme.grid}},rightPriceScale:{borderColor:theme.border},timeScale:{borderColor:theme.border}});
+    }
+    window.queueChartPaint=()=>{if(window.__bbChartPaintQueued)return;window.__bbChartPaintQueued=true;const paint=()=>{window.__bbChartPaintQueued=false;try{drawChartCanvas();}catch(error){console.error('[BIGBULLS chart] Lightweight Charts repaint failed:',error);}};if(typeof requestAnimationFrame==='function')requestAnimationFrame(paint);else setTimeout(paint,16);};
     // ==========================================
     // 6. MOBILE TABS: ACCOUNTS, TRADE, INSIGHTS, PERFORMANCE
     // ==========================================
@@ -1357,7 +1336,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
             <!-- Live Canvas -->
             <div class="flex-1 relative">
-              <canvas id="liveChartCanvas" class="w-full h-full block"></canvas>
+              <div id="liveChartCanvas" class="w-full h-full block" role="img" aria-label="Live candlestick price chart"></div>
             </div>
 
             <!-- Timeframes & Buy/Sell Footer -->
