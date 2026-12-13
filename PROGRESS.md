@@ -25,8 +25,10 @@ Last updated: 2026-12-13
 
 ## 3. Server-side sync
 - [x] Existing account/session API and realtime pathways inspected in PR #84 scope.
-- [ ] Server-authoritative sync for balances, orders, positions, history, notifications, favourites and settings.
-- [ ] Server-side idempotency and duplicate-order protection.
+- [x] Added a user-owned RLS-protected preferences table migration; terminal now reads/writes favourites, symbol, timeframe and sound settings there, with realtime subscription and 8-second REST fallback.
+- [x] Existing account/position/pending/Demo trade Realtime subscriptions remain in place for server-sourced account state.
+- [ ] Server-authoritative sync verification for balances, orders, positions, history and notifications across two real test devices/users.
+- [ ] Server-side idempotency and duplicate-order protection for Real B-Book and Demo execution.
 - [ ] Offline/stale quote safeguards and cross-device integration tests.
 
 ## 4. Client portal and back-office
@@ -69,3 +71,9 @@ Last updated: 2026-12-13
 - 2026-12-13: Replaced both terminal chart hosts and custom canvas renderer with Lightweight Charts 4.2.0; included SMA 20 / EMA 50 and trade/SL/TP/pending/quote price lines. Browser/CI verification remains pending.
 - 2026-12-13: Created migration `20261213150000_harden_security_definer_search_paths.sql` and individual audit register `docs/SECURITY_DEFINER_AUDIT_2026-12-13.md`.
 - 2026-12-13: Ran transaction-rolled-back authenticated non-admin negative tests against all authenticated-callable admin RPCs; no test failure was raised.
+
+- 2026-12-13: Added `20261213151000_terminal_preferences_sync.sql` with per-user RLS, grants and Realtime publication; updated terminal persistence to use the new table with legacy metadata fallback until migration is applied.
+- 2026-12-13: Added a Realtime listener for `bb_terminal_preferences` so symbol/timeframe/favourites/sound changes propagate to other signed-in devices.
+- 2026-12-13: Added `supabase/tests/security_definer_admin_denial.sql` for repeatable non-admin RPC denial regression testing.
+- 2026-12-13: Visual workflow run 49094452176 passed on the chart implementation before later preference-sync edits. Run 49094455085 failed only because the first new assertion expected the chart DOM to exist while the terminal was still on Accounts; the test was corrected to navigate to Chart before checking the chart canvas. Corrected test has not yet produced a verified CI run.
+- 2026-12-13: Confirmed `pg_net` is version 0.20.4, marked non-relocatable, and referenced by private KYC email dispatch functions. Relocation is intentionally deferred pending a supported extension reinstall/dependency migration; warning is not suppressed.
