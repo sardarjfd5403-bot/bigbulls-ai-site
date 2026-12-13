@@ -125,6 +125,25 @@ CREATE TABLE IF NOT EXISTS public.crypto_wallets (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.crypto_wallets ENABLE ROW LEVEL SECURITY;
+-- Introducing Broker / partner applications predate the tracked migration chain.
+CREATE TABLE IF NOT EXISTS public.partner_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  partner_type text NOT NULL CHECK (partner_type IN ('IB','Educator','Content Creator','Other')),
+  business_name text,
+  website_or_social text,
+  audience_size integer CHECK (audience_size IS NULL OR audience_size>=0),
+  experience text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','disabled')),
+  referral_code text UNIQUE,
+  admin_note text,
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  tier text NOT NULL DEFAULT 'bronze' CHECK (tier IN ('bronze','silver','gold','diamond')),
+  notes text
+);
+ALTER TABLE public.partner_applications ENABLE ROW LEVEL SECURITY;
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
