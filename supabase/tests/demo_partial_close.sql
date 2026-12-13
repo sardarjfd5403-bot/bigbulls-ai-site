@@ -18,10 +18,10 @@ BEGIN
 
   INSERT INTO public.bb_paper_execution_trades(
     id,account_id,user_id,account_mode,execution_mode,symbol,side,quantity,entry_price,mark_price,
-    spread_cost,commission,slippage,risk_amount,unrealized_pnl,status,source,paper_account_id,trailing_distance
+    stop_loss,take_profit,spread_cost,commission,slippage,risk_amount,unrealized_pnl,status,source,paper_account_id,trailing_distance
   ) VALUES(
     v_trade,v_account,v_user,'demo','PAPER','EURUSD','BUY',0.10,1.10000,1.10100,
-    1.00,0.50,0.20,50.00,10.00,'OPEN','LOCAL_TEST',v_paper,0
+    0,0,1.00,0.50,0.20,50.00,10.00,'OPEN','LOCAL_TEST',v_paper,0
   );
 
   v_result:=public.bb_paper_close_position(jsonb_build_object(
