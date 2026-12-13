@@ -981,7 +981,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       if (!order) return;
       const pl = calculateOrderPL(order);
       const inst = state.instruments[order.symbol];
-      const closePrice = order.side === 'Buy' ? inst.bid : inst.ask;
+      const closePrice = hasFreshQuote(inst) ? (order.side === 'Buy' ? inst.bid : inst.ask) : null;
 
       openModal(`
         <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between">
@@ -990,7 +990,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         </div>
         <div class="p-4 space-y-3 text-xs">
           <div class="flex justify-between"><span class="text-gray-400">Lots</span><span class="font-mono font-bold text-white">${order.lots.toFixed(2)}</span></div>
-          <div class="flex justify-between"><span class="text-gray-400">Closing price</span><span class="font-mono font-bold text-white">${closePrice.toFixed(inst.digits)}</span></div>
+          <div class="flex justify-between"><span class="text-gray-400">Closing price</span><span class="font-mono font-bold text-white">${closePrice===null?'Price unavailable':closePrice.toFixed(inst.digits)}</span></div>
           <div class="flex justify-between"><span class="text-gray-400">Profit / Loss</span><span class="font-mono font-bold ${pl>=0?'text-bullGreen':'text-bullRed'}">${pl>=0?'+':''}${formatMoney(pl)} USD</span></div>
           ${String(getActiveAccount()?.type||'').toLowerCase()==='real'&&Number(order.lots)>=0.02 ? `<button onclick="openPartialCloseModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Partial close</button>` : ''}
           ${String(getActiveAccount()?.type||'').toLowerCase()==='real' ? `<button onclick="openModifyPositionModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Modify SL / TP</button>` : ''}
