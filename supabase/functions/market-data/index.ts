@@ -210,12 +210,12 @@ Deno.serve(async(req:Request)=>{
       const spreads=await getBrokerSpreads();
       const quotes=await Promise.all(requested.map(async label=>{
         const key=normalize(label),provider=SYMBOLS[key]||SYMBOLS[label];
-        if(!provider)return {symbol:label,error:"Unsupported symbol"};
+        if(!provider)return {symbol:label,available:false,error:"Unsupported symbol"};
         try {
           const tick=await getTick(provider,false);
           const bps=brokerSpread(key,spreads),half=bps/20000;
           return {
-            symbol:label,provider:"BiQuote",provider_symbol:provider,
+            symbol:label,available:true,provider:"BiQuote",provider_symbol:provider,
             close:tick.mid,price:tick.mid,mid:tick.mid,bid:tick.bid,ask:tick.ask,
             broker_spread_bps:bps,broker_bid:tick.mid*(1-half),broker_ask:tick.mid*(1+half),
             change:tick.dayDiffPercent,percent_change:tick.dayDiffPercent,
@@ -224,11 +224,11 @@ Deno.serve(async(req:Request)=>{
           };
         } catch(e) {
           const cached=await readFreshBbookQuote(key);
-          if(cached)return {symbol:label,provider:"Supabase Quote Cache Fallback",provider_symbol:provider,
+          if(cached)return {symbol:label,available:true,provider:"Supabase Quote Cache Fallback",provider_symbol:provider,
             close:cached.price,price:cached.price,mid:cached.price,bid:cached.price,ask:cached.price,
             datetime:cached.fetched_at,is_market_open:true,stale:true,fallback:true,
             quoteAgeSeconds:Math.round(cached.quote_age_ms/1000),error:null};
-          return {symbol:label,error:e instanceof Error?e.message:"Quote unavailable",provider:"BiQuote"};
+          return {symbol:label,available:false,error:e instanceof Error?e.message:"Quote unavailable",provider:"BiQuote"};
         }
       }));
       const payload={provider:"BiQuote",fetched_at:new Date().toISOString(),quotes,note:"Live reference market quotes; broker execution spread is calculated separately by BIGBULLS B-Book settings."};
