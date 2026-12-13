@@ -1,6 +1,12 @@
 name: Supabase local migration validation
 
 on:
+  push:
+    branches: ['delivery/full-platform']
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/supabase-local-migration-check.yml'
   pull_request:
     paths:
       - 'supabase/migrations/**'
