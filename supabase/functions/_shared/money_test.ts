@@ -8,7 +8,7 @@ Deno.test("long and short P/L use direction, quantity and contract size", () => 
 });
 
 Deno.test("JPY quote P/L is converted to account currency using exit quote", () => {
-  assertEquals(calculatePositionPnl({side:"BUY",entryPrice:150,exitPrice:151,quantity:0.1,contractSize:100000,conversionRate:151}),Number((10000/151).toFixed(10)));
+  assertEquals(calculatePositionPnl({side:"BUY",entryPrice:150,exitPrice:151,quantity:0.1,contractSize:100000,conversionRate:151}),10000/151);
 });
 
 Deno.test("equity includes balance, credit and floating P/L", () => {
