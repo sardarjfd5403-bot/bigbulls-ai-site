@@ -145,6 +145,33 @@ CREATE TABLE IF NOT EXISTS public.partner_applications (
   notes text
 );
 ALTER TABLE public.partner_applications ENABLE ROW LEVEL SECURITY;
+-- Partner commission ledger predates the tracked IB engine migration.
+CREATE TABLE IF NOT EXISTS public.partner_commission_ledger (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  partner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  referred_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  source_reference text,
+  verified_lots numeric(18,2) NOT NULL DEFAULT 0 CHECK (verified_lots>=0),
+  commission_usd numeric(18,2) NOT NULL CHECK (commission_usd>=0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','credited','paid','rejected')),
+  admin_note text,
+  created_by uuid REFERENCES auth.users(id),
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  paid_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.partner_commission_ledger ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS partner_commission_partner_idx
+  ON public.partner_commission_ledger(partner_user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS partner_commission_status_created_idx
+  ON public.partner_commission_ledger(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS partner_commission_referred_user_idx
+  ON public.partner_commission_ledger(referred_user_id);
+CREATE INDEX IF NOT EXISTS partner_commission_created_by_idx
+  ON public.partner_commission_ledger(created_by);
+CREATE INDEX IF NOT EXISTS partner_commission_reviewed_by_idx
+  ON public.partner_commission_ledger(reviewed_by);
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
