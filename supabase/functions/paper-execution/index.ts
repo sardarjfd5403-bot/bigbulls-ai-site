@@ -69,7 +69,7 @@ Deno.serve(async(req:Request)=>{
   const {data:ledger,error:ledgerErr}=await lq.single();if(ledgerErr)throw ledgerErr;
   let idempotencyKey:string|null=null;
   let completeIdempotency:((response:any)=>Promise<Response>)|null=null;
-  if(accountId&&["open","close","modify","pending","cancel_pending","modify_pending","set_balance","auto_toggle","stop"].includes(action)){
+  if(accountId&&["open","close","partial_close","modify","pending","cancel_pending","modify_pending","set_balance","auto_toggle","stop"].includes(action)){
    idempotencyKey=String(body.idempotency_key||"");
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey))return reply({error:"A valid idempotency key is required for this account mutation."},400,origin);
    const fingerprint={...body};delete fingerprint.idempotency_key;
@@ -153,6 +153,27 @@ Deno.serve(async(req:Request)=>{
    const tradeId=String(body.trade_id||"");const {data:trade,error}=await admin.from("bb_paper_execution_trades").select("id,symbol,side,quantity").eq("id",tradeId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("status","OPEN").maybeSingle();if(error)throw error;if(!trade)return reply({error:"Open paper position not found."},404,origin);
    const mid=await quoteFor(trade.symbol,url,anon,admin,true),c=costs(trade.symbol,trade.side==="BUY"?"SELL":"BUY",Number(trade.quantity),mid);
    const {data,error:closeErr}=await admin.rpc("bb_paper_close_position",{p:{user_id:user.id,paper_account_id:ledger.id,trade_id:trade.id,exit_price:c.fill,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,reason:String(body.reason||"MANUAL CLOSE").slice(0,100)}});if(closeErr)throw closeErr;const response={success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
+  }
+  if(action==="partial_close"){
+    if(mode!=="demo"||!accountId)return reply({error:"A linked Demo account is required for partial close."},400,origin);
+    const tradeId=String(body.trade_id||""),closeQuantity=num(body.close_quantity);
+    const {data:trade,error:tradeError}=await admin.from("bb_paper_execution_trades")
+     .select("id,symbol,side,quantity")
+     .eq("id",tradeId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("status","OPEN").maybeSingle();
+    if(tradeError)throw tradeError;
+    if(!trade)return reply({error:"Open Demo position not found."},404,origin);
+    if(!(closeQuantity>0&&closeQuantity<Number(trade.quantity))||!Number.isFinite(closeQuantity))
+     return reply({error:"Partial close volume must be greater than zero and smaller than the open volume."},400,origin);
+    const mid=await quoteFor(trade.symbol,url,anon,admin,true);
+    const c=costs(trade.symbol,trade.side==="BUY"?"SELL":"BUY",closeQuantity,mid);
+    const {data,error:closeError}=await admin.rpc("bb_paper_close_position",{p:{
+     user_id:targetUserId,paper_account_id:ledger.id,trade_id:trade.id,exit_price:c.fill,
+     close_quantity:closeQuantity,spread_cost:c.spread_cost,commission:c.commission,
+     slippage:c.slippage,reason:String(body.reason||"CLIENT PARTIAL CLOSE").slice(0,100)
+    }});
+    if(closeError)throw closeError;
+    const response={success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}};
+    return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="modify"){
    const tradeId=String(body.trade_id||"");const {data:trade,error}=await admin.from("bb_paper_execution_trades").select("id,side,mark_price,entry_price").eq("id",tradeId).eq("paper_account_id",ledger.id).eq("status","OPEN").maybeSingle();if(error)throw error;if(!trade)return reply({error:"Open paper position not found."},404,origin);
