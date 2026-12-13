@@ -1,5 +1,18 @@
 /* BIGBULLS V3 client portal — self-hosted, dependency-free layout */
 :root{--bb-bg:#f4f7fb;--bb-surface:#fff;--bb-ink:#172235;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#1769e8;--bb-blue-dark:#0c4fbd;--bb-navy:#0b1424;--bb-shadow:0 12px 34px rgba(20,42,75,.08)}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--bb-bg:#0B1220;--bb-surface:#121C2F;--bb-ink:#E8EEF9;--bb-muted:#9AAAC2;--bb-line:#25334D;--bb-blue:#2F6BF0;--bb-blue-dark:#2458CC;--bb-navy:#0B1220;--bb-shadow:0 12px 34px rgba(0,0,0,.28)}
+ body.app-mode,.app-shell,.terminal,.terminal-main{background:var(--bb-bg);color:var(--bb-ink)}
+ .terminal-head,.bb-v3-head,.client-sidebar,.bb-v3-drawer,.header-popover,.client-panel,.client-section,.client-stat,.stat-card,.service-tile,.data-table-wrap{background:var(--bb-surface);color:var(--bb-ink);border-color:var(--bb-line)}
+ .terminal-brand,.bb-top-brand,.terminal-brand b,.bb-top-brand span,.header-balance b,.bb-header-balance b,.profile-trigger b,#client-page h2,#client-page h3{color:var(--bb-ink)}
+ .sidebar-main-link,.bb-nav-main,.sidebar-sub-link,.bb-sub-link,.terminal-page-head h2,.bb-v3-page-head h2{color:var(--bb-ink)}
+ .sidebar-main-link:hover,.sidebar-main-link.active,.sidebar-sub-link.active{background:#1B2C49;color:#E8EEF9}
+ .client-form input,.client-form select,.client-form textarea,#client-page input,#client-page select,#client-page textarea{background:#0B1220;color:var(--bb-ink);border-color:var(--bb-line)}
+ #client-page table th{background:#16243A;color:var(--bb-ink);border-color:var(--bb-line)}
+ #client-page table td{background:var(--bb-surface);color:var(--bb-ink);border-color:var(--bb-line)}
+ .portal-secondary,.copy-wallet{background:#16243A;color:var(--bb-ink);border-color:var(--bb-line)}
+ .notice,.auth-message{background:#172B49;color:#DCE8FA;border-color:#29456E}
+}
 [hidden],.app-shell[hidden]{display:none!important}
 body.app-mode{margin:0;background:var(--bb-bg);color:var(--bb-ink);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body.app-mode>.public-header,body.app-mode>main,body.app-mode>footer{display:none!important}
