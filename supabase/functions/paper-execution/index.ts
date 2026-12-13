@@ -123,7 +123,7 @@ Deno.serve(async(req:Request)=>{
    const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit);
    if(!allowed.has(symbol)||!["BUY","SELL"].includes(side)||quantity<=0||!["BUY_LIMIT","SELL_LIMIT","BUY_STOP","SELL_STOP"].includes(orderType))return reply({error:"Invalid Demo pending order parameters."},400,origin);
    if((orderType.startsWith("BUY")&&side!=="BUY")||(orderType.startsWith("SELL")&&side!=="SELL"))return reply({error:"Pending order side and type do not match."},400,origin);
-   const market=await quoteFor(symbol,url,anon,admin,true);
+   const market=await quoteFor(symbol,url,anon,admin,false);
    const validTarget=orderType==="BUY_LIMIT"?target<market:orderType==="SELL_LIMIT"?target>market:orderType==="BUY_STOP"?target>market:target<market;
    if(!(target>0)||!validTarget)return reply({error:"Pending target price is on the wrong side of the live market."},400,origin);
    if(sl!=null&&((side==="BUY"&&sl>=target)||(side==="SELL"&&sl<=target)))return reply({error:"Stop loss is on the wrong side of the pending entry."},400,origin);
@@ -140,7 +140,7 @@ Deno.serve(async(req:Request)=>{
    const orderId=String(body.order_id||"");const {data:order,error}=await admin.from("bb_execution_pending_orders").select("id,symbol,side,order_type").eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",user.id).eq("account_mode","demo").eq("status","PENDING").maybeSingle();
    if(error)throw error;if(!order)return reply({error:"Pending Demo order not found or no longer pending."},404,origin);
    const target=num(body.target_price),sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit);
-   const market=await quoteFor(order.symbol,url,anon,admin,true),side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase();
+   const market=await quoteFor(order.symbol,url,anon,admin,false),side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase();
    const validTarget=type==="BUY_LIMIT"?target<market:type==="SELL_LIMIT"?target>market:type==="BUY_STOP"?target>market:target<market;
    if(!(target>0)||!validTarget)return reply({error:"Pending target price is on the wrong side of the live market."},400,origin);
    if(sl!=null&&((side==="BUY"&&sl>=target)||(side==="SELL"&&sl<=target)))return reply({error:"Stop loss is on the wrong side of the pending entry."},400,origin);
