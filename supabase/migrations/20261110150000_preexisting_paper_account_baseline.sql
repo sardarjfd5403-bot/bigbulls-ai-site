@@ -25,6 +25,41 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
+-- The trading account relation also predates the tracked migration chain.
+-- Keep its original broker-owned data model available before dependent migrations.
+CREATE TABLE IF NOT EXISTS public.trading_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  account_type text NOT NULL,
+  platform text NOT NULL,
+  currency text NOT NULL DEFAULT 'USD',
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','disabled')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  account_mode text NOT NULL DEFAULT 'real'
+    CHECK (account_mode IN ('real','demo')),
+  account_number bigint,
+  display_name text,
+  server_name text,
+  balance numeric NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  zero_balance_since timestamptz,
+  archived_at timestamptz,
+  deleted_at timestamptz,
+  requested_leverage text NOT NULL DEFAULT '1:100'
+    CHECK (requested_leverage IN ('1:100','1:200','1:500','1:1000','1:2000','Unlimited')),
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  admin_note text,
+  updated_at timestamptz DEFAULT now(),
+  swap_free boolean NOT NULL DEFAULT false,
+  leverage_preference text NOT NULL DEFAULT '1:100'
+    CHECK (leverage_preference IN ('1:100','1:200','1:500','1:1000','1:2000','Unlimited')),
+  credit_bonus numeric NOT NULL DEFAULT 0 CHECK (credit_bonus >= 0),
+  stopout_cycle_id uuid,
+  stopout_baseline numeric,
+  stopout_house_absorbed numeric NOT NULL DEFAULT 0
+);
+ALTER TABLE public.trading_accounts ENABLE ROW LEVEL SECURITY;
 -- Reconstruct the legacy paper-account table that predates the tracked
 -- migration chain. Production already contains this table; it was created
 -- before the first repository migration and is therefore required by clean
