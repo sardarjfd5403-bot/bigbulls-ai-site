@@ -210,6 +210,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       ordersSubTab: 'open',   // 'open' | 'pending' | 'closed'
       watchlistTab: 'All',
       marketSearch: '',
+      favorites: [],
       perfAccountFilter: 'all_demo', // 'all_real' | 'all_demo' | accountId
       perfPeriodFilter: 'Last 7 days',
       showAccountMenu: false,
@@ -1401,13 +1402,13 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
           <input value="${state.marketSearch||''}" oninput="filterMarketWatch(this.value)" placeholder="Search market instruments…" class="w-full rounded-xl border border-[#e2e8f0] bg-[#ffffff] px-3 py-2.5 text-sm text-white outline-none focus:border-bullBlue" />
           <div class="flex gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
-            ${['All','Forex','Metals','Indices','Commodities','Crypto'].map(t => `
+            ${['All','Favorites','Forex','Metals','Indices','Commodities','Crypto'].map(t => `
               <button onclick="state.watchlistTab='${t}'; renderApp()" class="px-3 py-1.5 rounded-full shrink-0 ${state.watchlistTab===t ? 'bg-bullBlue text-white' : 'bg-[#ffffff] text-gray-400'}">${t}</button>
             `).join('')}
           </div>
 
           <div class="space-y-2">
-            ${Object.values(state.instruments).filter(item=>(state.watchlistTab==='All'||item.category===state.watchlistTab)&&(!state.marketSearch||((item.symbol+' '+item.name+' '+item.category).toLowerCase().includes(state.marketSearch)))).map(item => `
+            ${Object.values(state.instruments).filter(item=>(state.watchlistTab==='All'||(state.watchlistTab==='Favorites'?state.favorites.includes(item.symbol):item.category===state.watchlistTab))&&(!state.marketSearch||((item.symbol+' '+item.name+' '+item.category).toLowerCase().includes(state.marketSearch)))).map(item => `
               <div onclick="openSymbolChart('${item.symbol}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition">
                 <div class="flex items-center gap-3">
                   <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold text-white" style="background:${item.iconBg}">${item.iconText}</div>
@@ -1416,10 +1417,13 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                     <div class="text-[11px] text-gray-400">${item.name}</div><div class="text-[10px] text-gray-500">${item.category} · Contract ${item.contractSize||1} · Tick ${item.tickSize||"—"} / ${item.tickValue||"—"}</div>
                   </div>
                 </div>
-                <div class="text-right">
+                <div class="flex items-center gap-3">
+                  <button type="button" aria-label="${state.favorites.includes(item.symbol)?'Remove from':'Add to'} favourites" aria-pressed="${state.favorites.includes(item.symbol)}" onclick="setTerminalFavorite('${item.symbol}',event)" class="rounded-full border border-[#e2e8f0] w-8 h-8 text-base ${state.favorites.includes(item.symbol)?'text-bullBlue':'text-gray-400'}">${state.favorites.includes(item.symbol)?'★':'☆'}</button>
+                  <div class="text-right">
                   <div data-bid="${item.symbol}" class="font-mono font-bold text-sm text-white">${formatLiveQuote(item,'bid')}</div>
                   <div data-price-status="${item.symbol}" class="text-[9px] text-gray-500" ${hasFreshQuote(item)?'hidden':''}>Price unavailable</div>
                   <div class="text-[11px] font-bold ${item.change>=0?'text-bullGreen':'text-bullRed'}">${item.change>=0?'↑':'↓'} ${Math.abs(item.change)}%</div>
+                  </div>
                 </div>
               </div>
             `).join('')}
@@ -2142,6 +2146,24 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
+async function setTerminalFavorite(symbol,event){
+ if(event){event.preventDefault();event.stopPropagation();}
+ if(!session?.user?.id){notify('Sign in required','Sign in to save your market favourites.','error');return;}
+ const current=Array.isArray(state.favorites)?state.favorites:[];
+ const next=current.includes(symbol)?current.filter(x=>x!==symbol):[...current,symbol];
+ state.favorites=next;renderApp();
+ try{
+  const metadata={...(session.user.user_metadata||{}),bb_terminal_favorites:next};
+  const result=await client().auth.updateUser({data:metadata});
+  if(result.error)throw result.error;
+  if(result.data?.user){session.user=result.data.user;window.__bbTerminalAuthSession=session;}
+  notify(next.includes(symbol)?'Added to favourites':'Removed from favourites',symbol,'success');
+ }catch(error){
+  state.favorites=current;renderApp();
+  notify('Favourite not saved',error.message||'Your server preference could not be updated.','error');
+ }
+}
+window.setTerminalFavorite=setTerminalFavorite;
 function filterMarketWatch(value){
  state.marketSearch=String(value||'').toLowerCase();
  document.querySelectorAll('[data-market-row]').forEach(row=>{
@@ -2788,6 +2810,7 @@ async function start(){
    const auth=await bbWithBootTimeout(c.auth.getSession(),'Session hydration',Math.max(250,deadline-Date.now()));
    if(auth.error)throw auth.error;
    session=auth.data?.session||bridgedSession||null;
+   state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
    if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}
