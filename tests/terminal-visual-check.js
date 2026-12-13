@@ -19,7 +19,12 @@ const path = require('path');
         await page.goto('http://127.0.0.1:4173/terminal.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.waitForTimeout(3000);
         const mobileChartTab = page.locator('.bb-mobile-nav button').filter({ hasText: 'Chart' });
-        if (await mobileChartTab.count()) await mobileChartTab.first().click();
+        if (await mobileChartTab.count()) {
+          await mobileChartTab.first().click();
+        } else {
+          const desktopTerminalTab = page.getByRole('button', { name: 'Terminal', exact: true });
+          if (await desktopTerminalTab.count()) await desktopTerminalTab.first().click();
+        }
         await page.waitForTimeout(700);
         const chartReady = await page.evaluate(() => {
           const host = document.querySelector('#liveChartCanvas');
