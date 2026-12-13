@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS public.crypto_wallets (
 );
 ALTER TABLE public.crypto_wallets ENABLE ROW LEVEL SECURITY;
 -- Introducing Broker / partner applications predate the tracked migration chain.
+-- This definition matches the live table's constraints and unique indexes; keep it before IB backfills.
 CREATE TABLE IF NOT EXISTS public.partner_applications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
