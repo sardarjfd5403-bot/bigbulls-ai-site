@@ -2726,7 +2726,7 @@ function bbShowBootFallback(error){
    window.__bbTerminalFallbackAuthListener=true;
    c.auth.onAuthStateChange(async(_event,s)=>{
     if(!s?.user)return;
-    session=s;window.__bbTerminalAuthSession=s;
+    session=s;window.__bbTerminalAuthSession=s;state.favorites=Array.isArray(s.user?.user_metadata?.bb_terminal_favorites)?s.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];startTerminalFavoriteSync();
     try{if(s.access_token&&c.realtime?.setAuth)await c.realtime.setAuth(s.access_token);await accounts();renderApp();await refresh(true);startBbookRealtime(c).catch(e=>console.warn('Realtime startup:',e));startBiQuoteRealtime().catch(e=>console.warn('BiQuote startup:',e));bbStartBackgroundLoops(c);}
     catch(e){console.warn('Background account hydration:',e.message);}
    });
@@ -2848,7 +2848,7 @@ async function start(){
    });
    bbStartBackgroundLoops(c);
    c.auth.onAuthStateChange((_event,s)=>{
-    session=s||null;window.__bbTerminalAuthSession=session;if(!session?.user){bbShowBootFallback(new Error('Session is reconnecting. Terminal remains open in safe mode; trading is locked until sign-in is restored.'));return;}
+    session=s||null;window.__bbTerminalAuthSession=session;state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];if(session?.user)startTerminalFavoriteSync();if(!session?.user){bbShowBootFallback(new Error('Session is reconnecting. Terminal remains open in safe mode; trading is locked until sign-in is restored.'));return;}
     Promise.resolve().then(async()=>{if(session?.access_token&&c.realtime?.setAuth)await c.realtime.setAuth(session.access_token);await accounts();ready=true;renderApp();await refresh(true);}).catch(e=>{console.error('Account refresh failed:',e);notify('Account refresh failed',e.message||'Could not reload trading accounts.','error');});
    });
   }catch(e){bbShowBootFallback(e);}
