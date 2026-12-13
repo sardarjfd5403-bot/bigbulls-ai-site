@@ -846,6 +846,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                 Buy <span class="font-mono block text-sm">${formatLiveQuote(inst,'ask')}</span>
               </button>
             </div>
+            <div data-price-status="${inst.symbol}" class="text-[10px] text-center text-gray-500" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</div>
 
             ${m.mode === 'Pending' ? `
               <div>
@@ -2142,8 +2143,8 @@ function filterMarketWatch(value){
   row.style.display=matchesText&&matchesCategory?'':'none';
  });
 }
-function applyQuote(s,p){const i=state.instruments[s],price=Number(p);if(!i||!(price>0)||!Number.isFinite(price))return;i.bid=price;i.ask=Number((i.bid+Number(i.spread||0)).toFixed(i.digits));i.quoteReceivedAt=Date.now();}
-function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
+function applyQuote(s,p){const i=state.instruments[s],price=Number(p);if(!i||!(price>0)||!Number.isFinite(price))return;/* A single reference price is not an executable two-sided quote. Wait for authenticated bid/ask data before displaying or enabling orders. */i.bid=0;i.ask=0;i.quoteReceivedAt=0;}
+function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.spread=Number((ask-bid).toFixed(i.digits));i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
 let bbookRealtimeChannel=null,bbookRealtimeRetryTimer=null,bbookRealtimeStarting=false;
 async function startBbookRealtime(c){
  if(bbookRealtimeStarting)return;
@@ -2197,7 +2198,7 @@ function handleBiQuoteTick(tick){
  if(real&&Number.isFinite(inst.brokerSpreadBps)){
   const half=inst.brokerSpreadBps/20000;bid=mid*(1-half);ask=mid*(1+half);
  }
- if(bid>0&&ask>=bid){inst.bid=bid;inst.ask=ask;inst.quoteReceivedAt=Date.now();lastBiQuoteTickAt=inst.quoteReceivedAt;updateCandleFromTick(ui,mid,tick.timestamp||Date.now());}
+ if(bid>0&&ask>=bid){inst.bid=bid;inst.ask=ask;inst.spread=Number((ask-bid).toFixed(inst.digits));inst.quoteReceivedAt=Date.now();lastBiQuoteTickAt=inst.quoteReceivedAt;updateCandleFromTick(ui,mid,tick.timestamp||Date.now());}
  updateLiveDOMElements();
 }
 async function startBiQuoteRealtime(){
@@ -2382,7 +2383,7 @@ window.bbPlaceMarketOrder = async function place(){
  if(!a.backendId||a.status!=='approved'){notify('Account approval required','Only approved Client Area trading accounts can place orders.','error');return;}
  if(!session){notify('Login required','Sign in to your client account before trading.','error');return;}
  const symbol=PAPER[s],quantity=Number(m.lots),sl=m.sl===''||m.sl==null?null:Number(m.sl),tp=m.tp===''||m.tp==null?null:Number(m.tp);
- const liveQuote=state.instruments[s];if(!liveQuote||!(Number(liveQuote.bid)>0)||!(Number(liveQuote.ask)>=Number(liveQuote.bid))||!liveQuote.quoteReceivedAt||Date.now()-liveQuote.quoteReceivedAt>12000){notify('Live feed unavailable','No fresh live quote received in the last 12 seconds. Reconnecting to the market feed; no stale-price order was sent.','error');void refreshSelectedQuote();return;}
+ const liveQuote=state.instruments[s];if(!hasFreshQuote(liveQuote)){notify('Live feed unavailable','No fresh live quote received in the last 12 seconds. Reconnecting to the market feed; no stale-price order was sent.','error');void refreshSelectedQuote();return;}
  if(!symbol){notify('Instrument unavailable','This instrument is not enabled by the connected execution service.','error');return;}
  if(!(quantity>0)||!Number.isFinite(quantity)){notify('Invalid lot size','Enter a valid lot size.','error');return;}
  if(sl!==null&&(!(sl>0)||!Number.isFinite(sl))){notify('Invalid Stop Loss','Enter a valid Stop Loss or leave it empty.','error');return;}
