@@ -226,9 +226,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'XAU/USD',
           name: 'Gold vs US Dollar',
           category: 'Metals',
-          bid: 3969.490,
-          ask: 3969.730,
-          spread: 0.24,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: -0.25,
           digits: 3,
           contractSize: 100,
@@ -240,9 +240,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'USOIL',
           name: 'Crude Oil WTI',
           category: 'Metals',
-          bid: 84.620,
-          ask: 84.650,
-          spread: 0.03,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: 0.17,
           digits: 3,
           contractSize: 1000,
@@ -254,9 +254,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'BTC',
           name: 'Bitcoin vs US Dollar',
           category: 'Crypto',
-          bid: 73482.43,
-          ask: 73508.90,
-          spread: 26.47,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: -0.57,
           digits: 2,
           contractSize: 1,
@@ -268,9 +268,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'USTEC',
           name: 'US Tech 100 Index',
           category: 'Indices',
-          bid: 28118.04,
-          ask: 28120.54,
-          spread: 2.50,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: -0.04,
           digits: 2,
           contractSize: 1,
@@ -282,9 +282,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'DXY',
           name: 'US Dollar Index',
           category: 'Majors',
-          bid: 103.007,
-          ask: 103.022,
-          spread: 0.015,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: 0.13,
           digits: 3,
           contractSize: 1000,
@@ -296,9 +296,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'EUR/USD',
           name: 'Euro vs US Dollar',
           category: 'Majors',
-          bid: 1.10767,
-          ask: 1.10775,
-          spread: 0.00008,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: 0.15,
           digits: 5,
           contractSize: 100000,
@@ -310,9 +310,9 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           symbol: 'GBP/USD',
           name: 'Great Britain Pound vs US Dollar',
           category: 'Majors',
-          bid: 1.32549,
-          ask: 1.32559,
-          spread: 0.00010,
+          bid: 0,
+          ask: 0,
+          spread: 0,
           change: 0.16,
           digits: 5,
           contractSize: 100000,
@@ -356,6 +356,14 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
     function formatMoney(num) {
       return Number(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function hasFreshQuote(inst, maxAgeMs = 12000) {
+      const bid=Number(inst?.bid),ask=Number(inst?.ask),received=Number(inst?.quoteReceivedAt||0);
+      const age=Date.now()-received;
+      return bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
+    }
+    function formatLiveQuote(inst, side = 'bid') {
+      return hasFreshQuote(inst) ? Number(inst[side]).toFixed(inst.digits) : '-';
     }
 
     function calculateOrderPL(order) {
@@ -467,12 +475,27 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
       // Update individual instrument prices
       Object.values(state.instruments).forEach(inst => {
+        const available=hasFreshQuote(inst);
         document.querySelectorAll(`[data-bid="${inst.symbol}"]`).forEach(el => {
-          el.textContent = inst.bid.toFixed(inst.digits);
+          el.textContent = available ? inst.bid.toFixed(inst.digits) : '-';
         });
         document.querySelectorAll(`[data-ask="${inst.symbol}"]`).forEach(el => {
-          el.textContent = inst.ask.toFixed(inst.digits);
+          el.textContent = available ? inst.ask.toFixed(inst.digits) : '-';
         });
+        document.querySelectorAll(`[data-price-status="${inst.symbol}"]`).forEach(el => {
+          el.textContent = available ? '' : 'Price unavailable';
+          el.hidden = available;
+        });
+        document.querySelectorAll(`[data-spread="${inst.symbol}"]`).forEach(el=>{el.textContent=available?String(inst.spread):'-';});
+        document.querySelectorAll(`[data-current-close="${inst.symbol}"]`).forEach(el=>{el.textContent=formatLiveQuote(inst,'bid');});
+      });
+      document.querySelectorAll('[data-requires-live-quote]').forEach(el => {
+        const symbol=el.getAttribute('data-requires-live-quote')||state.selectedSymbol;
+        const available=hasFreshQuote(state.instruments[symbol]);
+        el.disabled=!available;
+        el.setAttribute('aria-disabled',String(!available));
+        el.classList.toggle('opacity-50',!available);
+        el.classList.toggle('cursor-not-allowed',!available);
       });
 
       // Update Desktop Bottom Account Metrics Bar (Equity, Free Margin, Balance, Margin)
@@ -511,7 +534,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           el.className = pl >= 0 ? 'text-bullGreen font-mono font-semibold text-xs' : 'text-bullRed font-mono font-semibold text-xs';
         });
         document.querySelectorAll(`[data-order-curr="${o.id}"]`).forEach(el => {
-          el.textContent = curr.toFixed(inst.digits);
+          el.textContent = hasFreshQuote(inst) ? curr.toFixed(inst.digits) : '-';
         });
       });
 
@@ -781,7 +804,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       const inst=state.instruments[state.selectedSymbol],acc=getActiveAccount(),m=state.orderTicket;
       const lev=Math.max(1,parseInt(String(acc?.leverage||'1:100').split(':')[1],10)||100);
       const price=m.mode==='Market'?(m.side==='Buy'?Number(inst?.ask):Number(inst?.bid)):Number(m.targetPrice);
-      const valid=Number.isFinite(price)&&price>0;
+      const valid=(m.mode!=='Market'||hasFreshQuote(inst))&&Number.isFinite(price)&&price>0;
       const required=valid?(Number(m.lots||0)*Number(inst?.contractSize||1)*price)/lev:0;
       document.querySelectorAll('[data-ticket-required-margin]').forEach(el=>{el.textContent=valid?formatMoney(required)+' USD':'Waiting for live quote';});
       const free=getAccountMetrics().freeMargin;
@@ -802,7 +825,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         const acc = getActiveAccount();
         const lev = parseInt(acc.leverage.split(':')[1]) || 2000;
         const execPrice = m.mode === 'Market' ? (m.side === 'Buy' ? inst.ask : inst.bid) : parseFloat(m.targetPrice || inst.ask);
-        const marginReq = ((m.lots * inst.contractSize * execPrice) / lev).toFixed(2);
+        const marginReq = hasFreshQuote(inst) ? ((m.lots * inst.contractSize * execPrice) / lev).toFixed(2) : 'Waiting for live quote';
 
         return `
           <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between">
@@ -818,13 +841,14 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           </div>
           <div class="p-4 space-y-3.5 text-xs">
             <div class="grid grid-cols-2 gap-2">
-              <button onclick="state.orderTicket.side='Sell'; openModal(renderTicketInner())" class="py-2.5 rounded-xl font-bold border ${m.side==='Sell' ? 'bg-bullRed border-bullRed text-white' : 'bg-[#131722] border-[#e2e8f0] text-gray-400'}">
-                Sell <span class="font-mono block text-sm">${inst.bid.toFixed(inst.digits)}</span>
+              <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="state.orderTicket.side='Sell'; openModal(renderTicketInner())" class="py-2.5 rounded-xl font-bold border ${m.side==='Sell' ? 'bg-bullRed border-bullRed text-white' : 'bg-[#131722] border-[#e2e8f0] text-gray-400'}">
+                Sell <span class="font-mono block text-sm">${formatLiveQuote(inst,'bid')}</span>
               </button>
-              <button onclick="state.orderTicket.side='Buy'; openModal(renderTicketInner())" class="py-2.5 rounded-xl font-bold border ${m.side==='Buy' ? 'bg-bullBlue border-bullBlue text-white' : 'bg-[#131722] border-[#e2e8f0] text-gray-400'}">
-                Buy <span class="font-mono block text-sm">${inst.ask.toFixed(inst.digits)}</span>
+              <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="state.orderTicket.side='Buy'; openModal(renderTicketInner())" class="py-2.5 rounded-xl font-bold border ${m.side==='Buy' ? 'bg-bullBlue border-bullBlue text-white' : 'bg-[#131722] border-[#e2e8f0] text-gray-400'}">
+                Buy <span class="font-mono block text-sm">${formatLiveQuote(inst,'ask')}</span>
               </button>
             </div>
+            <div data-price-status="${inst.symbol}" class="text-[10px] text-center text-gray-500" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</div>
 
             ${m.mode === 'Pending' ? `
               <div>
@@ -866,12 +890,12 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             </div>
 
             <div class="flex justify-between text-[11px] text-gray-400 pt-1">
-              <span>Required margin: <strong data-ticket-required-margin class="text-white font-mono">${marginReq} USD</strong></span>
+              <span>Required margin: <strong data-ticket-required-margin class="text-white font-mono">${marginReq}${hasFreshQuote(inst)?' USD':''}</strong></span>
               <span>Free margin: <strong data-ticket-free-margin class="text-white font-mono">${formatMoney(getAccountMetrics().freeMargin)} USD</strong></span>
             </div>
             <div class="flex justify-between text-[10px] text-gray-500"><span>Contract size: ${Number(inst.contractSize||1).toLocaleString()} units</span><span>Leverage: ${acc.leverage}</span></div><div class="text-[10px] text-gray-500">Trading hours: ${bbIsCryptoSymbol(inst.symbol)?'24/7':'Mon–Fri 00:00–23:59 UTC; holidays excluded'}</div>
 
-            <button onclick="submitOrderExecution()" class="w-full py-3.5 rounded-xl font-bold text-sm text-white transition shadow-lg ${m.side==='Buy' ? 'bg-bullBlue hover:bg-bullYellowHover' : 'bg-bullRed hover:bg-red-600'}">
+            <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="submitOrderExecution()" class="w-full py-3.5 rounded-xl font-bold text-sm text-white transition shadow-lg ${m.side==='Buy' ? 'bg-bullBlue hover:bg-bullYellowHover' : 'bg-bullRed hover:bg-red-600'}">
               Confirm ${m.side} ${m.lots.toFixed(2)} lots
             </button>
           </div>
@@ -1096,7 +1120,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       pending.forEach(o=>{levels.push({price:o.targetPrice,color:'#F59E0B',dash:[3,3],label:'PENDING '+o.pendingType+' @ '+Number(o.targetPrice).toFixed(inst.digits)});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
       let minP=Math.min(...candles.map(c=>Number(c.low))),maxP=Math.max(...candles.map(c=>Number(c.high)));
       levels.forEach(v=>{minP=Math.min(minP,v.price);maxP=Math.max(maxP,v.price);});
-      if(inst.bid>0){minP=Math.min(minP,inst.bid);maxP=Math.max(maxP,inst.bid);}
+      if(hasFreshQuote(inst)){minP=Math.min(minP,inst.bid);maxP=Math.max(maxP,inst.bid);}
       let range=Math.max(maxP-minP,Math.abs(maxP)*0.00001,0.00001),pad=range*.08;
       minP-=pad;maxP+=pad;const baseMin=minP,baseMax=maxP;
       minP-=range*chartView.priceShift;maxP-=range*chartView.priceShift;
@@ -1114,7 +1138,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         ctx.font='10px JetBrains Mono,monospace';const label=level.label.slice(0,34);ctx.fillStyle=level.color;ctx.fillText(label,5,Math.max(11,Math.min(h-4,y-4)));ctx.restore();
       }
       levels.forEach(drawLevel);
-      if(inst.bid>0){const y=priceToY(inst.bid);ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#F87171';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#F87171';ctx.fillRect(chartW,y-9,70,18);ctx.fillStyle='#fff';ctx.font='bold 10px JetBrains Mono,monospace';ctx.fillText(inst.bid.toFixed(inst.digits),chartW+3,y+3);ctx.restore();}
+      if(hasFreshQuote(inst)){const y=priceToY(inst.bid);ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#F87171';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#F87171';ctx.fillRect(chartW,y-9,70,18);ctx.fillStyle='#fff';ctx.font='bold 10px JetBrains Mono,monospace';ctx.fillText(inst.bid.toFixed(inst.digits),chartW+3,y+3);ctx.restore();}
       ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-muted').trim()||'#9AAAC2';ctx.font='10px JetBrains Mono,monospace';
       for(let i=0;i<=6;i++){const p=maxP-(maxP-minP)*i/6;ctx.fillText(p.toFixed(inst.digits),chartW+3,h*i/6+3);}
     }
@@ -1142,12 +1166,12 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           </div>
 
           ${(acc.type==='Real' && acc.backendId ? `
-          <section class="rounded-2xl border border-blue-500/40 bg-[#101827] p-4 space-y-3">
-            <div class="flex items-center justify-between gap-3"><div><div class="text-sm font-extrabold text-white">BIGBULLS AI Auto-Trade</div><div class="text-[11px] text-slate-400 mt-1">This account only · Manual trading remains available</div></div>${window.renderAiAutoTradeSwitch('account-card')}</div>
-            <div class="grid grid-cols-2 gap-2 text-xs"><div class="rounded-xl bg-slate-900 p-2.5"><div class="text-slate-400">Trade risk limit</div><b class="text-white">Up to 3%* equity</b></div><div class="rounded-xl bg-slate-900 p-2.5"><div class="text-slate-400">Reward target</div><b class="text-white">2%–3% equity</b></div></div>
-            <div class="flex items-center justify-between gap-2"><label class="text-xs text-slate-300">Reward target</label><select id="bb-ai-reward-target" class="rounded-lg bg-slate-900 border border-slate-700 text-white text-xs p-2"><option value="2">2%</option><option value="2.5" selected>2.5%</option><option value="3">3%</option></select></div>
-            <p class="text-[10px] leading-relaxed text-slate-400">AI automation applies only to this selected account. Manual market orders, pending orders, SL/TP changes and closing positions stay available. *Platform risk limits may be stricter.</p>
-          </section>` : `<section class="rounded-2xl border border-slate-700 bg-[#101827] p-3 text-xs text-slate-300">AI Auto-Trade is available on eligible approved Real accounts. Manual trading is always available.</section>`)}
+          <section class="bb-ai-auto-card rounded-2xl border p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3"><div><div class="bb-ai-auto-title text-sm font-extrabold">BIGBULLS AI Auto-Trade</div><div class="bb-ai-auto-muted text-[11px] mt-1">This account only · Manual trading remains available</div></div>${window.renderAiAutoTradeSwitch('account-card')}</div>
+            <div class="grid grid-cols-2 gap-2 text-xs"><div class="bb-ai-auto-tile rounded-xl p-2.5"><div class="bb-ai-auto-muted">Trade risk limit</div><b class="bb-ai-auto-value">Up to 3%* equity</b></div><div class="bb-ai-auto-tile rounded-xl p-2.5"><div class="bb-ai-auto-muted">Reward target</div><b class="bb-ai-auto-value">2%–3% equity</b></div></div>
+            <div class="flex items-center justify-between gap-2"><label class="bb-ai-auto-muted text-xs">Reward target</label><select id="bb-ai-reward-target" class="bb-ai-auto-select rounded-lg border text-xs p-2"><option value="2">2%</option><option value="2.5" selected>2.5%</option><option value="3">3%</option></select></div>
+            <p class="bb-ai-auto-muted text-[10px] leading-relaxed">AI automation applies only to this selected account. Manual market orders, pending orders, SL/TP changes and closing positions stay available. *Platform risk limits may be stricter.</p>
+          </section>` : `<section class="bb-ai-auto-card rounded-2xl border p-3 text-xs"><div class="bb-ai-auto-title font-bold">BIGBULLS AI Auto-Trade</div><p class="bb-ai-auto-muted mt-1">Available on eligible approved Real accounts. Manual trading is always available.</p></section>`)}
           <!-- Active Account Summary Card -->
           <div class="bg-[#ffffff] border border-[#e2e8f0] rounded-3xl p-4 space-y-4">
             <div class="flex items-center justify-between">
@@ -1224,7 +1248,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                         </div>
                         <div class="text-right">
                           <div data-order-pl="${o.id}" class="font-mono font-bold text-sm ${pl>=0?'text-bullGreen':'text-bullRed'}">${pl>=0?'+':''}${formatMoney(pl)} USD</div>
-                          <div data-order-curr="${o.id}" class="text-xs font-mono text-gray-400 mt-0.5">${(o.side==='Buy'?inst.bid:inst.ask).toFixed(inst.digits)}</div>
+                          <div data-order-curr="${o.id}" class="text-xs font-mono text-gray-400 mt-0.5">${formatLiveQuote(inst,o.side==='Buy'?'bid':'ask')}</div>
                           <div class="flex gap-1.5 mt-2 justify-end"><button onclick="event.stopPropagation();openModifyPositionModal('${o.backendTradeId||o.id}')" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px] font-bold">Modify</button><button onclick="event.stopPropagation();executeCloseOrder('${o.backendTradeId||o.id}',false,'Closed manually')" class="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold">Close</button></div>
                         </div>
                       </div>
@@ -1239,7 +1263,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                         <div onclick="openSymbolChart('${sym}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3 text-center cursor-pointer transition">
                           <div class="text-xs font-bold text-white">${sym}</div>
                           <div class="w-8 h-8 rounded-full mx-auto my-2 flex items-center justify-center text-xs font-extrabold text-white" style="background:${item.iconBg}">${item.iconText}</div>
-                          <div data-bid="${sym}" class="font-mono font-bold text-xs text-white">${item.bid.toFixed(item.digits)}</div>
+                          <div data-bid="${sym}" class="font-mono font-bold text-xs text-white">${formatLiveQuote(item,'bid')}</div>
+                          <div data-price-status="${sym}" class="text-[9px] text-gray-500 mt-0.5" ${hasFreshQuote(item)?'hidden':''}>Price unavailable</div>
                           <div class="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${item.change>=0?'bg-bullGreen/15 text-bullGreen':'bg-bullRed/15 text-bullRed'}">${item.change>=0?'↑':'↓'} ${Math.abs(item.change)}%</div>
                         </div>
                       `;
@@ -1324,9 +1349,10 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                 `).join('')}
               </div>
               <div class="grid grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 relative items-stretch">
-                <button onclick="bbQuickMarketOrder('Sell')" class="min-w-0 py-2.5 rounded-xl bg-bullRed hover:bg-red-600 text-white text-center shadow">
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Sell')" class="min-w-0 py-2.5 rounded-xl bg-bullRed hover:bg-red-600 text-white text-center shadow">
                   <div class="text-[11px] font-semibold opacity-90">Sell</div>
-                  <div data-bid="${inst.symbol}" class="font-mono font-bold text-sm">${inst.bid.toFixed(inst.digits)}</div>
+                  <div data-bid="${inst.symbol}" class="font-mono font-bold text-sm">${formatLiveQuote(inst,'bid')}</div>
+                  <div data-price-status="${inst.symbol}" class="text-[9px] font-normal" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</div>
                 </button>
                 <div class="flex flex-col justify-center items-center rounded-xl border border-slate-600 bg-[#202633] px-1 py-1 text-[10px] text-slate-300 font-semibold">LOT
                   <div class="flex items-center gap-1 w-full">
@@ -1335,9 +1361,10 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                     <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-6 h-7 rounded-md bg-slate-700 text-white text-base font-bold">+</button>
                   </div>
                 </div>
-                <button onclick="bbQuickMarketOrder('Buy')" class="min-w-0 py-2.5 rounded-xl bg-bullBlue hover:bg-blue-600 text-white text-center shadow">
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Buy')" class="min-w-0 py-2.5 rounded-xl bg-bullBlue hover:bg-blue-600 text-white text-center shadow">
                   <div class="text-[11px] font-semibold opacity-90">Buy</div>
-                  <div data-ask="${inst.symbol}" class="font-mono font-bold text-sm">${inst.ask.toFixed(inst.digits)}</div>
+                  <div data-ask="${inst.symbol}" class="font-mono font-bold text-sm">${formatLiveQuote(inst,'ask')}</div>
+                  <div data-price-status="${inst.symbol}" class="text-[9px] font-normal" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</div>
                 </button>
               </div>
             </div>
@@ -1374,7 +1401,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   </div>
                 </div>
                 <div class="text-right">
-                  <div data-bid="${item.symbol}" class="font-mono font-bold text-sm text-white">${item.bid.toFixed(item.digits)}</div>
+                  <div data-bid="${item.symbol}" class="font-mono font-bold text-sm text-white">${formatLiveQuote(item,'bid')}</div>
+                  <div data-price-status="${item.symbol}" class="text-[9px] text-gray-500" ${hasFreshQuote(item)?'hidden':''}>Price unavailable</div>
                   <div class="text-[11px] font-bold ${item.change>=0?'text-bullGreen':'text-bullRed'}">${item.change>=0?'↑':'↓'} ${Math.abs(item.change)}%</div>
                 </div>
               </div>
@@ -1597,10 +1625,10 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   ${inst.name} · ${state.timeframe}
                 </span>
                 <span class="hidden lg:inline font-mono text-[11px] text-gray-400">
-                  O <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.open.toFixed(inst.digits)}</span>
-                  H <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.high.toFixed(inst.digits)}</span>
-                  L <span class="text-bullRed">${inst.candles[inst.candles.length-1]?.low.toFixed(inst.digits)}</span>
-                  C <span class="text-white">${inst.bid.toFixed(inst.digits)}</span>
+                  O <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.open?.toFixed(inst.digits)||'-'}</span>
+                  H <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.high?.toFixed(inst.digits)||'-'}</span>
+                  L <span class="text-bullRed">${inst.candles[inst.candles.length-1]?.low?.toFixed(inst.digits)||'-'}</span>
+                  C <span data-current-close="${inst.symbol}" class="text-white">${formatLiveQuote(inst,'bid')}</span>
                 </span>
               </div>
 
@@ -1609,19 +1637,20 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                 <span data-live-pl class="font-mono text-xs font-bold mr-2 ${m.floatingPL >= 0 ? 'text-bullGreen' : 'text-bullRed'}">
                   ${m.floatingPL >= 0 ? '+' : ''}${formatMoney(m.floatingPL)} USD
                 </span>
-                <button onclick="bbQuickMarketOrder('Sell')" class="bg-bullRed hover:bg-red-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Sell')" aria-label="Sell ${formatLiveQuote(inst,'bid')}" title="${hasFreshQuote(inst)?'':'Price unavailable'}" class="bg-bullRed hover:bg-red-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Sell</span>
-                  <span data-bid="${inst.symbol}">${inst.bid.toFixed(inst.digits)}</span>
+                  <span data-bid="${inst.symbol}">${formatLiveQuote(inst,'bid')}</span>
                 </button>
                 <div class="flex items-center gap-1 rounded-md border border-slate-600 bg-[#202633] px-1.5 py-1 text-[10px] text-slate-300 font-semibold">LOT
                   <button type="button" aria-label="Decrease lot size" onclick="bbAdjustTerminalLot(-0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">−</button>
                   <input aria-label="Lot size" data-bb-lot-input type="number" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=Math.max(0.01,Math.min(100,Number(this.value)||0.01))" class="w-12 bg-transparent text-center text-white font-mono text-xs font-bold outline-none" />
                   <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">+</button>
                 </div>
-                <span class="text-[10px] font-mono text-gray-400 px-1">${inst.spread}</span>
-                <button onclick="bbQuickMarketOrder('Buy')" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
+                <span data-spread="${inst.symbol}" class="text-[10px] font-mono text-gray-400 px-1">${hasFreshQuote(inst)?inst.spread:'-'}</span>
+                <span data-price-status="${inst.symbol}" class="text-[9px] text-gray-500 whitespace-nowrap" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</span>
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Buy')" aria-label="Buy ${formatLiveQuote(inst,'ask')}" title="${hasFreshQuote(inst)?'':'Price unavailable'}" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Buy</span>
-                  <span data-ask="${inst.symbol}">${inst.ask.toFixed(inst.digits)}</span>
+                  <span data-ask="${inst.symbol}">${formatLiveQuote(inst,'ask')}</span>
                 </button>
               </div>
             </div>
@@ -1732,7 +1761,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                               <td class="py-1.5 font-sans font-bold ${o.side==='Buy' ? 'text-bullBlue' : 'text-bullRed'}">● ${o.side}</td>
                               <td class="py-1.5 text-white">${o.lots.toFixed(2)}</td>
                               <td class="py-1.5 text-gray-300">${o.openPrice.toFixed(item.digits)}</td>
-                              <td data-order-curr="${o.id}" class="py-1.5 text-white">${curr.toFixed(item.digits)}</td>
+                              <td data-order-curr="${o.id}" title="${hasFreshQuote(item)?'':'Price unavailable'}" class="py-1.5 text-white">${formatLiveQuote(item,o.side==='Buy'?'bid':'ask')}</td>
                               <td class="py-1.5 text-gray-400">${o.sl || '--'} / ${o.tp || '--'}</td>
                               <td data-order-pl="${o.id}" class="py-1.5 text-right font-bold ${pl >= 0 ? 'text-bullGreen' : 'text-bullRed'}">${pl >= 0 ? '+' : ''}${formatMoney(pl)}</td>
                               <td class="py-1.5 text-right">
@@ -1811,7 +1840,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function renderApp() {
       const stage = document.getElementById('appStage');
       // Preserve all application state; only switch the presentation at the 768px breakpoint.
-      state.viewportMode = window.innerWidth < 768 ? 'mobile' : 'desktop';
+      state.viewportMode = getTerminalViewportWidth() < 768 ? 'mobile' : 'desktop';
 
       if (state.viewportMode === 'desktop') {
         stage.innerHTML = renderDesktopWorkspace();
@@ -1914,9 +1943,17 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       window.addEventListener('touchend', onEnd);
     }
 
-    let lastResponsiveMode = window.innerWidth < 768 ? 'mobile' : 'desktop';
+    function getTerminalViewportWidth() {
+      const layoutWidth=Number(window.innerWidth)||0;
+      const deviceWidth=Number(window.screen?.width)||layoutWidth;
+      const coarsePointer=!!window.matchMedia?.('(pointer: coarse)').matches;
+      const visualWidth=Number(window.visualViewport?.width)||layoutWidth;
+      const physicalViewportWidth=Math.min(layoutWidth||deviceWidth,deviceWidth||layoutWidth,visualWidth||layoutWidth);
+      return coarsePointer?Math.min(physicalViewportWidth,deviceWidth):physicalViewportWidth;
+    }
+    let lastResponsiveMode = getTerminalViewportWidth() < 768 ? 'mobile' : 'desktop';
     function syncResponsiveLayout() {
-      const nextMode = window.innerWidth < 768 ? 'mobile' : 'desktop';
+      const nextMode = getTerminalViewportWidth() < 768 ? 'mobile' : 'desktop';
       if (nextMode !== lastResponsiveMode) {
         lastResponsiveMode = nextMode;
         state.viewportMode = nextMode;
@@ -1927,6 +1964,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     }
     window.addEventListener('resize', syncResponsiveLayout, { passive: true });
     window.addEventListener('orientationchange', syncResponsiveLayout, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncResponsiveLayout, { passive: true });
 
     window.onload = function() {};
   </script>
@@ -1991,6 +2029,11 @@ const TF_SECONDS={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d
 let chartPaintQueued=false;
 function queueChartPaint(){if(chartPaintQueued)return;chartPaintQueued=true;const paint=()=>{chartPaintQueued=false;try{drawChartCanvas();updateLiveDOMElements();}catch(e){console.error('[BIGBULLS chart] repaint failed:',e);}};if(typeof requestAnimationFrame==='function')requestAnimationFrame(paint);else setTimeout(paint,16);}
 window.queueChartPaint=queueChartPaint;
+const bbChartThemeMedia=window.matchMedia('(prefers-color-scheme: dark)');
+const bbRepaintForTheme=()=>queueChartPaint();
+if(bbChartThemeMedia.addEventListener)bbChartThemeMedia.addEventListener('change',bbRepaintForTheme);
+else if(bbChartThemeMedia.addListener)bbChartThemeMedia.addListener(bbRepaintForTheme);
+window.addEventListener('bb:device-theme-change',bbRepaintForTheme);
 function updateCandleFromTick(symbol,bid,stamp=Date.now()){
  const inst=state.instruments[symbol];if(!inst||!(bid>0))return;
  const raw=Number(stamp),parsed=Number.isFinite(raw)?raw:(Date.parse(stamp)/1000),epoch=Number.isFinite(parsed)?(parsed>1e12?parsed/1000:parsed):Date.now()/1000;
@@ -2007,9 +2050,9 @@ let localTickTimer=null;
 function stopLocalSimulation(){if(localTickTimer){clearInterval(localTickTimer);localTickTimer=null;}document.getElementById('bb-local-sim-banner')?.remove();updateLiveDOMElements();}
 function startLocalSimulation(){
  if(localTickTimer){clearInterval(localTickTimer);localTickTimer=null;}
- const hasLiveQuote=Object.values(state.instruments).some(inst=>Number(inst.bid)>0&&Number(inst.ask)>=Number(inst.bid));
- if(hasLiveQuote){document.getElementById('bb-local-sim-banner')?.remove();return;}
- Object.values(state.instruments).forEach(inst=>{inst.bid=0;inst.ask=0;inst.candles=[];});
+ const hasLiveQuote=Object.values(state.instruments).some(inst=>hasFreshQuote(inst));
+ if(hasLiveQuote){Object.values(state.instruments).forEach(inst=>{if(!hasFreshQuote(inst)){inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;}});document.getElementById('bb-local-sim-banner')?.remove();updateLiveDOMElements();return;}
+ Object.values(state.instruments).forEach(inst=>{inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;inst.candles=[];});
  let banner=document.getElementById('bb-local-sim-banner');
  if(!banner){
   banner=document.createElement('div');banner.id='bb-local-sim-banner';
@@ -2102,8 +2145,8 @@ function filterMarketWatch(value){
   row.style.display=matchesText&&matchesCategory?'':'none';
  });
 }
-function applyQuote(s,p){const i=state.instruments[s];if(!i||!(Number(p)>0))return;i.bid=Number(p);i.ask=Number((i.bid+Number(i.spread||0)).toFixed(i.digits));}
-function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
+function applyQuote(s,p){/* A single reference/mid price is not an executable two-sided quote. Keep the last bid/ask untouched; display and order eligibility are controlled only by fresh authenticated bid/ask updates. */return;}
+function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.spread=Number((ask-bid).toFixed(i.digits));i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
 let bbookRealtimeChannel=null,bbookRealtimeRetryTimer=null,bbookRealtimeStarting=false;
 async function startBbookRealtime(c){
  if(bbookRealtimeStarting)return;
@@ -2157,7 +2200,7 @@ function handleBiQuoteTick(tick){
  if(real&&Number.isFinite(inst.brokerSpreadBps)){
   const half=inst.brokerSpreadBps/20000;bid=mid*(1-half);ask=mid*(1+half);
  }
- if(bid>0&&ask>=bid){inst.bid=bid;inst.ask=ask;inst.quoteReceivedAt=Date.now();lastBiQuoteTickAt=inst.quoteReceivedAt;updateCandleFromTick(ui,mid,tick.timestamp||Date.now());}
+ if(bid>0&&ask>=bid){inst.bid=bid;inst.ask=ask;inst.spread=Number((ask-bid).toFixed(inst.digits));inst.quoteReceivedAt=Date.now();lastBiQuoteTickAt=inst.quoteReceivedAt;updateCandleFromTick(ui,mid,tick.timestamp||Date.now());}
  updateLiveDOMElements();
 }
 async function startBiQuoteRealtime(){
@@ -2262,7 +2305,7 @@ async function candles(){
  if(request!==candleEpoch||s!==state.selectedSymbol||tf!==state.timeframe)return;
  const rows=(d.candles||[]).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter(c=>Number.isFinite(c.time)&&[c.open,c.high,c.low,c.close].every(Number.isFinite));
  if(!rows.length)throw new Error('BiQuote returned no candles for '+s+' ('+tf+').');
- i.candles=rows;candleCache.set(cacheKey,rows.map(c=>({...c})));if(!i.bid)applyQuote(s,d.price||rows[rows.length-1].close);drawChartCanvas();updateLiveDOMElements();
+ i.candles=rows;candleCache.set(cacheKey,rows.map(c=>({...c})));drawChartCanvas();updateLiveDOMElements();
 }
 function mapTrade(t,n,accountId){const s=mapSymbol(t.symbol);if(!s)return null;const open=String(t.status).toUpperCase()==='OPEN',tm=v=>v?new Date(v).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';return{id:n+1,backendTradeId:t.id,accountId,symbol:s,side:String(t.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(t.quantity),openPrice:Number(t.entry_price),sl:t.stop_loss==null?'':String(t.stop_loss),tp:t.take_profit==null?'':String(t.take_profit),openTime:tm(t.opened_at),closeTime:t.closed_at?new Date(t.closed_at).toLocaleString():'',closePrice:t.exit_price==null?Number(t.mark_price||t.entry_price):Number(t.exit_price),realizedPL:Number(t.realized_pnl||0),floatingPL:Number(t.floating_pnl??t.unrealized_pnl??0),status:open?'open':'closed'};}
 async function refresh(silent=true){
@@ -2342,7 +2385,7 @@ window.bbPlaceMarketOrder = async function place(){
  if(!a.backendId||a.status!=='approved'){notify('Account approval required','Only approved Client Area trading accounts can place orders.','error');return;}
  if(!session){notify('Login required','Sign in to your client account before trading.','error');return;}
  const symbol=PAPER[s],quantity=Number(m.lots),sl=m.sl===''||m.sl==null?null:Number(m.sl),tp=m.tp===''||m.tp==null?null:Number(m.tp);
- const liveQuote=state.instruments[s];if(!liveQuote||!(Number(liveQuote.bid)>0)||!(Number(liveQuote.ask)>=Number(liveQuote.bid))||!liveQuote.quoteReceivedAt||Date.now()-liveQuote.quoteReceivedAt>12000){notify('Live feed unavailable','No fresh live quote received in the last 12 seconds. Reconnecting to the market feed; no stale-price order was sent.','error');void refreshSelectedQuote();return;}
+ const liveQuote=state.instruments[s];if(!hasFreshQuote(liveQuote)){notify('Live feed unavailable','No fresh live quote received in the last 12 seconds. Reconnecting to the market feed; no stale-price order was sent.','error');void refreshSelectedQuote();return;}
  if(!symbol){notify('Instrument unavailable','This instrument is not enabled by the connected execution service.','error');return;}
  if(!(quantity>0)||!Number.isFinite(quantity)){notify('Invalid lot size','Enter a valid lot size.','error');return;}
  if(sl!==null&&(!(sl>0)||!Number.isFinite(sl))){notify('Invalid Stop Loss','Enter a valid Stop Loss or leave it empty.','error');return;}
@@ -2710,7 +2753,7 @@ function bbStartBackgroundLoops(c){
  // Keep the streaming connection alive; retry startup if the SignalR library or network was late.
  setInterval(()=>{if(document.hidden)return;const connected=!!(biQuoteConnection&&window.signalR?.HubConnectionState?.Connected===biQuoteConnection.state);if(!connected)startBiQuoteRealtime().catch(e=>console.warn('BiQuote stream retry:',e));},5000);
  // One-second safety poll only when the selected instrument has not received a recent stream tick.
- setInterval(()=>{if(document.hidden)return;const activeQuote=state.instruments[state.selectedSymbol]?.quoteReceivedAt||0;if(!activeQuote||Date.now()-activeQuote>1500)void refreshSelectedQuote();if(state.activeTab==='trade'&&(state.viewportMode==='desktop'||state.tradeSubView==='chart')){if(!state.instruments[state.selectedSymbol]?.candles?.length)candles().catch(e=>console.warn('Chart refresh:',e.message));}},1000);
+ setInterval(()=>{if(document.hidden)return;updateLiveDOMElements();const activeQuote=state.instruments[state.selectedSymbol]?.quoteReceivedAt||0;if(!activeQuote||Date.now()-activeQuote>1500)void refreshSelectedQuote();if(state.activeTab==='trade'&&(state.viewportMode==='desktop'||state.tradeSubView==='chart')){if(!state.instruments[state.selectedSymbol]?.candles?.length)candles().catch(e=>console.warn('Chart refresh:',e.message));}},1000);
  setInterval(async()=>{if(document.hidden||busy)return;try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);await window.bbLoadAiAutoTradeSetting();}catch(e){console.warn('Account balance refresh:',e);}},5000);
 }
 async function start(){

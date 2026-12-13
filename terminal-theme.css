@@ -69,3 +69,12 @@ html,body,#appStage,.mobile-shell{
 #bb-auth-boot .bb-auth-spinner{border-color:var(--bb-terminal-border)!important;border-top-color:var(--bb-terminal-blue)!important}
 #bb-terminal-runtime-error{background:#130d10!important;color:#fecaca!important;border-color:#ef4444!important}
 @media(min-width:768px){.mobile-shell{border-radius:0!important}}
+/* Step 1 terminal bug fixes: theme-aware AI card and readable solid action buttons */
+#appStage .bb-ai-auto-card{background:var(--bb-terminal-panel)!important;border-color:var(--bb-terminal-border)!important;color:var(--bb-terminal-ink)!important}
+#appStage .bb-ai-auto-title,#appStage .bb-ai-auto-value{color:var(--bb-terminal-ink)!important}
+#appStage .bb-ai-auto-muted{color:var(--bb-terminal-muted)!important}
+#appStage .bb-ai-auto-tile{background:var(--bb-terminal-surface)!important;border:1px solid var(--bb-terminal-border)!important}
+#appStage .bb-ai-auto-select{background:var(--bb-terminal-input)!important;border-color:var(--bb-terminal-border)!important;color:var(--bb-terminal-ink)!important}
+#appStage button[class*="bg-bullBlue"],#appStage button[class*="bg-bullRed"],#appStage button[class*="bg-bullGreen"],#appStage button[class*="bg-blue-"],#appStage button[class*="bg-red-"],#appStage button[class*="bg-rose-"],#appStage button[class*="bg-green-"],#appStage button[class*="bg-emerald-"]{color:#FFFFFF!important}
+#appStage button[class*="bg-bullBlue"] *,#appStage button[class*="bg-bullRed"] *,#appStage button[class*="bg-bullGreen"] *,#appStage button[class*="bg-blue-"] *,#appStage button[class*="bg-red-"] *,#appStage button[class*="bg-rose-"] *,#appStage button[class*="bg-green-"] *,#appStage button[class*="bg-emerald-"] *{color:#FFFFFF!important}
+#appStage button[data-requires-live-quote]:disabled{opacity:.48!important;cursor:not-allowed!important;filter:saturate(.65)}
