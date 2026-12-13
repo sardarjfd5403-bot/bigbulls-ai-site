@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { normalizeStopOutThreshold, shouldContinueStopOut, shouldFinalizeStopOut, shouldTriggerStopOut } from "../_shared/risk.ts";
+import { calculateEquity, calculateMarginLevel, calculatePositionPnl } from "../_shared/money.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://bigbullsglobalmarket.is-an.ai",
@@ -144,9 +145,11 @@ Deno.serve(async (req: Request) => {
       const q = quotes[positionSymbol];
       if (!q) continue;
       const exit = p.side === "BUY" ? q.bid : q.ask;
-      let floating = (p.side === "BUY" ? exit-Number(p.entry_price) : Number(p.entry_price)-exit)
-        * Number(p.quantity) * Number(p.contract_size);
-      if (p.symbol === "USDJPY" && exit > 0) floating /= exit;
+      const floating = calculatePositionPnl({
+        side:p.side,entryPrice:Number(p.entry_price),exitPrice:exit,
+        quantity:Number(p.quantity),contractSize:Number(p.contract_size),
+        conversionRate:p.symbol==="USDJPY"?exit:1
+      });
       const hitSl = p.stop_loss != null && (p.side === "BUY" ? exit <= Number(p.stop_loss) : exit >= Number(p.stop_loss));
       const hitTp = p.take_profit != null && (p.side === "BUY" ? exit >= Number(p.take_profit) : exit <= Number(p.take_profit));
       if (hitSl || hitTp) {
@@ -179,8 +182,8 @@ Deno.serve(async (req: Request) => {
         const accountPositions = remaining.filter((p:any)=>p.account_id===account.id);
         const floating = accountPositions.reduce((n:number,p:any)=>n+Number(p.floating_pnl||0),0);
         const margin = accountPositions.reduce((n:number,p:any)=>n+Number(p.margin_used||0),0);
-        const equity = Number(account.balance||0)+Number(account.credit_bonus||0)+floating;
-        const level = margin>0 ? equity/margin*100 : 0;
+        const equity = calculateEquity(Number(account.balance||0),Number(account.credit_bonus||0),floating);
+        const level = calculateMarginLevel(equity,margin);
         if (margin>0 && level<=Number(settings.margin_call_level_pct||100)) marginCalls.push(account.id);
         const stopOutThreshold = normalizeStopOutThreshold(settings.stop_out_level_pct);
         const stopOutTriggered = shouldTriggerStopOut({
@@ -256,7 +259,10 @@ Deno.serve(async (req: Request) => {
       const q = quotes[symbol];
       if (!q || !(Number(q.mid)>0)) continue;
       const mid = Number(q.mid), side = String(trade.side).toUpperCase(), qty = Number(trade.quantity);
-      const floating = (side==="BUY" ? mid-Number(trade.entry_price) : Number(trade.entry_price)-mid) * qty * paperContract(symbol);
+      const floating = calculatePositionPnl({
+        side:side as "BUY"|"SELL",entryPrice:Number(trade.entry_price),exitPrice:mid,
+        quantity:qty,contractSize:paperContract(symbol)
+      });
       const sl = trade.stop_loss==null ? null : Number(trade.stop_loss);
       const tp = trade.take_profit==null ? null : Number(trade.take_profit);
       const hitSl = sl!=null && sl>0 && (side==="BUY" ? mid<=sl : mid>=sl);
@@ -292,7 +298,7 @@ Deno.serve(async (req: Request) => {
         const positions = demoRemaining.filter((t:any)=>t.paper_account_id===ledger.id);
         if (!positions.length || !positions.every((t:any)=>demoFreshIds.has(String(t.id)))) continue;
         const floating = positions.reduce((n:number,t:any)=>n+Number(t.unrealized_pnl||0),0);
-        const equity = Number(ledger.virtual_balance||0)+floating;
+        const equity = calculateEquity(Number(ledger.virtual_balance||0),0,floating);
         if (equity > 0) continue;
         // Stop out the entire Demo account only when account equity has reached zero.
         for (const trade of [...positions].sort((a:any,b:any)=>Number(a.unrealized_pnl)-Number(b.unrealized_pnl))) {
