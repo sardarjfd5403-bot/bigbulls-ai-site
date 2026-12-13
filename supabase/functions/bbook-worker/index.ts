@@ -1,4 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
+import { normalizeStopOutThreshold, shouldContinueStopOut, shouldFinalizeStopOut, shouldTriggerStopOut } from "../_shared/risk.ts";
+import { calculateEquity, calculateMarginLevel, calculatePositionPnl } from "../_shared/money.ts";
+import { shouldTriggerPendingOrder } from "../_shared/pending.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://bigbullsglobalmarket.is-an.ai",
@@ -53,8 +56,12 @@ async function getQuote(symbol: string, settings: any, url: string, anon: string
       signal: AbortSignal.timeout(12000),
     });
     if (!r.ok) throw new Error("Market reference feed unavailable (" + r.status + ")");
-    mid = Number((await r.json()).price);
-    provider = "Twelve Data Indicative Reference";
+    const quote = await r.json();
+    if (quote.available === false || quote.fallback === true || quote.stale === true || quote.marketState === "closed") {
+      throw new Error("Fresh live market quote unavailable; stop-out marking paused rather than using a cached or closed-market price.");
+    }
+    mid = Number(quote.price);
+    provider = "BiQuote Live Reference";
   }
   if (!(mid > 0) || !Number.isFinite(mid)) throw new Error("Invalid reference price for " + symbol);
   const spreads = settings.spread_bps || {};
@@ -139,9 +146,11 @@ Deno.serve(async (req: Request) => {
       const q = quotes[positionSymbol];
       if (!q) continue;
       const exit = p.side === "BUY" ? q.bid : q.ask;
-      let floating = (p.side === "BUY" ? exit-Number(p.entry_price) : Number(p.entry_price)-exit)
-        * Number(p.quantity) * Number(p.contract_size);
-      if (p.symbol === "USDJPY" && exit > 0) floating /= exit;
+      const floating = calculatePositionPnl({
+        side:p.side,entryPrice:Number(p.entry_price),exitPrice:exit,
+        quantity:Number(p.quantity),contractSize:Number(p.contract_size),
+        conversionRate:p.symbol==="USDJPY"?exit:1
+      });
       const hitSl = p.stop_loss != null && (p.side === "BUY" ? exit <= Number(p.stop_loss) : exit >= Number(p.stop_loss));
       const hitTp = p.take_profit != null && (p.side === "BUY" ? exit >= Number(p.take_profit) : exit <= Number(p.take_profit));
       if (hitSl || hitTp) {
@@ -174,15 +183,20 @@ Deno.serve(async (req: Request) => {
         const accountPositions = remaining.filter((p:any)=>p.account_id===account.id);
         const floating = accountPositions.reduce((n:number,p:any)=>n+Number(p.floating_pnl||0),0);
         const margin = accountPositions.reduce((n:number,p:any)=>n+Number(p.margin_used||0),0);
-        const equity = Number(account.balance||0)+Number(account.credit_bonus||0)+floating;
-        const level = margin>0 ? equity/margin*100 : 0;
+        const equity = calculateEquity(Number(account.balance||0),Number(account.credit_bonus||0),floating);
+        const level = calculateMarginLevel(equity,margin);
         if (margin>0 && level<=Number(settings.margin_call_level_pct||100)) marginCalls.push(account.id);
-        const stopOutTriggered = accountPositions.length > 0 && equity <= 0;
+        const stopOutThreshold = normalizeStopOutThreshold(settings.stop_out_level_pct);
+        const stopOutTriggered = shouldTriggerStopOut({
+          positionCount:accountPositions.length,margin,equity,marginLevel:level,threshold:stopOutThreshold
+        });
         if (stopOutTriggered) {
           let currentLevel = level;
           let currentMargin = margin;
+          let currentEquity = equity;
+          let stopOutActive = true;
           for (const p of [...accountPositions].sort((a:any,b:any)=>Number(a.floating_pnl)-Number(b.floating_pnl))) {
-            if (!stopOutTriggered) break;
+            if (!stopOutActive) break;
             const symbol = normalize(p.symbol);
             if (!isMarketOpen(symbol)) continue;
             let q = quotes[symbol];
@@ -208,10 +222,16 @@ Deno.serve(async (req: Request) => {
             if (positionsAfterError) throw positionsAfterError;
             currentMargin = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.margin_used||0),0);
             const currentFloating = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.floating_pnl||0),0);
-            const currentEquity = Number(accountAfter.balance||0)+Number(accountAfter.credit_bonus||0)+currentFloating;
-            currentLevel = currentMargin>0 ? currentEquity/currentMargin*100 : 0;
+            currentEquity = Number(accountAfter.balance||0)+Number(accountAfter.credit_bonus||0)+currentFloating;
+            currentLevel = calculateMarginLevel(currentEquity,currentMargin);
+            stopOutActive = shouldContinueStopOut({
+              positionCount:positionsAfter?.length||0,margin:currentMargin,equity:currentEquity,
+              marginLevel:currentLevel,threshold:stopOutThreshold
+            });
           }
-          if (stopOutTriggered) {
+          // Only zero-wash after all positions are closed AND equity is still non-positive.
+          // A percentage-triggered liquidation that restores margin level must retain the client's balance.
+          if (shouldFinalizeStopOut(currentMargin,currentEquity)) {
             const finalized = await db.rpc("bb_bbook_finalize_stopout_account",{p_account_id:account.id});
             if (finalized.error) errors.push("Stop-out finalize " + account.id + ": " + finalized.error.message);
             else if (!finalized.data?.ok) errors.push("Stop-out finalize " + account.id + ": " + (finalized.data?.reason || "not finalized"));
@@ -223,16 +243,40 @@ Deno.serve(async (req: Request) => {
 
     // DEMO paper positions are persisted in the same Supabase ledger used by the APK and web terminal.
     // This 15-second server worker keeps them marked while clients are offline and enforces equity-zero stop-out.
-    const { data:demoRows, error:demoRowsError } = await db.from("bb_paper_execution_trades")
-      .select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000);
+    const [{ data:demoRows, error:demoRowsError },{ data:demoPendingRows, error:demoPendingError }] = await Promise.all([
+      db.from("bb_paper_execution_trades").select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000),
+      db.from("bb_execution_pending_orders").select("*").eq("account_mode","demo").eq("status","PENDING").order("created_at",{ascending:true}).limit(5000)
+    ]);
     if (demoRowsError) throw demoRowsError;
+    if (demoPendingError) throw demoPendingError;
     const demoOpen = demoRows || [];
-    const demoSymbols = [...new Set(demoOpen.map((t:any)=>normalize(t.symbol)).filter((s:string)=>isMarketOpen(s)))];
+    const demoPending = demoPendingRows || [];
+    const demoSymbols = [...new Set([...demoOpen,...demoPending].map((t:any)=>normalize(t.symbol)).filter((s:string)=>isMarketOpen(s)))];
     await Promise.all(demoSymbols.map(async (symbol) => {
       if (quotes[symbol]) return;
       try { quotes[symbol] = await getQuote(symbol,settings,url,anon); }
       catch (error) { errors.push("Demo quote " + symbol + ": " + (error instanceof Error ? error.message : "quote error")); }
     }));
+    // Demo pending orders are filled atomically by a service-role-only RPC:
+    // the row lock, paper trade creation and status transition share one transaction.
+    for (const order of demoPending) {
+      const symbol=normalize(order.symbol);
+      if(!isMarketOpen(symbol))continue;
+      const q=quotes[symbol];
+      if(!q||!(Number(q.bid)>0)||!(Number(q.ask)>0))continue;
+      const side=String(order.side).toUpperCase() as "BUY"|"SELL",type=String(order.order_type).toUpperCase() as "BUY_LIMIT"|"SELL_LIMIT"|"BUY_STOP"|"SELL_STOP";
+      const hit=shouldTriggerPendingOrder(type,side,Number(q.bid),Number(q.ask),Number(order.target_price));
+      if(!hit)continue;
+      const c=paperCosts(symbol,side,Number(order.quantity),Number(q.mid));
+      const result=await db.rpc("bb_paper_trigger_pending_order",{
+        p_order_id:order.id,p_fill_price:c.fill,p_spread_cost:c.spread_cost,
+        p_commission:c.commission,p_slippage:c.slippage
+      });
+      if(result.error){errors.push("Demo pending "+order.id+": "+result.error.message);continue;}
+      if(result.data?.status==="FILLED"){pendingFilled++;processed++;}
+      else if(result.data?.status==="REJECTED"){pendingRejected++;errors.push("Demo pending "+order.id+": "+(result.data.error||"Order rejected"));}
+    }
+
     const demoFreshIds = new Set<string>();
     for (const trade of demoOpen) {
       const symbol = normalize(trade.symbol);
@@ -240,7 +284,10 @@ Deno.serve(async (req: Request) => {
       const q = quotes[symbol];
       if (!q || !(Number(q.mid)>0)) continue;
       const mid = Number(q.mid), side = String(trade.side).toUpperCase(), qty = Number(trade.quantity);
-      const floating = (side==="BUY" ? mid-Number(trade.entry_price) : Number(trade.entry_price)-mid) * qty * paperContract(symbol);
+      const floating = calculatePositionPnl({
+        side:side as "BUY"|"SELL",entryPrice:Number(trade.entry_price),exitPrice:mid,
+        quantity:qty,contractSize:paperContract(symbol)
+      });
       const sl = trade.stop_loss==null ? null : Number(trade.stop_loss);
       const tp = trade.take_profit==null ? null : Number(trade.take_profit);
       const hitSl = sl!=null && sl>0 && (side==="BUY" ? mid<=sl : mid>=sl);
@@ -276,7 +323,7 @@ Deno.serve(async (req: Request) => {
         const positions = demoRemaining.filter((t:any)=>t.paper_account_id===ledger.id);
         if (!positions.length || !positions.every((t:any)=>demoFreshIds.has(String(t.id)))) continue;
         const floating = positions.reduce((n:number,t:any)=>n+Number(t.unrealized_pnl||0),0);
-        const equity = Number(ledger.virtual_balance||0)+floating;
+        const equity = calculateEquity(Number(ledger.virtual_balance||0),0,floating);
         if (equity > 0) continue;
         // Stop out the entire Demo account only when account equity has reached zero.
         for (const trade of [...positions].sort((a:any,b:any)=>Number(a.unrealized_pnl)-Number(b.unrealized_pnl))) {

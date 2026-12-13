@@ -1,0 +1,33 @@
+name: Terminal visual checks
+on:
+  push:
+    branches:
+      - terminal/step3-responsive-terminal
+      - delivery/full-platform
+  pull_request:
+    branches:
+      - main
+jobs:
+  visual-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Serve repository
+        run: |
+          python3 -m http.server 4173 --directory . >/tmp/bb-http.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/terminal.html >/dev/null && break || sleep 1; done
+      - name: Test 360, 390, 768 and 1366 px in light and dark
+        run: node tests/terminal-visual-check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terminal-visual-proof
+          path: artifacts/
+          if-no-files-found: warn

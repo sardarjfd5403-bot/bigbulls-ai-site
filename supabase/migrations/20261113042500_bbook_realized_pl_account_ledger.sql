@@ -18,11 +18,11 @@ do $repair$
 declare
   v_definition text;
   v_old text := '  update public.trading_accounts set balance=v_balance_after,updated_at=now() where id=v_pos.account_id;';
-  v_new text := '  update public.trading_accounts set balance=v_balance_after,updated_at=now() where id=v_pos.account_id;' || E'\\n' ||
-'  if v_net<>0 then' || E'\\n' ||
-'    insert into public.account_balance_ledger(account_id,user_id,transaction_id,actor_user_id,entry_type,amount,balance_before,balance_after,note)' || E'\\n' ||
-'    values(v_pos.account_id,v_user,null,v_user,case when v_net>0 then ''trade_profit'' else ''trade_loss'' end,abs(v_net),v_acc.balance,v_balance_after,' || E'\\n' ||
-'      ''B-Book realized P/L · ''||v_pos.symbol||'' ''||v_pos.side||'' · position ''||v_position_id::text);' || E'\\n' ||
+  v_new text := '  update public.trading_accounts set balance=v_balance_after,updated_at=now() where id=v_pos.account_id;' || chr(10) ||
+'  if v_net<>0 then' || chr(10) ||
+'    insert into public.account_balance_ledger(account_id,user_id,transaction_id,actor_user_id,entry_type,amount,balance_before,balance_after,note)' || chr(10) ||
+'    values(v_pos.account_id,v_user,null,v_user,case when v_net>0 then ''trade_profit'' else ''trade_loss'' end,abs(v_net),v_acc.balance,v_balance_after,' || chr(10) ||
+'      ''B-Book realized P/L · ''||v_pos.symbol||'' ''||v_pos.side||'' · position ''||v_position_id::text);' || chr(10) ||
 '  end if;';
 begin
   select pg_get_functiondef('public.bb_bbook_close_position(jsonb)'::regprocedure)
@@ -133,7 +133,7 @@ $function$;
 do $rounding$
 declare
   v_definition text;
-  v_old text := '  v_balance_after:=v_acc.balance+v_net;';
+  v_old text := 'v_balance_after:=v_acc.balance+v_net;';
   v_new text := '  v_balance_after:=round(v_acc.balance+v_net,2);';
 begin
   select pg_get_functiondef('public.bb_bbook_close_position(jsonb)'::regprocedure) into v_definition;

@@ -62,6 +62,7 @@ function connectSupabase(){
  sb.auth.onAuthStateChange((event,session)=>{
   if(event==="PASSWORD_RECOVERY"){location.replace("auth.html?mode=reset"+location.hash);return;}
   user=session?session.user:null;
+  applyPreferredLanguage(user);
   if(!user)adminServerVerified=false;
   window.__bbAuthSession=session||null;window.__bbTerminalAuthSession=session||null;window.__bbAuthUser=user;
   updateHeader();
@@ -73,6 +74,7 @@ function connectSupabase(){
   sessionBootstrapComplete=true;
   window.__bbAuthSession=data?.session||null;window.__bbTerminalAuthSession=data?.session||null;window.__bbAuthUser=data?.session?.user||null;
   user=data?.session?.user||null;
+  applyPreferredLanguage(user);
   updateHeader();
   if(user){const saved=getSavedClientPage(user.id),fromUrl=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1],owner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";const first=pages.includes(fromUrl)?fromUrl:owner&&["admin","seo"].includes(saved)?"accounts":saved||"dashboard";await showApp(first,{replaceHistory:true});}
   else hideApp();
@@ -92,6 +94,14 @@ function startAICarousel(){
  const count=document.getElementById("ai-feature-count"),bar=document.getElementById("ai-feature-progress");
  const rotate=()=>{cards.forEach((card,i)=>card.classList.toggle("is-visible",i>=start&&i<start+3));if(count)count.textContent=String(start+1).padStart(2,"0")+"—"+String(Math.min(start+3,cards.length)).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0");if(bar){bar.style.transition="none";bar.style.width="0%";requestAnimationFrame(()=>{bar.style.transition="width 4s linear";bar.style.width="100%";});}start=(start+3)%cards.length;};
  rotate();if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){window.setInterval(rotate,4000);}
+}
+function applyPreferredLanguage(authUser){
+ const preferred=authUser?.user_metadata?.preferred_language;
+ if(!["en","ur","ar"].includes(preferred))return;
+ document.documentElement.lang=preferred;
+ document.documentElement.dir=preferred==="ur"||preferred==="ar"?"rtl":"ltr";
+ const control=document.querySelector("[data-language]");
+ if(control){control.dataset.language=preferred;control.textContent=preferred.toUpperCase();}
 }
 function updateHeader(){
  const login=document.querySelector('header button[data-open="login"],header button[data-action="logout"]');
@@ -144,6 +154,52 @@ function closeModal(){modal.classList.remove("show");modal.setAttribute("aria-hi
 function signupForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>Create your BIGBULLS profile</h2><form id="signup-form"><label>Full name<input name="full_name" autocomplete="name" required></label><label>Email<input name="email" type="email" autocomplete="email" required></label><div class="form-two"><label>Country<input name="country" autocomplete="country-name" placeholder="Country" required></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" placeholder="+ country code"></label></div><label>Account type<select name="account_type"><option>Individual</option><option>Corporate</option></select></label><label>Referral code (optional)<input name="referral_code"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label class="check-line"><input type="checkbox" name="terms" required> I agree to the Terms, Privacy Policy and risk disclosure.</label><button class="portal-primary" type="submit">Create account</button></form><div data-msg></div><button class="copy-wallet" data-auth-view="login">Already registered? Login</button>';const referral=new URLSearchParams(location.search).get("ref");const referralInput=body.querySelector('#signup-form [name="referral_code"]');if(referral&&referralInput)referralInput.value=referral.trim().toUpperCase();}
 function loginForm(){body.innerHTML='<p class="eyebrow">CUSTOMER ACCOUNT</p><h2>Welcome back</h2><form id="login-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label class="check-line"><input type="checkbox" name="remember" checked> Remember me on this device</label><button class="portal-primary" type="submit">Secure login</button></form><div data-msg></div><button class="copy-wallet" data-auth-view="signup">Create account</button><button class="copy-wallet" data-action="forgot">Forgot password?</button>';}
 function message(t,bad){let el=body.querySelector("[data-msg]");if(!el){el=document.createElement("div");el.dataset.msg="";body.append(el);}el.className="notice auth-message"+(bad?" error":"");el.textContent=t;}
+function bbActionDialog(options){
+ return new Promise(resolve=>{
+  const previous=body.innerHTML,wasOpen=modal.classList.contains("show"),previousFocus=document.activeElement;
+  const root=document.createElement("section");root.className="bb-dialog-panel";root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");
+  const title=document.createElement("h2");title.className="bb-dialog-title";title.textContent=options.title||"BIGBULLS confirmation";
+  const description=document.createElement("p");description.className="bb-dialog-description";description.textContent=String(options.message||"");
+  root.append(title,description);
+  let control=null;
+  const form=document.createElement("form");form.className="bb-dialog-form";
+  if(options.type==="prompt"||options.type==="select"){
+   control=options.type==="select"?document.createElement("select"):(options.multiline?document.createElement("textarea"):document.createElement("input"));
+   if(options.type==="select"){
+    (options.choices||[]).forEach(choice=>{const option=document.createElement("option");option.value=choice.value;option.textContent=choice.label;control.append(option);});
+   }else if(!options.multiline)control.type="text";
+   control.className="bb-dialog-input";control.value=options.value==null?"":String(options.value);
+   control.setAttribute("aria-label",options.label||"Your response");
+   if(options.placeholder)control.placeholder=options.placeholder;
+   form.append(control);
+  }
+  const actions=document.createElement("div");actions.className="bb-dialog-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="bb-dialog-secondary";cancel.textContent=options.cancelText||"Cancel";cancel.dataset.bbDialogCancel="1";
+  const confirm=document.createElement("button");confirm.type=options.type==="prompt"||options.type==="select"?"submit":"button";confirm.className="bb-dialog-primary";confirm.textContent=options.confirmText||(options.type==="alert"?"Continue":options.type==="confirm"?"Confirm":"Save");
+  actions.append(cancel,confirm);form.append(actions);root.append(form);body.replaceChildren(root);
+  let finished=false;
+  const finish=value=>{
+   if(finished)return;finished=true;modal.dataset.bbDialogActive="false";body.innerHTML=previous;
+   if(wasOpen)showModal();else closeModal();
+   if(previousFocus?.isConnected&&typeof previousFocus.focus==="function")setTimeout(()=>previousFocus.focus(),0);
+   resolve(value);
+  };
+  cancel.addEventListener("click",()=>finish(options.type==="confirm"?false:null));
+  form.addEventListener("submit",event=>{event.preventDefault();finish(options.type==="prompt"||options.type==="select"?control.value:true);});
+  if(options.type!=="prompt"&&options.type!=="select")confirm.addEventListener("click",()=>finish(options.type==="confirm"?true:undefined));
+  root.addEventListener("keydown",event=>{
+   if(event.key==="Escape"){event.preventDefault();event.stopPropagation();finish(options.type==="confirm"?false:null);}
+  });
+  modal.dataset.bbDialogActive="true";showModal();
+  setTimeout(()=>{if(control)control.focus();else confirm.focus();},0);
+ });
+}
+function bbPrompt(text,defaultValue="",options={}){return bbActionDialog({type:"prompt",title:options.title||"Enter details",message:text,value:defaultValue,multiline:!!options.multiline,placeholder:options.placeholder||""});}
+function bbChoose(text,value,options={}){return bbActionDialog({type:"select",title:options.title||"Choose an option",message:text,value,choices:options.choices||[]});}
+function bbConfirm(text,options={}){return bbActionDialog({type:"confirm",title:options.title||"Please confirm",message:text,confirmText:options.confirmText||"Confirm",cancelText:"Cancel"});}
+function bbAlert(text,options={}){return bbActionDialog({type:"alert",title:options.title||"BIGBULLS",message:text,confirmText:"Continue",cancelText:"Close"});}
+window.bbPrompt=bbPrompt;window.bbChoose=bbChoose;window.bbConfirm=bbConfirm;window.bbAlert=bbAlert;
+
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
  document.body.classList.remove("bb-v3-active");
@@ -163,7 +219,7 @@ function hideApp(){
 function isAdmin(){return adminServerVerified&&String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
 function loadAdminEnhancements(){
  if(!isAdmin()||window.__bbAdminScriptsPromise)return window.__bbAdminScriptsPromise||Promise.resolve(false);
- const files=["admin-client-management.js?v=20261212-owner-gated1","admin-backoffice-shell.js?v=20261212-owner-gated1","admin-finance-queue.js?v=20261212-owner-gated1","admin-deposit-methods.js?v=20261212-owner-gated1","admin-topup-cards.js?v=20261212-owner-gated1"];
+ const files=["admin-client-management.js?v=20261213-device-theme1","admin-backoffice-shell.js?v=20261213-device-theme1","admin-finance-queue.js?v=20261213-device-theme1","admin-deposit-methods.js?v=20261213-device-theme1","admin-topup-cards.js?v=20261213-device-theme1"];
  window.__bbAdminScriptsPromise=files.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=src;script.async=false;script.onload=resolve;script.onerror=()=>reject(new Error("Admin module failed to load: "+src));document.body.appendChild(script);})),Promise.resolve()).then(()=>true).catch(error=>{window.__bbAdminScriptsPromise=null;console.error("Owner admin modules could not be loaded:",error);return false;});
  return window.__bbAdminScriptsPromise;
 }
@@ -906,9 +962,23 @@ if(activePage==="admin"&&isAdmin()){
     const ex=executionData.execution,limits=ex.risk_limits||{},checks=Object.entries(ex.readiness||{}).map(([k,v])=>'<div class="bb-exec-check"><span>'+esc(k.replaceAll("_"," "))+'</span><b class="'+(v?"ready":"blocked")+'">'+(v?"VERIFIED":"NOT VERIFIED")+'</b></div>').join("");
     executionPanel.innerHTML='<div class="bb-exec-admin-head"><div><small>BIGBULLS SERVER CONTROL</small><h3>Execution & Risk Control</h3></div><span class="bb-exec-status '+(ex.global_halt?"blocked":"ready")+'">'+(ex.global_halt?"GLOBAL HALT ACTIVE":"SERVER ONLINE")+'</span></div><div class="bb-exec-admin-grid"><div><small>Demo engine</small><b>'+(ex.demo_enabled?"AVAILABLE":"HALTED")+'</b></div><div><small>Live execution</small><b class="blocked">'+(ex.live_effective?"ENABLED":"LOCKED")+'</b></div><div><small>Trading accounts</small><b>'+Number(executionData.totals?.accounts||0)+'</b></div><div><small>Open positions</small><b>'+Number(executionData.totals?.open_positions||0)+'</b></div><div><small>Recorded orders</small><b>'+Number(executionData.totals?.orders||0)+'</b></div></div><h4>Global risk limits</h4><div class="bb-exec-admin-grid"><div><small>Risk / trade</small><b>'+Number(limits.max_risk_per_trade_pct||1).toFixed(2)+'%</b></div><div><small>Daily loss cap</small><b>'+Number(limits.max_daily_loss_pct||3).toFixed(2)+'%</b></div><div><small>Aggregate risk</small><b>'+Number(limits.max_aggregate_risk_pct||3).toFixed(2)+'%</b></div><div><small>Max open positions</small><b>'+Number(limits.max_open_positions||5)+'</b></div><div><small>Max leverage</small><b>1:'+Number(limits.max_leverage||100)+'</b></div></div><button type="button" id="bb-exec-risk-config" class="bb-exec-halt">Configure global risk limits</button><h4>Live execution readiness</h4><div class="bb-exec-checks">'+checks+'<div class="bb-exec-check"><span>Execution adapter configured</span><b class="'+(ex.adapter_ready?"ready":"blocked")+'">'+(ex.adapter_ready?"READY":"NOT CONFIGURED")+'</b></div></div><p class="bb-exec-warning">Live execution stays locked until every verification and a real execution adapter are configured. A BIGBULLS server alone does not create external liquidity, settlement or regulatory authorization.</p><button type="button" id="bb-exec-halt-toggle" class="bb-exec-halt">'+(ex.global_halt?"Resume Demo engine":"Emergency halt all execution")+'</button>';
     const riskButton=executionPanel.querySelector("#bb-exec-risk-config");
-    if(riskButton)riskButton.onclick=async()=>{const next={max_risk_per_trade_pct:Number(window.prompt("Maximum risk per trade (%)",String(limits.max_risk_per_trade_pct||1))),max_daily_loss_pct:Number(window.prompt("Maximum daily loss (%)",String(limits.max_daily_loss_pct||3))),max_aggregate_risk_pct:Number(window.prompt("Maximum aggregate open risk (%)",String(limits.max_aggregate_risk_pct||3))),max_open_positions:Number(window.prompt("Maximum open positions",String(limits.max_open_positions||5))),max_leverage:Number(window.prompt("Maximum leverage (e.g. 100 for 1:100)",String(limits.max_leverage||100)))};if(Object.values(next).some(v=>!Number.isFinite(v)))return;riskButton.disabled=true;const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_risk",...next}});if(result.error){riskButton.disabled=false;alert(result.error.message);return;}await loadPageData();};
+     if(riskButton)riskButton.onclick=async()=>{
+      const fields=[
+       ["max_risk_per_trade_pct","Maximum risk per trade (%)",limits.max_risk_per_trade_pct||1],
+       ["max_daily_loss_pct","Maximum daily loss (%)",limits.max_daily_loss_pct||3],
+       ["max_aggregate_risk_pct","Maximum aggregate open risk (%)",limits.max_aggregate_risk_pct||3],
+       ["max_open_positions","Maximum open positions",limits.max_open_positions||5],
+       ["max_leverage","Maximum leverage (e.g. 100 for 1:100)",limits.max_leverage||100]
+      ];
+      const next={};
+      for(const [key,label,value] of fields){const raw=await bbPrompt(label,String(value),{title:"Global risk limits"});if(raw===null)return;const parsed=Number(raw);if(!Number.isFinite(parsed)){await bbAlert("Enter a valid number for "+label+".");return;}next[key]=parsed;}
+      riskButton.disabled=true;
+      const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_risk",...next}});
+      if(result.error){riskButton.disabled=false;await bbAlert(result.error.message);return;}
+      await loadPageData();
+     };
     const haltButton=executionPanel.querySelector("#bb-exec-halt-toggle");
-    if(haltButton)haltButton.onclick=async()=>{const enabled=!ex.global_halt;const reason=enabled?(window.prompt("Reason for emergency halt","Administrator emergency stop")||"Administrator emergency stop"):"Administrator resumed Demo execution";if(enabled&&!reason)return;haltButton.disabled=true;const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_halt",enabled,reason}});if(result.error){haltButton.disabled=false;alert(result.error.message);return;}await loadPageData();};
+    if(haltButton)haltButton.onclick=async()=>{const enabled=!ex.global_halt;const reason=enabled?(await bbPrompt("Reason for emergency halt","Administrator emergency stop")||"Administrator emergency stop"):"Administrator resumed Demo execution";if(enabled&&!reason)return;haltButton.disabled=true;const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_halt",enabled,reason}});if(result.error){haltButton.disabled=false;await bbAlert(result.error.message);return;}await loadPageData();};
    }
   }
   if(clientBox){
@@ -1381,11 +1451,11 @@ async function openAccountWizard(){
 
 async function manageClientAccount(id,action){
  let displayName=null;
- if(action==="rename"){displayName=prompt("Enter a new display name (1–40 characters):");if(displayName===null)return;displayName=displayName.trim();if(!displayName||displayName.length>40){alert("Name must contain 1–40 characters.");return;}}
- if(action==="delete"&&!confirm("Delete this account record from your active account view?"))return;
- if(action==="archive"&&!confirm("Archive this account?"))return;
+ if(action==="rename"){displayName=await bbPrompt("Enter a new display name (1–40 characters):");if(displayName===null)return;displayName=displayName.trim();if(!displayName||displayName.length>40){await bbAlert("Name must contain 1–40 characters.");return;}}
+ if(action==="delete"&&!await bbConfirm("Delete this account record from your active account view?"))return;
+ if(action==="archive"&&!await bbConfirm("Archive this account?"))return;
  const {error}=await sb.rpc("manage_client_trading_account",{p_account_id:id,p_action:action,p_display_name:displayName});
- if(error){alert("Account action failed: "+error.message);return;}
+ if(error){await bbAlert("Account action failed: "+error.message);return;}
  await loadClientTradingAccounts();
 }
 async function refreshMainWalletHeader(){
@@ -1393,6 +1463,29 @@ async function refreshMainWalletHeader(){
  const {data,error}=await sb.rpc("ensure_client_wallet");
  if(error){node.textContent="Unavailable";console.warn("Main wallet header balance failed:",error);return;}
  node.textContent="$"+Number(data||0).toFixed(2);
+}
+async function renderClientPreferences(box){
+ if(!box||!sb||!user)return;
+ box.innerHTML='<h3>Notification preferences</h3><p class="muted">Loading your saved preferences…</p>';
+ const [notifications,daily]=await Promise.all([
+  sb.from("notification_preferences").select("push_enabled,deposits_withdrawals,kyc_updates,trade_updates,marketing_updates").eq("user_id",user.id).maybeSingle(),
+  sb.from("daily_email_preferences").select("daily_statement_enabled,kyc_reminder_enabled,ib_marketing_enabled").eq("user_id",user.id).maybeSingle()
+ ]);
+ if(notifications.error||daily.error){box.innerHTML='<h3>Notification preferences</h3><p class="notice error">Preferences could not be loaded: '+esc(notifications.error?.message||daily.error?.message)+'</p>';return;}
+ const n=notifications.data||{},d=daily.data||{};
+ const check=(name,label,checked,description)=>'<label class="bb-preference-row"><span><b>'+label+'</b><small>'+description+'</small></span><input type="checkbox" name="'+name+'" '+(checked?'checked':'')+'></label>';
+ box.innerHTML='<h3>Notification preferences</h3><p class="muted">Choose which account events can notify you. Changes apply to this signed-in account.</p><form id="client-preferences-form" class="client-form">'+
+ '<h4>Push notifications</h4>'+
+ check("push_enabled","Push notifications",n.push_enabled!==false,"Master switch for device push alerts. Device permission is still required.")+
+ check("deposits_withdrawals","Deposits & withdrawals",n.deposits_withdrawals!==false,"Payment submissions, approvals and payout status.")+
+ check("kyc_updates","KYC updates",n.kyc_updates!==false,"Verification requests, approval and rejection updates.")+
+ check("trade_updates","Trading updates",n.trade_updates!==false,"Order execution, position and account trading updates.")+
+ check("marketing_updates","Platform announcements",n.marketing_updates===true,"Optional product and platform announcements.")+
+ '<h4>Email preferences</h4>'+
+ check("daily_statement_enabled","Daily account statement",d.daily_statement_enabled!==false,"Daily email summary of account activity.")+
+ check("kyc_reminder_enabled","KYC reminders",d.kyc_reminder_enabled!==false,"Reminders when verification is incomplete.")+
+ check("ib_marketing_enabled","IB marketing emails",d.ib_marketing_enabled===true,"Optional partner and Introducing Broker marketing emails.")+
+ '<button class="portal-primary" type="submit">Save notification preferences</button><div data-page-message role="status" aria-live="polite"></div></form>';
 }
 async function loadWalletHistory(){
  const box=document.getElementById('wallet-history-list');if(!box||!sb||!user)return;
@@ -1411,6 +1504,19 @@ async function renderDepositQr(node,address){if(!node)return;node.innerHTML="";n
 function showSelectedWallet(wallets){const id=document.getElementById("deposit-asset")?.value,w=wallets.find(x=>String(x.id)===String(id)),box=document.getElementById("selected-wallet");if(!box||!w)return;box.innerHTML='<div class="wallet-address-card"><small>ADMIN CONTROLLED · '+esc(w.asset)+' / '+esc(w.network)+'</small><div class="deposit-qr" id="deposit-wallet-qr" aria-label="Deposit wallet QR code"></div><code>'+esc(w.address)+'</code><button type="button" data-copy-address="'+esc(w.address)+'">Copy address</button><p>'+esc(w.label||"Official deposit wallet")+'</p></div><form class="client-form" id="wallet-form"><input type="hidden" name="kind" value="deposit"><label>Amount (USD equivalent)<input name="amount_usd" type="number" min="1" step=".01" required></label><label>Amount in crypto<input name="amount_crypto" required></label><label>Blockchain TXID<input name="tx_hash" required></label><button class="portal-primary">Submit for verification</button></form><div data-page-message></div><div class="notice">Only send the selected asset on the exact network. Admin must verify the blockchain transaction before approval.</div>';renderDepositQr(document.getElementById("deposit-wallet-qr"),w.address);}
 async function submitHandler(e){
  const f=e.target;if(!(f instanceof HTMLFormElement))return;
+ if(f.id==="client-preferences-form"){
+  e.preventDefault();
+  const out=f.querySelector("[data-page-message]"),d=new FormData(f);
+  const notifications={user_id:user.id,push_enabled:d.has("push_enabled"),deposits_withdrawals:d.has("deposits_withdrawals"),kyc_updates:d.has("kyc_updates"),trade_updates:d.has("trade_updates"),marketing_updates:d.has("marketing_updates"),updated_at:new Date().toISOString()};
+  const daily={user_id:user.id,daily_statement_enabled:d.has("daily_statement_enabled"),kyc_reminder_enabled:d.has("kyc_reminder_enabled"),ib_marketing_enabled:d.has("ib_marketing_enabled"),updated_at:new Date().toISOString()};
+  const [nResult,dResult]=await Promise.all([
+   sb.from("notification_preferences").upsert(notifications,{onConflict:"user_id"}),
+   sb.from("daily_email_preferences").upsert(daily,{onConflict:"user_id"})
+  ]);
+  if(nResult.error||dResult.error){if(out)out.textContent="Preferences were not fully saved: "+(nResult.error?.message||dResult.error?.message);return;}
+  if(out)out.textContent="Your notification preferences have been saved.";
+  return;
+ }
  if(f.id==="signup-form"||f.id==="login-form"){
   e.preventDefault();
   if(f.dataset.explicitAuthSubmit!=="1")return;
@@ -1466,7 +1572,7 @@ async function submitHandler(e){
   finally{button.disabled=false;button.textContent="Grant admin access";}
   return;
  }
- if(f.id==="echo-purchase-form"){e.preventDefault();if(!user||!sb){alert("Please log in before submitting your payment TXID.");return;}const d=new FormData(f),txid=String(d.get("txid")||"").trim(),button=f.querySelector("button[type=submit]"),out=f.querySelector("[data-page-message]");if(txid.length<11){if(out)out.textContent="Enter a valid blockchain TXID.";return;}button.disabled=true;button.textContent="Submitting order…";const {error}=await sb.from("product_orders").insert({user_id:user.id,product_code:"BIGBULLS_AI_ECHO",amount_usd:199,payment_method:"USDT_TRC20",payment_reference:txid,status:"pending"});button.disabled=false;button.textContent="Submit payment for verification";if(out)out.textContent=error?"Order submission failed: "+error.message:"Payment TXID submitted. Your order is pending admin blockchain verification.";if(!error)button.disabled=true;return;}
+ if(f.id==="echo-purchase-form"){e.preventDefault();if(!user||!sb){await bbAlert("Please log in before submitting your payment TXID.");return;}const d=new FormData(f),txid=String(d.get("txid")||"").trim(),button=f.querySelector("button[type=submit]"),out=f.querySelector("[data-page-message]");if(txid.length<11){if(out)out.textContent="Enter a valid blockchain TXID.";return;}button.disabled=true;button.textContent="Submitting order…";const {error}=await sb.from("product_orders").insert({user_id:user.id,product_code:"BIGBULLS_AI_ECHO",amount_usd:199,payment_method:"USDT_TRC20",payment_reference:txid,status:"pending"});button.disabled=false;button.textContent="Submit payment for verification";if(out)out.textContent=error?"Order submission failed: "+error.message:"Payment TXID submitted. Your order is pending admin blockchain verification.";if(!error)button.disabled=true;return;}
  if(f.id==="account-deposit-form"){
   e.preventDefault();e.stopPropagation();if(typeof e.stopImmediatePropagation==="function")e.stopImmediatePropagation();
   const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),proof=d.get("proof"),ctx=window.bbFinancialContext,accountId=ctx?.accountId;
@@ -1732,7 +1838,7 @@ async function clickHandler(e){
 
  const notificationToggle=el.closest("[data-notification-toggle]");if(notificationToggle){const panel=document.getElementById("client-notification-panel");if(panel){panel.hidden=!panel.hidden;notificationToggle.setAttribute("aria-expanded",String(!panel.hidden));loadClientNotifications();}const menu=document.getElementById("client-profile-menu");if(menu)menu.hidden=true;return;}
  const profileToggle=el.closest("[data-profile-toggle]");if(profileToggle){const menu=document.getElementById("client-profile-menu");if(menu){menu.hidden=!menu.hidden;profileToggle.setAttribute("aria-expanded",String(!menu.hidden));}const panel=document.getElementById("client-notification-panel");if(panel)panel.hidden=true;return;}
- const notificationRead=el.closest("[data-notification-read]");if(notificationRead){const {error}=await sb.from("client_notifications").update({read_at:new Date().toISOString()}).eq("id",notificationRead.dataset.notificationRead).eq("user_id",user.id);if(error)alert(error.message);else loadClientNotifications();return;}
+ const notificationRead=el.closest("[data-notification-read]");if(notificationRead){const {error}=await sb.from("client_notifications").update({read_at:new Date().toISOString()}).eq("id",notificationRead.dataset.notificationRead).eq("user_id",user.id);if(error)await bbAlert(error.message);else loadClientNotifications();return;}
  const accountWizard=el.closest("[data-account-wizard]");if(accountWizard){openAccountWizard();return;}
  const accountMode=el.closest("[data-account-mode]");
  if(accountMode){window.bbAccountMode=accountMode.dataset.accountMode;document.querySelectorAll("[data-account-mode]").forEach(x=>x.classList.toggle("active",x===accountMode));const tools=document.getElementById("bb-account-tools");if(tools){tools.hidden=true;tools.innerHTML="";}loadClientTradingAccounts();return;}
@@ -1747,83 +1853,93 @@ async function clickHandler(e){
  const termInterval=el.closest("[data-term-interval]");
  if(termInterval){window.bbInterval=termInterval.dataset.termInterval;document.querySelectorAll("[data-term-interval]").forEach(x=>x.classList.toggle("active",x===termInterval));const symButton=document.querySelector("[data-term-symbol].active");if(symButton)symButton.click();return;}
  const termBottom=el.closest("[data-term-bottom]");if(termBottom){document.querySelectorAll("[data-term-bottom]").forEach(x=>x.classList.toggle("active",x===termBottom));const box=document.getElementById("bb-bottom-content");if(box)box.textContent=termBottom.dataset.termBottom==="positions"?"No live positions. BIGBULLS execution engine is not connected yet.":termBottom.dataset.termBottom==="orders"?"No active orders. Order routing is disabled until the BIGBULLS trading engine is deployed.":termBottom.dataset.termBottom==="history"?"Trading history will appear after account execution services are connected.":"Trade journal and analysis notes will be available in a future terminal release.";return;}
- const termTool=el.closest("[data-term-tool]");if(termTool){if(termTool.dataset.termTool==="fullscreen"){const frame=document.querySelector(".bb-tv-frame");if(frame?.requestFullscreen)frame.requestFullscreen();}else if(termTool.dataset.termTool==="indicators")alert("Use the Indicators button in the embedded chart toolbar to add technical indicators.");else if(termTool.dataset.termTool==="compare")alert("Use the Compare symbol control in the embedded chart toolbar.");return;}
+ const termTool=el.closest("[data-term-tool]");if(termTool){if(termTool.dataset.termTool==="fullscreen"){const frame=document.querySelector(".bb-tv-frame");if(frame?.requestFullscreen)frame.requestFullscreen();}else if(termTool.dataset.termTool==="indicators")await bbAlert("Use the Indicators button in the embedded chart toolbar to add technical indicators.");else if(termTool.dataset.termTool==="compare")await bbAlert("Use the Compare symbol control in the embedded chart toolbar.");return;}
  const termMarket=el.closest("[data-term-market]");if(termMarket){document.querySelectorAll("[data-term-market]").forEach(x=>x.classList.toggle("active",x===termMarket));const groups={forex:["FX:EURUSD","FX:GBPUSD","FX:USDJPY"],metals:["OANDA:XAUUSD"],crypto:["BINANCE:BTCUSDT","BINANCE:ETHUSDT"],indices:["NASDAQ:NDX","TVC:DJI"]};document.querySelectorAll("[data-term-symbol]").forEach(x=>x.hidden=!groups[termMarket.dataset.termMarket].includes(x.dataset.termSymbol));return;}
  const page=el.closest("[data-page]");if(page){e.preventDefault();document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));const destination=page.getAttribute("data-page");if(destination==="terminal"){window.location.assign("/terminal.html?v=20261201-margin-multiple-v7");return;}navigateClientPage(destination);return;}
  const view=el.closest("[data-auth-view]");if(view){if(view.dataset.authView==="signup")signupForm();else loginForm();return;}
- const lang=el.closest("[data-language]");if(lang){alert("Language selector is a visual prototype. EN / UR / AR translations will be enabled in the localization phase.");return;}
+ const lang=el.closest("[data-language]");if(lang){
+ const selected=await bbChoose("Choose your preferred display language.",lang.dataset.language||"en",{title:"Display language",choices:[{value:"en",label:"English"},{value:"ur",label:"اردو"},{value:"ar",label:"العربية"}]});
+ if(!selected)return;
+ const {error}=await sb.auth.updateUser({data:{preferred_language:selected}});
+ if(error){await bbAlert("Language preference could not be saved: "+error.message);return;}
+ document.documentElement.lang=selected;document.documentElement.dir=selected==="ur"||selected==="ar"?"rtl":"ltr";
+ lang.dataset.language=selected;lang.textContent=selected.toUpperCase();
+ await bbAlert("Your display language preference is saved. Full translated labels are still being rolled out separately.");
+ return;
+}
  const trigger=el.closest("[data-open]");if(trigger){e.preventDefault();openModal(trigger.getAttribute("data-open"));return;}
  const appOpen=el.closest("[data-app-open]");if(appOpen){e.preventDefault();navigateClientPage("dashboard");return;}const appPage=el.closest("[data-app-page]");if(appPage){e.preventDefault();navigateClientPage(appPage.getAttribute("data-app-page"));return;}
 
  const removeAdmin=el.closest("[data-admin-remove]");
- if(removeAdmin){e.preventDefault();if(!isAdmin()||user?.email?.toLowerCase()!=="sardarjfd5403@gmail.com"){message("Only the primary owner can remove another administrator.",true);return;}if(!confirm("Remove admin access from "+removeAdmin.dataset.adminRemove+"?"))return;removeAdmin.disabled=true;const {error}=await sb.rpc("admin_set_user_role",{p_email:removeAdmin.dataset.adminRemove,p_make_admin:false});if(error){message(error.message,true);removeAdmin.disabled=false;}else{message("Admin access removed. The user must refresh or sign in again.");await loadAdminUsers();}return;}
+ if(removeAdmin){e.preventDefault();if(!isAdmin()||user?.email?.toLowerCase()!=="sardarjfd5403@gmail.com"){message("Only the primary owner can remove another administrator.",true);return;}if(!await bbConfirm("Remove admin access from "+removeAdmin.dataset.adminRemove+"?"))return;removeAdmin.disabled=true;const {error}=await sb.rpc("admin_set_user_role",{p_email:removeAdmin.dataset.adminRemove,p_make_admin:false});if(error){message(error.message,true);removeAdmin.disabled=false;}else{message("Admin access removed. The user must refresh or sign in again.");await loadAdminUsers();}return;}
  const wt=el.closest("[data-wallet-tab]");if(wt){document.querySelectorAll("[data-wallet-tab]").forEach(x=>x.classList.toggle("active",x===wt));if(wt.dataset.walletTab==="history"){const box=document.getElementById("wallet-content");if(box){box.innerHTML='<h3>Wallet history</h3><div id="wallet-history-list">Loading…</div>';loadWalletHistory();}}else if(wt.dataset.walletTab==="transfer"){renderWalletTransfer();}else if(wt.dataset.walletTab==="withdraw"){renderMainWalletWithdrawal();}else{loadPageData();}return;}
- const st=el.closest("[data-settings-tab]");if(st){document.querySelectorAll("[data-settings-tab]").forEach(x=>x.classList.toggle("active",x===st));const box=document.getElementById("settings-content");if(box){if(st.dataset.settingsTab==="security"){box.innerHTML='<h3>Security management</h3><p>Signed in as '+esc(user.email)+'</p><button class="copy-wallet" data-action="forgot">Send password reset email</button><div class="notice">KYC approval unlocks the client platform and its available functions. Keep your password private and use a strong password.</div>';}else if(st.dataset.settingsTab==="preferences"){box.innerHTML='<h3>Platform preferences</h3><p>Display preferences and notification controls will be available here.</p><div class="empty-state">Preference controls coming soon.</div>';}else{box.innerHTML='<h3>Manage profile</h3><form id="profile-form" class="client-form"><label>Full name<input name="full_name" value="'+esc(user.user_metadata?.full_name||"")+'" required></label><label>Email address<input value="'+esc(user.email||"")+'" disabled></label><button class="portal-primary">Save profile</button></form><div data-page-message></div>';}}return;}
+ const st=el.closest("[data-settings-tab]");if(st){document.querySelectorAll("[data-settings-tab]").forEach(x=>x.classList.toggle("active",x===st));const box=document.getElementById("settings-content");if(box){if(st.dataset.settingsTab==="security"){box.innerHTML='<h3>Security management</h3><p>Signed in as '+esc(user.email)+'</p><button class="copy-wallet" data-action="forgot">Send password reset email</button><div class="notice">KYC approval unlocks the client platform and its available functions. Keep your password private and use a strong password.</div>';}else if(st.dataset.settingsTab==="preferences"){await renderClientPreferences(box);}else{box.innerHTML='<h3>Manage profile</h3><form id="profile-form" class="client-form"><label>Full name<input name="full_name" value="'+esc(user.user_metadata?.full_name||"")+'" required></label><label>Email address<input value="'+esc(user.email||"")+'" disabled></label><button class="portal-primary">Save profile</button></form><div data-page-message></div>';}}return;}
  const financialBack=el.closest("[data-financial-back]");if(financialBack){const ctx=window.bbFinancialContext;const account=(window.bbClientAccounts||[]).find(x=>x.id===ctx?.accountId);if(account)openAccountFinancialModal(account.id,"withdraw",ctx.methods);return;}
- const copy=el.closest("[data-copy-address]");if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.copyAddress);else alert(copy.dataset.copyAddress);return;}
- const toggle=el.closest("[data-wallet-toggle]");if(toggle&&isAdmin()){const {error}=await sb.from("crypto_wallets").update({active:toggle.dataset.active!=="true"}).eq("id",toggle.dataset.walletToggle);if(error)alert(error.message);else loadPageData();return;}
+ const copy=el.closest("[data-copy-address]");if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.copyAddress);else await bbAlert(copy.dataset.copyAddress);return;}
+ const toggle=el.closest("[data-wallet-toggle]");if(toggle&&isAdmin()){const {error}=await sb.from("crypto_wallets").update({active:toggle.dataset.active!=="true"}).eq("id",toggle.dataset.walletToggle);if(error)await bbAlert(error.message);else loadPageData();return;}
  const demoBalance=el.closest("[data-demo-balance],[data-admin-demo-balance]");
  if(demoBalance){
   const isAdminAction=demoBalance.hasAttribute("data-admin-demo-balance");
   if(isAdminAction&&!isAdmin())return;
   const selectedOperation=demoBalance.dataset.demoOperation;
-  const operation=selectedOperation||prompt("Enter SET to reset the Demo balance, or TOPUP to add virtual funds:","TOPUP");
+  const operation=selectedOperation||await bbPrompt("Enter SET to reset the Demo balance, or TOPUP to add virtual funds:","TOPUP");
   if(operation===null)return;
   const op=String(operation).trim().toLowerCase();
-  if(!["set","topup"].includes(op)){alert("Choose SET or TOPUP.");return;}
-  const raw=prompt(op==="set"?"New Demo balance (USD):":"Amount to add (USD):");
+  if(!["set","topup"].includes(op)){await bbAlert("Choose SET or TOPUP.");return;}
+  const raw=await bbPrompt(op==="set"?"New Demo balance (USD):":"Amount to add (USD):");
   if(raw===null)return;
   const amount=Number(raw);
-  if(!Number.isFinite(amount)||amount<0||(op==="topup"&&amount===0)||amount>100000000){alert("Enter a valid amount.");return;}
-  const note=prompt("Reason / note (optional):",isAdminAction?"Admin Demo balance adjustment":"Client Demo balance adjustment")||"Demo balance adjustment";
+  if(!Number.isFinite(amount)||amount<0||(op==="topup"&&amount===0)||amount>100000000){await bbAlert("Enter a valid amount.");return;}
+  const note=await bbPrompt("Reason / note (optional):",isAdminAction?"Admin Demo balance adjustment":"Client Demo balance adjustment")||"Demo balance adjustment";
   demoBalance.disabled=true;
   const payload={action:"set_balance",account_mode:"demo",account_id:isAdminAction?demoBalance.dataset.adminDemoBalance:demoBalance.dataset.demoBalance,operation:op,amount,note};
   if(isAdminAction)payload.user_id=demoBalance.dataset.userId;
   const result=await sb.functions.invoke("paper-execution",{body:payload});
   demoBalance.disabled=false;
-  if(result.error||result.data?.error){alert(result.data?.error||result.error?.message||"Demo balance update failed.");return;}
-  alert("Demo virtual balance updated: $"+Number(result.data.balance_after||0).toFixed(2));
+  if(result.error||result.data?.error){await bbAlert(result.data?.error||result.error?.message||"Demo balance update failed.");return;}
+  await bbAlert("Demo virtual balance updated: $"+Number(result.data.balance_after||0).toFixed(2));
   if(activePage==="accounts")await loadClientTradingAccounts();else await loadPageData();
   return;
  }
- const adjust=el.closest("[data-admin-adjust]");if(adjust&&isAdmin()){const raw=prompt("Balance adjustment amount (positive to credit, negative to debit):");if(raw===null)return;const amount=Number(raw);if(!Number.isFinite(amount)||amount===0){alert("Enter a valid non-zero amount.");return;}const note=prompt("Reason for this balance adjustment (required):");if(!note||note.trim().length<4){alert("A reason of at least 4 characters is required.");return;}const {error}=await sb.rpc("admin_adjust_account_balance",{p_account_id:adjust.dataset.adminAdjust,p_amount:amount,p_note:note.trim()});if(error)alert(error.message);else{alert("Balance updated and audit record saved.");loadPageData();}return;}
- const complete=el.closest("[data-complete-withdrawal]");if(complete&&isAdmin()){const ref=prompt("Enter payout blockchain TXID / reference after sending funds:");if(!ref||ref.trim().length<5)return;const {error}=await sb.rpc("admin_complete_withdrawal",{p_transaction_id:complete.dataset.completeWithdrawal,p_payout_reference:ref.trim()});if(error)alert(error.message);else{alert("Payout recorded; client balance and internal B-Book pool debited and reconciled.");loadPageData();}return;}
- const review=el.closest("[data-review]");if(review&&isAdmin()){const status=review.dataset.status;let note=null;if(status==="rejected"){note=prompt("Enter rejection reason (required):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_wallet_transaction",{p_transaction_id:review.dataset.review,p_status:status,p_admin_note:note});if(error)alert(error.message);else loadPageData();return;}
- const ar=el.closest("[data-account-review]");if(ar&&isAdmin()){let note=null;if(ar.dataset.status==="rejected"){note=prompt("Enter account request rejection reason (at least 4 characters):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_trading_account",{p_account_id:ar.dataset.accountReview,p_status:ar.dataset.status,p_admin_note:note});if(error)alert(error.message);else{alert(ar.dataset.status==="approved"?"Portal account approved. No broker login has been provisioned.":"Account request rejected.");loadPageData();}return;}
- const tr=el.closest("[data-transfer-review]");if(tr&&isAdmin()){let note=null;if(tr.dataset.status==="rejected"){note=prompt("Enter transfer rejection reason (at least 4 characters):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_account_transfer",{p_transfer_id:tr.dataset.transferReview,p_status:tr.dataset.status,p_admin_note:note});if(error)alert(error.message);else{alert(tr.dataset.status==="approved"?"Transfer approved. Both account balances and ledgers were updated.":"Transfer rejected.");loadPageData();}return;}
+ const adjust=el.closest("[data-admin-adjust]");if(adjust&&isAdmin()){const raw=await bbPrompt("Balance adjustment amount (positive to credit, negative to debit):");if(raw===null)return;const amount=Number(raw);if(!Number.isFinite(amount)||amount===0){await bbAlert("Enter a valid non-zero amount.");return;}const note=await bbPrompt("Reason for this balance adjustment (required):");if(!note||note.trim().length<4){await bbAlert("A reason of at least 4 characters is required.");return;}const {error}=await sb.rpc("admin_adjust_account_balance",{p_account_id:adjust.dataset.adminAdjust,p_amount:amount,p_note:note.trim()});if(error)await bbAlert(error.message);else{await bbAlert("Balance updated and audit record saved.");loadPageData();}return;}
+ const complete=el.closest("[data-complete-withdrawal]");if(complete&&isAdmin()){const ref=await bbPrompt("Enter payout blockchain TXID / reference after sending funds:");if(!ref||ref.trim().length<5)return;const {error}=await sb.rpc("admin_complete_withdrawal",{p_transaction_id:complete.dataset.completeWithdrawal,p_payout_reference:ref.trim()});if(error)await bbAlert(error.message);else{await bbAlert("Payout recorded; client balance and internal B-Book pool debited and reconciled.");loadPageData();}return;}
+ const review=el.closest("[data-review]");if(review&&isAdmin()){const status=review.dataset.status;let note=null;if(status==="rejected"){note=await bbPrompt("Enter rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_wallet_transaction",{p_transaction_id:review.dataset.review,p_status:status,p_admin_note:note});if(error)await bbAlert(error.message);else loadPageData();return;}
+ const ar=el.closest("[data-account-review]");if(ar&&isAdmin()){let note=null;if(ar.dataset.status==="rejected"){note=await bbPrompt("Enter account request rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_trading_account",{p_account_id:ar.dataset.accountReview,p_status:ar.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{await bbAlert(ar.dataset.status==="approved"?"Portal account approved. No broker login has been provisioned.":"Account request rejected.");loadPageData();}return;}
+ const tr=el.closest("[data-transfer-review]");if(tr&&isAdmin()){let note=null;if(tr.dataset.status==="rejected"){note=await bbPrompt("Enter transfer rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_account_transfer",{p_transfer_id:tr.dataset.transferReview,p_status:tr.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{await bbAlert(tr.dataset.status==="approved"?"Transfer approved. Both account balances and ledgers were updated.":"Transfer rejected.");loadPageData();}return;}
  if(el.closest("[data-wallet-queue-refresh]")&&isAdmin()){loadPageData();return;}
  if(el.closest("[data-kyc-refresh]")&&isAdmin()){loadPageData();return;}
-  const kycReview=el.closest("[data-kyc-review]");if(kycReview&&isAdmin()){const row=kycReview.closest(".admin-transaction"),reasons=Array.from(row?.querySelector("[data-kyc-reasons]")?.selectedOptions||[]).map(x=>x.value),note=String(row?.querySelector("[data-kyc-admin-note]")?.value||"").trim();if(kycReview.dataset.status==="rejected"&&!reasons.length){alert("Select at least one KYC rejection reason.");return;}const {error}=await sb.rpc("admin_review_kyc_submission",{p_submission_id:kycReview.dataset.kycReview,p_status:kycReview.dataset.status,p_admin_note:note||null,p_rejection_reasons:kycReview.dataset.status==="rejected"?reasons:[]});if(error)alert(error.message);else loadPageData();return;}
+  const kycReview=el.closest("[data-kyc-review]");if(kycReview&&isAdmin()){const row=kycReview.closest(".admin-transaction"),reasons=Array.from(row?.querySelector("[data-kyc-reasons]")?.selectedOptions||[]).map(x=>x.value),note=String(row?.querySelector("[data-kyc-admin-note]")?.value||"").trim();if(kycReview.dataset.status==="rejected"&&!reasons.length){await bbAlert("Select at least one KYC rejection reason.");return;}const {error}=await sb.rpc("admin_review_kyc_submission",{p_submission_id:kycReview.dataset.kycReview,p_status:kycReview.dataset.status,p_admin_note:note||null,p_rejection_reasons:kycReview.dataset.status==="rejected"?reasons:[]});if(error)await bbAlert(error.message);else loadPageData();return;}
  const partnerShare=el.closest("[data-partner-share]");
- if(partnerShare){const url=window.__bbPartnerReferralUrl||"";if(!url){message("Your referral link becomes available after partner approval.",true);return;}try{if(navigator.share){await navigator.share({title:"Join BIGBULLS Global Market",text:"Create your BIGBULLS account using my partner link.",url});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);message("Partner link copied. Share it with your clients.");}else{window.prompt("Copy your BIGBULLS partner link:",url);}}catch(err){if(err?.name!=="AbortError")message("Share failed: "+(err?.message||"Please copy the link manually."),true);}return;}
+ if(partnerShare){const url=window.__bbPartnerReferralUrl||"";if(!url){message("Your referral link becomes available after partner approval.",true);return;}try{if(navigator.share){await navigator.share({title:"Join BIGBULLS Global Market",text:"Create your BIGBULLS account using my partner link.",url});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);message("Partner link copied. Share it with your clients.");}else{await bbPrompt("Copy your BIGBULLS partner link:",url);}}catch(err){if(err?.name!=="AbortError")message("Share failed: "+(err?.message||"Please copy the link manually."),true);}return;}
  const partnerCodeCopy=el.closest("[data-partner-copy-code]");
- if(partnerCodeCopy){const code=window.__bbPartnerReferralCode||"";if(!code){message("Your referral code becomes available after partner approval.",true);return;}try{await navigator.clipboard.writeText(code);message("Referral code copied: "+code);}catch(_){window.prompt("Copy your BIGBULLS referral code:",code);}return;}
+ if(partnerCodeCopy){const code=window.__bbPartnerReferralCode||"";if(!code){message("Your referral code becomes available after partner approval.",true);return;}try{await navigator.clipboard.writeText(code);message("Referral code copied: "+code);}catch(_){await bbPrompt("Copy your BIGBULLS referral code:",code);}return;}
  const ibRateSave=el.closest("[data-ib-rate-save]");
  if(ibRateSave&&isAdmin()){const row=ibRateSave.closest("[data-ib-rate-row]"),rate=Number(row?.querySelector("[data-ib-rate-value]")?.value),enabled=!!row?.querySelector("[data-ib-rate-enabled]")?.checked,tier=ibRateSave.dataset.ibRateSave;if(!Number.isFinite(rate)||rate<0||rate>1000){message("Commission rate must be between $0 and $1,000 per lot.",true);return;}ibRateSave.disabled=true;const {error}=await sb.rpc("admin_update_partner_commission_rate",{p_tier:tier,p_commission_per_lot:rate,p_enabled:enabled});ibRateSave.disabled=false;if(error)message("Rate update failed: "+error.message,true);else{message(tier.toUpperCase()+" commission rate saved.");await loadPageData();}return;}
  const ibTierSave=el.closest("[data-ib-partner-tier-save]");
  if(ibTierSave&&isAdmin()){const row=ibTierSave.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),partnerId=ibTierSave.dataset.ibPartnerTierSave;ibTierSave.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:partnerId,p_status:String(row?.dataset.ibCurrentStatus||"approved"),p_tier:tier});ibTierSave.disabled=false;if(error)message("Tier update failed: "+error.message,true);else{message("Partner tier updated to "+tier.toUpperCase()+".");await loadPageData();}return;}
  const ibStatus=el.closest("[data-ib-partner-status]");
- if(ibStatus&&isAdmin()){const row=ibStatus.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),status=ibStatus.dataset.status;if(!confirm((status==="disabled"?"Disable":"Enable")+" IB partner access?"))return;ibStatus.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:ibStatus.dataset.ibPartnerStatus,p_status:status,p_tier:tier});if(error){ibStatus.disabled=false;message("IB status update failed: "+error.message,true);}else{message("IB partner status updated.");await loadPageData();}return;}
+ if(ibStatus&&isAdmin()){const row=ibStatus.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),status=ibStatus.dataset.status;if(!await bbConfirm((status==="disabled"?"Disable":"Enable")+" IB partner access?"))return;ibStatus.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:ibStatus.dataset.ibPartnerStatus,p_status:status,p_tier:tier});if(error){ibStatus.disabled=false;message("IB status update failed: "+error.message,true);}else{message("IB partner status updated.");await loadPageData();}return;}
  const ibPayoutReview=el.closest("[data-ib-payout-review]");
- if(ibPayoutReview&&isAdmin()){const status=ibPayoutReview.dataset.status;let note=null;if(status==="rejected"){note=window.prompt("Enter rejection reason (minimum 4 characters):");if(!note||note.trim().length<4){message("A clear payout rejection reason is required.",true);return;}note=note.trim();}if(status==="paid"&&!confirm("Confirm that this IB payout has actually been sent?"))return;ibPayoutReview.disabled=true;const {error}=await sb.rpc("admin_review_partner_payout",{p_request_id:ibPayoutReview.dataset.ibPayoutReview,p_status:status,p_admin_note:note});if(error){ibPayoutReview.disabled=false;message("Payout review failed: "+error.message,true);}else{message(status==="paid"?"IB payout marked paid.":"IB payout rejected and wallet funds returned.");await loadPageData();}return;}
- const partnerReview=el.closest("[data-partner-review]");if(partnerReview&&isAdmin()){let note=null;if(partnerReview.dataset.status==="rejected"){note=prompt("Enter partner rejection reason (required):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_partner_application",{p_application_id:partnerReview.dataset.partnerReview,p_status:partnerReview.dataset.status,p_admin_note:note});if(error)alert(error.message);else loadPageData();return;}
+ if(ibPayoutReview&&isAdmin()){const status=ibPayoutReview.dataset.status;let note=null;if(status==="rejected"){note=await bbPrompt("Enter rejection reason (minimum 4 characters):");if(!note||note.trim().length<4){message("A clear payout rejection reason is required.",true);return;}note=note.trim();}if(status==="paid"&&!await bbConfirm("Confirm that this IB payout has actually been sent?"))return;ibPayoutReview.disabled=true;const {error}=await sb.rpc("admin_review_partner_payout",{p_request_id:ibPayoutReview.dataset.ibPayoutReview,p_status:status,p_admin_note:note});if(error){ibPayoutReview.disabled=false;message("Payout review failed: "+error.message,true);}else{message(status==="paid"?"IB payout marked paid.":"IB payout rejected and wallet funds returned.");await loadPageData();}return;}
+ const partnerReview=el.closest("[data-partner-review]");if(partnerReview&&isAdmin()){let note=null;if(partnerReview.dataset.status==="rejected"){note=await bbPrompt("Enter partner rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_partner_application",{p_application_id:partnerReview.dataset.partnerReview,p_status:partnerReview.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else loadPageData();return;}
  if(el.closest("[data-support-queue-refresh]")&&isAdmin()){loadPageData();return;}
  const supportReview=el.closest("[data-support-review]");
  if(supportReview&&isAdmin()){
-  const reply=prompt("Enter the reply that the client will receive (required):");
+  const reply=await bbPrompt("Enter the reply that the client will receive (required):");
   if(reply===null)return;
-  if(reply.trim().length<2||reply.trim().length>5000){alert("Reply must be between 2 and 5000 characters.");return;}
+  if(reply.trim().length<2||reply.trim().length>5000){await bbAlert("Reply must be between 2 and 5000 characters.");return;}
   const {error}=await sb.rpc("admin_update_support_ticket",{p_ticket_id:supportReview.dataset.supportReview,p_status:supportReview.dataset.status,p_admin_reply:reply.trim()});
-  if(error)alert(error.message);else{alert("Support ticket updated and client notified.");loadPageData();}
+  if(error)await bbAlert(error.message);else{await bbAlert("Support ticket updated and client notified.");loadPageData();}
   return;
  }
- const commissionStatus=el.closest("[data-commission-status]");if(commissionStatus&&isAdmin()){let note=null;if(commissionStatus.dataset.status==="rejected"){note=prompt("Enter commission rejection reason (required):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const update={status:commissionStatus.dataset.status,reviewed_by:user.id,reviewed_at:new Date().toISOString()};if(note)update.admin_note=note;if(commissionStatus.dataset.status==="paid")update.paid_at=new Date().toISOString();const {error}=await sb.from("partner_commission_ledger").update(update).eq("id",commissionStatus.dataset.commissionStatus);if(error)alert(error.message);else loadPageData();return;}
- const productOrderReview=el.closest("[data-product-order-review]");if(productOrderReview&&isAdmin()){let note=null;if(productOrderReview.dataset.status==="rejected"){note=prompt("Enter product order rejection reason (at least 4 characters):");if(!note||note.trim().length<4){alert("A clear rejection reason is required.");return;}note=note.trim();}const {data,error}=await sb.rpc("admin_review_product_order",{p_order_id:productOrderReview.dataset.productOrderReview,p_status:productOrderReview.dataset.status,p_admin_note:note});if(error)alert(error.message);else{if(productOrderReview.dataset.status==="paid")alert("Payment marked as verified. License issued: "+String(data||""));else alert("Product order rejected.");loadPageData();}return;}
+ const commissionStatus=el.closest("[data-commission-status]");if(commissionStatus&&isAdmin()){let note=null;if(commissionStatus.dataset.status==="rejected"){note=await bbPrompt("Enter commission rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const update={status:commissionStatus.dataset.status,reviewed_by:user.id,reviewed_at:new Date().toISOString()};if(note)update.admin_note=note;if(commissionStatus.dataset.status==="paid")update.paid_at=new Date().toISOString();const {error}=await sb.from("partner_commission_ledger").update(update).eq("id",commissionStatus.dataset.commissionStatus);if(error)await bbAlert(error.message);else loadPageData();return;}
+ const productOrderReview=el.closest("[data-product-order-review]");if(productOrderReview&&isAdmin()){let note=null;if(productOrderReview.dataset.status==="rejected"){note=await bbPrompt("Enter product order rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {data,error}=await sb.rpc("admin_review_product_order",{p_order_id:productOrderReview.dataset.productOrderReview,p_status:productOrderReview.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{if(productOrderReview.dataset.status==="paid")await bbAlert("Payment marked as verified. License issued: "+String(data||""));else await bbAlert("Product order rejected.");loadPageData();}return;}
  const action=el.closest("[data-action]");if(action){
   if(action.dataset.action==="package-info"){openModal("buy");return;}
-  if(action.dataset.action==="logout"){const {error}=await sb.auth.signOut();if(error)alert(error.message);else{user=null;hideApp();window.scrollTo({top:0,behavior:"smooth"});}return;}
-  if(action.dataset.action==="forgot"){const email=prompt("Registered email address:");if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL("auth.html?mode=reset",location.href).toString()});if(error)alert(error.message);else alert("Password reset email requested. Check your inbox.");return;}
+  if(action.dataset.action==="logout"){const {error}=await sb.auth.signOut();if(error)await bbAlert(error.message);else{user=null;hideApp();window.scrollTo({top:0,behavior:"smooth"});}return;}
+  if(action.dataset.action==="forgot"){const email=await bbPrompt("Registered email address:");if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL("auth.html?mode=reset",location.href).toString()});if(error)await bbAlert(error.message);else await bbAlert("Password reset email requested. Check your inbox.");return;}
  }
+ if(el===modal&&modal.dataset.bbDialogActive==="true"){body.querySelector("[data-bb-dialog-cancel]")?.click();return;}
  if(el.closest("[data-close]")||el.classList.contains("portal-close")||el===modal)closeModal();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();

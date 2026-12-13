@@ -1,0 +1,43 @@
+name: Supabase local migration validation
+
+on:
+  push:
+    branches: ['delivery/full-platform']
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/supabase-local-migration-check.yml'
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/config.toml'
+      - '.github/workflows/supabase-local-migration-check.yml'
+  workflow_dispatch:
+
+jobs:
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.67.1
+      - name: Start isolated local Supabase
+        run: supabase start -x studio,edge-runtime,logflare,vector,imgproxy,pooler,realtime,analytics
+      - name: Replay every repository migration from an empty database
+        run: supabase db reset --local
+      - name: Verify local database is healthy
+        run: supabase status
+      - name: Test non-admin rejection of admin SECURITY DEFINER RPCs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/local_seed_auth_users.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security_definer_admin_denial.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/terminal_preferences_rls.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bbook_idempotency_replay.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/demo_partial_close.sql

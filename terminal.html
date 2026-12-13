@@ -126,7 +126,7 @@
       to { transform: translateY(0); opacity: 1; }
     }
     .sheet-animate { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
-    #liveChartCanvas{touch-action:none;user-select:none;-webkit-user-select:none;display:block;width:100%;height:100%;}
+    #liveChartCanvas{touch-action:pan-y;user-select:none;-webkit-user-select:none;display:block;width:100%;height:100%;min-height:180px;}
   html, body { width:100%; min-width:0; height:100%; min-height:100%; margin:0!important; padding:0!important; background:#0E1117!important; }
     #appStage { width:100vw!important; height:100dvh!important; min-height:100dvh!important; margin:0!important; padding:0!important; background:#0E1117!important; }
     .mobile-shell { width:100%; max-width:none; height:100dvh; min-height:100dvh; max-height:none; margin:0; border:0; border-radius:0; box-shadow:none; background:#0E1117; }
@@ -138,7 +138,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 </style>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="terminal-theme.css?v=20261213-device-theme2">
+  <link rel="stylesheet" href="terminal-theme.css?v=20261213-mobile-workspace3">
 <script id="bb-cache-cleanup">
 (function(){
   try {
@@ -196,6 +196,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     </div>
   </div>
 
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <script>
     // ==========================================
     // 1. APPLICATION STATE & MOCK LIVE MARKET DATA
@@ -210,6 +211,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       ordersSubTab: 'open',   // 'open' | 'pending' | 'closed'
       watchlistTab: 'All',
       marketSearch: '',
+      favorites: [],
+      preferences: {},
       perfAccountFilter: 'all_demo', // 'all_real' | 'all_demo' | accountId
       perfPeriodFilter: 'Last 7 days',
       showAccountMenu: false,
@@ -232,7 +235,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           change: -0.25,
           digits: 3,
           contractSize: 100,
-          iconBg: '#F59E0B',
+          iconBg: '#2F6BF0',
           iconText: 'Au',
           candles: []
         },
@@ -260,7 +263,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           change: -0.57,
           digits: 2,
           contractSize: 1,
-          iconBg: '#F7931A',
+          iconBg: '#1457E6',
           iconText: '₿',
           candles: []
         },
@@ -333,7 +336,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         side: 'Buy',    // 'Buy' | 'Sell'
         lots: 0.01,
         pendingType: 'Limit', // 'Limit' | 'Stop'
-        targetPrice: 3969.261,
+        targetPrice: 0,
         sl: '',
         tp: '',
         showSlTp: false,
@@ -360,7 +363,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function hasFreshQuote(inst, maxAgeMs = 12000) {
       const bid=Number(inst?.bid),ask=Number(inst?.ask),received=Number(inst?.quoteReceivedAt||0);
       const age=Date.now()-received;
-      return bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
+      return navigator.onLine!==false&&bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
     }
     function formatLiveQuote(inst, side = 'bid') {
       return hasFreshQuote(inst) ? Number(inst[side]).toFixed(inst.digits) : '-';
@@ -429,7 +432,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function showToast(title, subtitle = '', type = 'info') {
       const container = document.getElementById('toastContainer');
       const el = document.createElement('div');
-      const iconColor = type === 'success' ? 'text-bullGreen' : type === 'error' ? 'text-bullRed' : 'text-bullYellow';
+      const iconColor = type === 'success' ? 'text-bullGreen' : type === 'error' ? 'text-bullRed' : 'text-bullBlue';
       const iconSvg = type === 'success'
         ? `<svg class="w-5 h-5 ${iconColor} shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`
         : type === 'error'
@@ -456,6 +459,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function updateLiveDOMElements() {
       const metrics = getAccountMetrics();
       const acc = getActiveAccount();
+      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=hasFreshQuote(state.instruments[state.selectedSymbol]);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':window.innerWidth<480?'No feed':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
 
       // Update live equity/balance displays
       document.querySelectorAll('[data-live-equity]').forEach(el => {
@@ -517,7 +521,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       document.querySelectorAll('[data-margin-level-bar]').forEach(el => {
         const level=Number(metrics.marginLevel||0),active=metrics.usedMargin>0;
         el.style.width=active?Math.max(0,Math.min(100,level/500*100))+'%':'0%';
-        el.style.backgroundColor=level<=100?'#ef4444':level<=200?'#eab308':'#16a34a';
+        el.style.backgroundColor=level<=100?'#ef4444':level<=200?'#2F6BF0':'#16a34a';
       });
 
       // Update individual open trade P/L rows
@@ -555,6 +559,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
     function openSymbolChart(sym) {
       state.selectedSymbol = sym;
+      void setTerminalPreference('selectedSymbol',sym,false);
       state.activeTab = 'trade';
       state.tradeSubView = 'chart';
       const inst = state.instruments[sym];
@@ -590,7 +595,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           const approved = a.status === 'approved' && !!a.backendId;
           const selected = a.id === activeAcc?.id;
           return `<button type="button" ${approved ? 'onclick="switchTradingAccount(\''+safe(a.backendId)+'\')"' : 'disabled'} class="w-full text-left p-3.5 rounded-2xl border ${selected ? 'border-bullBlue bg-bullBlue/10' : 'border-[#e2e8f0] bg-[#131722]'} ${approved ? 'hover:bg-[#1E2430] cursor-pointer' : 'opacity-60 cursor-not-allowed'} transition flex items-center justify-between gap-3 mb-2">
-            <span class="min-w-0"><span class="flex items-center gap-2 flex-wrap"><b class="font-bold text-sm text-white">${safe(a.nickname)}</b><small class="text-[10px] px-1.5 py-0.5 rounded bg-[#e2e8f0] text-gray-300">${safe(a.platform)}</small><small class="text-[10px] px-1.5 py-0.5 rounded bg-[#e2e8f0] text-gray-300">${safe(a.accountClass)}</small><small class="text-[10px] px-1.5 py-0.5 rounded ${approved ? 'text-emerald-400' : 'text-amber-300'}">${safe(String(a.status||'pending').toUpperCase())}</small></span><span class="block text-xs font-mono text-gray-400 mt-1"># ${safe(a.accountNumber||a.id)}</span></span>
+            <span class="min-w-0"><span class="flex items-center gap-2 flex-wrap"><b class="font-bold text-sm text-white">${safe(a.nickname)}</b><small class="text-[10px] px-1.5 py-0.5 rounded bg-[#e2e8f0] text-gray-300">${safe(a.platform)}</small><small class="text-[10px] px-1.5 py-0.5 rounded bg-[#e2e8f0] text-gray-300">${safe(a.accountClass)}</small><small class="text-[10px] px-1.5 py-0.5 rounded ${approved ? 'text-emerald-400' : 'text-bullBlue'}">${safe(String(a.status||'pending').toUpperCase())}</small></span><span class="block text-xs font-mono text-gray-400 mt-1"># ${safe(a.accountNumber||a.id)}</span></span>
             <span class="text-right whitespace-nowrap"><b class="block font-mono text-sm text-white">${formatMoney(a.balance)} ${safe(a.currency||'USD')}</b><small class="block text-[10px] text-gray-400">Equity ${formatMoney(a.equity??a.balance)} ${safe(a.currency||'USD')}</small></span>
           </button>`;
         }).join('');
@@ -600,7 +605,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         <div class="p-4 overflow-y-auto space-y-4">
           <section><div class="text-xs font-bold uppercase tracking-wider text-bullBlue mb-2">Demo Accounts</div>${renderList('Demo')}</section>
           <section><div class="text-xs font-bold uppercase tracking-wider text-bullGreen mb-2">Real Accounts</div>${renderList('Real')}</section>
-          <button onclick="openNewAccountModal()" class="w-full py-3 rounded-xl bg-bullBlue hover:bg-bullYellowHover text-white font-bold text-sm transition">Manage / create accounts in Client Area</button>
+          <button onclick="openNewAccountModal()" class="w-full py-3 rounded-xl bg-bullBlue hover:hover:bg-blue-700 text-white font-bold text-sm transition">Manage / create accounts in Client Area</button>
         </div>`);
     }
 
@@ -653,7 +658,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
               `).join('')}
             </div>
           </div>
-          <button onclick="submitDeposit()" class="w-full py-3.5 rounded-xl bg-bullBlue hover:bg-bullYellowHover text-white font-bold text-sm transition">
+          <button onclick="submitDeposit()" class="w-full py-3.5 rounded-xl bg-bullBlue hover:hover:bg-blue-700 text-white font-bold text-sm transition">
             Continue
           </button>
         </div>
@@ -697,7 +702,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         <div class="p-4 space-y-4">
           <div class="text-xs text-gray-400">Available balance: <span class="font-mono font-bold text-white">${formatMoney(acc.balance)} USD</span></div>
           <input id="withdrawAmountInput" type="number" value="100" min="1" max="${acc.balance}" class="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-xl px-3.5 py-3 text-xl font-mono font-bold text-white outline-none" />
-          <button onclick="submitWithdraw()" class="w-full py-3.5 rounded-xl bg-bullBlue hover:bg-bullYellowHover text-white font-bold text-sm">Confirm Withdrawal</button>
+          <button onclick="submitWithdraw()" class="w-full py-3.5 rounded-xl bg-bullBlue hover:hover:bg-blue-700 text-white font-bold text-sm">Confirm Withdrawal</button>
         </div>
       `);
     }
@@ -731,7 +736,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           ${tab === 'Funds' ? `
             <div class="bg-[#131722] rounded-2xl p-3.5 border border-[#e2e8f0] space-y-2.5">
               <div class="flex justify-between"><span class="text-gray-400">Balance</span><span class="font-mono font-bold text-white">${formatMoney(m.balance)} USD</span></div>
-              ${m.creditBonus>0?`<div class="flex justify-between"><span class="text-gray-400">VIP Credit Bonus</span><span class="font-mono font-bold text-amber-300">+${formatMoney(m.creditBonus)} USD</span></div>`:""}
+              ${m.creditBonus>0?`<div class="flex justify-between"><span class="text-gray-400">VIP Credit Bonus</span><span class="font-mono font-bold text-bullBlue">+${formatMoney(m.creditBonus)} USD</span></div>`:""}
               <div class="flex justify-between"><span class="text-gray-400">Equity</span><span class="font-mono font-bold text-white">${formatMoney(m.equity)} USD</span></div>
               <div class="flex justify-between"><span class="text-gray-400">Floating P/L</span><span class="font-mono font-bold ${m.floatingPL>=0?'text-bullGreen':'text-bullRed'}">${m.floatingPL>=0?'+':''}${formatMoney(m.floatingPL)} USD</span></div>
               <div class="flex justify-between"><span class="text-gray-400">Margin</span><span class="font-mono font-bold text-white">${formatMoney(m.usedMargin)} USD</span></div>
@@ -895,7 +900,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             </div>
             <div class="flex justify-between text-[10px] text-gray-500"><span>Contract size: ${Number(inst.contractSize||1).toLocaleString()} units</span><span>Leverage: ${acc.leverage}</span></div><div class="text-[10px] text-gray-500">Trading hours: ${bbIsCryptoSymbol(inst.symbol)?'24/7':'Mon–Fri 00:00–23:59 UTC; holidays excluded'}</div>
 
-            <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="submitOrderExecution()" class="w-full py-3.5 rounded-xl font-bold text-sm text-white transition shadow-lg ${m.side==='Buy' ? 'bg-bullBlue hover:bg-bullYellowHover' : 'bg-bullRed hover:bg-red-600'}">
+            <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="submitOrderExecution()" class="w-full py-3.5 rounded-xl font-bold text-sm text-white transition shadow-lg ${m.side==='Buy' ? 'bg-bullBlue hover:hover:bg-blue-700' : 'bg-bullRed hover:bg-red-600'}">
               Confirm ${m.side} ${m.lots.toFixed(2)} lots
             </button>
           </div>
@@ -977,7 +982,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       if (!order) return;
       const pl = calculateOrderPL(order);
       const inst = state.instruments[order.symbol];
-      const closePrice = order.side === 'Buy' ? inst.bid : inst.ask;
+      const closePrice = hasFreshQuote(inst) ? (order.side === 'Buy' ? inst.bid : inst.ask) : null;
 
       openModal(`
         <div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between">
@@ -986,11 +991,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
         </div>
         <div class="p-4 space-y-3 text-xs">
           <div class="flex justify-between"><span class="text-gray-400">Lots</span><span class="font-mono font-bold text-white">${order.lots.toFixed(2)}</span></div>
-          <div class="flex justify-between"><span class="text-gray-400">Closing price</span><span class="font-mono font-bold text-white">${closePrice.toFixed(inst.digits)}</span></div>
+          <div class="flex justify-between"><span class="text-gray-400">Closing price</span><span class="font-mono font-bold text-white">${closePrice===null?'Price unavailable':closePrice.toFixed(inst.digits)}</span></div>
           <div class="flex justify-between"><span class="text-gray-400">Profit / Loss</span><span class="font-mono font-bold ${pl>=0?'text-bullGreen':'text-bullRed'}">${pl>=0?'+':''}${formatMoney(pl)} USD</span></div>
-          ${String(getActiveAccount()?.type||'').toLowerCase()==='real'&&Number(order.lots)>=0.02 ? `<button onclick="openPartialCloseModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Partial close</button>` : ''}
-          ${String(getActiveAccount()?.type||'').toLowerCase()==='real' ? `<button onclick="openModifyPositionModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Modify SL / TP</button>` : ''}
-          <button onclick="executeCloseOrder('${order.backendTradeId || order.id}', false)" class="w-full py-3 rounded-xl bg-bullBlue hover:bg-bullYellowHover text-white font-bold text-sm mt-2">Confirm</button>
+          ${['real','demo'].includes(String(getActiveAccount()?.type||'').toLowerCase())&&Number(order.lots)>=0.02&&order.backendTradeId ? `<button onclick="openPartialCloseModal('${order.backendTradeId}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Partial close</button>` : ''}
+          ${['real','demo'].includes(String(getActiveAccount()?.type||'').toLowerCase()) ? `<button onclick="openModifyPositionModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Modify SL / TP</button>` : ''}
+          <button onclick="executeCloseOrder('${order.backendTradeId || order.id}', false)" class="w-full py-3 rounded-xl bg-bullBlue hover:hover:bg-blue-700 text-white font-bold text-sm mt-2">Confirm</button>
           <button onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-gray-300 font-bold text-xs">Cancel</button>
         </div>
       `);
@@ -1039,110 +1044,117 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     }
 
     // ==========================================
-    // 5. LIVE CANDLESTICK CHART CANVAS RENDERER
+    // 5. TRADINGVIEW LIGHTWEIGHT CHARTS RENDERER
     // ==========================================
-
-    // Local chart-renderer scheduler: this scope owns drawChartCanvas and gesture handlers.
-    let chartPaintFramePending=false;
-    function queueChartPaint(){
-      if(chartPaintFramePending)return;
-      chartPaintFramePending=true;
-      const paint=()=>{
-        chartPaintFramePending=false;
-        try{drawChartCanvas();}
-        catch(error){console.error('[BIGBULLS chart] Canvas repaint failed:',error);}
-      };
-      if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(paint);
-      else window.setTimeout(paint,16);
+    let bbChart=null,bbCandleSeries=null,bbSmaSeries=null,bbEmaSeries=null,bbChartHost=null,bbChartResize=null,bbPriceLines=[];
+    let bbChartHasFit=false,bbShowSma=true,bbShowEma=true,bbDrawTool='none',bbDrawPending=null,bbDrawings=[],bbDrawingSeries=[];
+    function bbChartTheme(){
+      const dark=document.documentElement.classList.contains('dark');
+      return {background:dark?'#0B1220':'#FFFFFF',text:dark?'#A9B8CF':'#475569',grid:dark?'#25334D':'#E2E8F0',border:dark?'#334155':'#CBD5E1'};
     }
-    window.queueChartPaint = queueChartPaint;
-    let chartView={count:90,offset:0,priceShift:0};
-    const chartPointers=new Map();
-    let chartGesture=null;
-    function bindChartGestures(canvas){
-      if(canvas.dataset.gesturesBound==='1')return;
-      canvas.dataset.gesturesBound='1';
-      canvas.style.touchAction='none';
-      canvas.addEventListener('pointerdown',e=>{
-        canvas.setPointerCapture?.(e.pointerId);
-        chartPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        if(chartPointers.size===1)chartGesture={mode:'pan',x:e.clientX,y:e.clientY,offset:chartView.offset,shift:chartView.priceShift};
-        else if(chartPointers.size===2){
-          const p=[...chartPointers.values()],dx=p[0].x-p[1].x,dy=p[0].y-p[1].y;
-          chartGesture={mode:'pinch',distance:Math.hypot(dx,dy),count:chartView.count,midY:(p[0].y+p[1].y)/2};
-        }
+    function ensureLightweightChart(){
+      const host=document.getElementById('liveChartCanvas');
+      if(!host||!window.LightweightCharts)return null;
+      if(bbChart&&bbChartHost===host)return bbChart;
+      if(bbChartResize){bbChartResize.disconnect();bbChartResize=null;}
+      if(bbChart){try{bbChart.remove();}catch(e){}}
+      bbChartHost=host;bbChartHasFit=false;bbPriceLines=[];
+      const theme=bbChartTheme();
+      bbChart=LightweightCharts.createChart(host,{
+        width:Math.max(1,host.clientWidth),height:Math.max(180,host.clientHeight),
+        layout:{background:{type:'solid',color:theme.background},textColor:theme.text,fontFamily:'JetBrains Mono, monospace',fontSize:11},
+        grid:{vertLines:{color:theme.grid},horzLines:{color:theme.grid}},
+        rightPriceScale:{borderColor:theme.border,scaleMargins:{top:.12,bottom:.12}},
+        timeScale:{borderColor:theme.border,timeVisible:true,secondsVisible:false,rightOffset:4,barSpacing:8},
+        crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
+        handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+        handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true},
+        localization:{locale:'en-US'}
       });
-      canvas.addEventListener('pointermove',e=>{
-        if(!chartPointers.has(e.pointerId))return;
-        chartPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        const rect=canvas.getBoundingClientRect();
-        if(chartPointers.size>=2&&chartGesture?.mode==='pinch'){
-          const p=[...chartPointers.values()],dx=p[0].x-p[1].x,dy=p[0].y-p[1].y,d=Math.max(1,Math.hypot(dx,dy));
-          chartView.count=Math.max(18,Math.min(500,Math.round(chartGesture.count*chartGesture.distance/d)));
-          chartView.offset=Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),chartView.offset);
-          queueChartPaint();
-        }else if(chartPointers.size===1&&chartGesture?.mode==='pan'){
-          const barsPerPx=chartView.count/Math.max(100,rect.width-70);
-          const dx=e.clientX-chartGesture.x,dy=e.clientY-chartGesture.y;
-          chartView.offset=Math.max(0,Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),Math.round(chartGesture.offset+dx*barsPerPx)));
-          chartView.priceShift=chartGesture.shift+dy/Math.max(1,rect.height);
-          queueChartPaint();
-        }
+      bbCandleSeries=bbChart.addCandlestickSeries({
+        upColor:'#2979FF',downColor:'#FF4D4D',borderUpColor:'#2979FF',borderDownColor:'#FF4D4D',
+        wickUpColor:'#2979FF',wickDownColor:'#FF4D4D',priceLineVisible:true,lastValueVisible:true
       });
-      const finish=e=>{chartPointers.delete(e.pointerId);if(chartPointers.size===0)chartGesture=null;else if(chartPointers.size===1){const p=[...chartPointers.values()][0];chartGesture={mode:'pan',x:p.x,y:p.y,offset:chartView.offset,shift:chartView.priceShift};}};
-      canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
-      canvas.addEventListener('wheel',e=>{
-        e.preventDefault();const factor=e.deltaY>0?1.18:0.85;
-        chartView.count=Math.max(18,Math.min(500,Math.round(chartView.count*factor)));
-        chartView.offset=Math.min(Math.max(0,state.instruments[state.selectedSymbol].candles.length-chartView.count),chartView.offset);
-        queueChartPaint();
-      },{passive:false});
-      canvas.addEventListener('dblclick',()=>{chartView={count:90,offset:0,priceShift:0};queueChartPaint();});
-    }
-    function drawChartCanvas() {
-      const canvas=document.getElementById('liveChartCanvas');if(!canvas)return;
-      const rect=canvas.parentElement.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;
-      bindChartGestures(canvas);
-      const dpr=window.devicePixelRatio||1;canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
-      const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-      const w=rect.width,h=rect.height,chartW=Math.max(40,w-72),inst=state.instruments[state.selectedSymbol];
-      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-bg').trim()||'#0B1220';ctx.fillRect(0,0,w,h);
-      ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-grid').trim()||'#25334D';ctx.lineWidth=1;
-      for(let i=1;i<7;i++){const y=h*i/7;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();}
-      for(let i=1;i<9;i++){const x=chartW*i/9;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
-      const all=inst?.candles||[];if(!all.length)return;
-      const count=Math.max(18,Math.min(all.length,chartView.count));
-      const end=Math.max(1,all.length-Math.max(0,chartView.offset)),start=Math.max(0,end-count),candles=all.slice(start,end);
-      const open=state.openOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
-      const pending=state.pendingOrders.filter(o=>o.accountId===getActiveAccount()?.id&&o.symbol===state.selectedSymbol);
-      const levels=[];
-      open.forEach(o=>{const livePL=calculateOrderPL(o),plText=(livePL>=0?'+':'')+formatMoney(livePL)+' USD';levels.push({price:o.openPrice,color:'#60A5FA',dash:[],label:(o.side==='Buy'?'BUY':'SELL')+' '+o.lots.toFixed(2)+' @ '+Number(o.openPrice).toFixed(inst.digits)+' · '+plText});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
-      pending.forEach(o=>{levels.push({price:o.targetPrice,color:'#F59E0B',dash:[3,3],label:'PENDING '+o.pendingType+' @ '+Number(o.targetPrice).toFixed(inst.digits)});if(Number(o.sl)>0)levels.push({price:Number(o.sl),color:'#FF4D4D',dash:[6,4],label:'SL '+Number(o.sl).toFixed(inst.digits)});if(Number(o.tp)>0)levels.push({price:Number(o.tp),color:'#00C076',dash:[6,4],label:'TP '+Number(o.tp).toFixed(inst.digits)});});
-      let minP=Math.min(...candles.map(c=>Number(c.low))),maxP=Math.max(...candles.map(c=>Number(c.high)));
-      levels.forEach(v=>{minP=Math.min(minP,v.price);maxP=Math.max(maxP,v.price);});
-      if(hasFreshQuote(inst)){minP=Math.min(minP,inst.bid);maxP=Math.max(maxP,inst.bid);}
-      let range=Math.max(maxP-minP,Math.abs(maxP)*0.00001,0.00001),pad=range*.08;
-      minP-=pad;maxP+=pad;const baseMin=minP,baseMax=maxP;
-      minP-=range*chartView.priceShift;maxP-=range*chartView.priceShift;
-      const priceToY=p=>h-((p-minP)/(maxP-minP))*h;
-      const stepX=chartW/candles.length,bodyW=Math.max(1.5,Math.min(12,stepX*.68));
-      candles.forEach((c,i)=>{
-        const x=i*stepX+stepX/2,bull=c.close>=c.open,color=bull?'#2979FF':'#FF4D4D';
-        ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,Math.min(1.5,stepX*.16));ctx.beginPath();ctx.moveTo(x,priceToY(c.high));ctx.lineTo(x,priceToY(c.low));ctx.stroke();
-        const y1=priceToY(c.open),y2=priceToY(c.close),top=Math.min(y1,y2),bh=Math.max(1,Math.abs(y2-y1));
-        ctx.fillStyle=color;ctx.fillRect(x-bodyW/2,top,bodyW,bh);
-      });
-      function drawLevel(level){
-        const y=priceToY(level.price);if(y<0||y>h)return;
-        ctx.save();ctx.setLineDash(level.dash);ctx.strokeStyle=level.color;ctx.lineWidth=1.25;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);
-        ctx.font='10px JetBrains Mono,monospace';const label=level.label.slice(0,34);ctx.fillStyle=level.color;ctx.fillText(label,5,Math.max(11,Math.min(h-4,y-4)));ctx.restore();
+      bbSmaSeries=bbChart.addLineSeries({color:'#F59E0B',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'SMA 20'});
+      bbEmaSeries=bbChart.addLineSeries({color:'#A78BFA',lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:'EMA 50'});
+      bbSmaSeries.applyOptions({visible:bbShowSma});bbEmaSeries.applyOptions({visible:bbShowEma});
+      bbChart.subscribeClick(param=>bbHandleChartClick(param));
+      if(typeof ResizeObserver==='function'){
+        bbChartResize=new ResizeObserver(entries=>{const box=entries[0]?.contentRect;if(box&&bbChart)bbChart.applyOptions({width:Math.max(1,Math.floor(box.width)),height:Math.max(180,Math.floor(box.height))});});
+        bbChartResize.observe(host);
       }
-      levels.forEach(drawLevel);
-      if(hasFreshQuote(inst)){const y=priceToY(inst.bid);ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#F87171';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(chartW,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#F87171';ctx.fillRect(chartW,y-9,70,18);ctx.fillStyle='#fff';ctx.font='bold 10px JetBrains Mono,monospace';ctx.fillText(inst.bid.toFixed(inst.digits),chartW+3,y+3);ctx.restore();}
-      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bb-terminal-chart-muted').trim()||'#9AAAC2';ctx.font='10px JetBrains Mono,monospace';
-      for(let i=0;i<=6;i++){const p=maxP-(maxP-minP)*i/6;ctx.fillText(p.toFixed(inst.digits),chartW+3,h*i/6+3);}
+      return bbChart;
     }
-
+    function bbSetIndicator(name,enabled){
+      if(name==='sma'){bbShowSma=!!enabled;bbSmaSeries?.applyOptions({visible:bbShowSma});}
+      if(name==='ema'){bbShowEma=!!enabled;bbEmaSeries?.applyOptions({visible:bbShowEma});}
+    }
+    function bbSetDrawTool(tool){
+      bbDrawTool=tool||'none';bbDrawPending=null;
+      const labels={trend:'Trend line: click two points',horizontal:'Horizontal line: click a price',fibonacci:'Fibonacci: click high then low'};
+      showToast('Drawing tool',labels[bbDrawTool]||'Drawing tool off','info');
+    }
+    window.bbSetDrawTool=bbSetDrawTool;window.bbSetIndicator=bbSetIndicator;
+    function bbHandleChartClick(param){
+      if(bbDrawTool==='none'||!param?.time||!param?.point||!bbChart||!bbCandleSeries)return;
+      const price=bbCandleSeries.coordinateToPrice(param.point.y);if(!Number.isFinite(price))return;
+      if(bbDrawTool==='horizontal'){bbDrawings.push({type:'horizontal',price});bbSetDrawTool('none');queueChartPaint();return;}
+      const point={time:Number(param.time),price};
+      if(!bbDrawPending){bbDrawPending=point;showToast('Drawing','Select the second point','info');return;}
+      if(bbDrawTool==='trend')bbDrawings.push({type:'trend',points:[bbDrawPending,point]});
+      if(bbDrawTool==='fibonacci')bbDrawings.push({type:'fibonacci',high:Math.max(bbDrawPending.price,point.price),low:Math.min(bbDrawPending.price,point.price)});
+      bbSetDrawTool('none');queueChartPaint();
+    }
+    function bbMovingAverage(rows,period,exponential){
+      const out=[];let value=null,alpha=2/(period+1);
+      for(let i=0;i<rows.length;i++){
+        const close=Number(rows[i].close);if(!Number.isFinite(close))continue;
+        if(exponential)value=value===null?close:close*alpha+value*(1-alpha);
+        else {const window=rows.slice(Math.max(0,i-period+1),i+1);value=window.reduce((sum,c)=>sum+Number(c.close),0)/window.length;}
+        if(i>=period-1)out.push({time:Math.floor(Number(rows[i].time)/1000),value});
+      }
+      return out;
+    }
+    function drawChartCanvas(){
+      const chart=ensureLightweightChart();if(!chart||!bbCandleSeries)return;
+      const inst=state.instruments[state.selectedSymbol];const all=inst?.candles||[];
+      if(!all.length){bbCandleSeries.setData([]);bbSmaSeries.setData([]);bbEmaSeries.setData([]);return;}
+      const rows=all.filter(c=>Number.isFinite(Number(c.open))&&Number.isFinite(Number(c.high))&&Number.isFinite(Number(c.low))&&Number.isFinite(Number(c.close))&&Number(c.time)>0)
+        .map(c=>({time:Math.floor(Number(c.time)/1000),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
+        .filter((c,i,a)=>i===0||c.time>a[i-1].time);
+      bbCandleSeries.setData(rows);
+      bbSmaSeries.setData(bbMovingAverage(rows,20,false));
+      bbEmaSeries.setData(bbMovingAverage(rows,50,true));
+      bbSmaSeries.applyOptions({visible:bbShowSma});bbEmaSeries.applyOptions({visible:bbShowEma});
+      bbDrawingSeries.forEach(series=>{try{chart.removeSeries(series);}catch(e){}});bbDrawingSeries=[];
+      bbPriceLines.forEach(line=>{try{bbCandleSeries.removePriceLine(line);}catch(e){}});
+      bbPriceLines=[];
+      const activeId=getActiveAccount()?.id;
+      const addLevel=(price,color,title,style)=>{
+        const p=Number(price);if(!(p>0)||!Number.isFinite(p))return;
+        bbPriceLines.push(bbCandleSeries.createPriceLine({price:p,color,lineWidth:1,lineStyle:style||LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title}));
+      };
+      state.openOrders.filter(o=>o.accountId===activeId&&o.symbol===state.selectedSymbol).forEach(o=>{
+        addLevel(o.openPrice,'#60A5FA',(o.side==='Buy'?'BUY':'SELL')+' '+Number(o.lots).toFixed(2));
+        if(Number(o.sl)>0)addLevel(o.sl,'#FF4D4D','SL');
+        if(Number(o.tp)>0)addLevel(o.tp,'#00C076','TP');
+      });
+      state.pendingOrders.filter(o=>o.accountId===activeId&&o.symbol===state.selectedSymbol).forEach(o=>{
+        addLevel(o.targetPrice,'#2F6BF0','PENDING '+o.pendingType);
+        if(Number(o.sl)>0)addLevel(o.sl,'#FF4D4D','SL');
+        if(Number(o.tp)>0)addLevel(o.tp,'#00C076','TP');
+      });
+      if(hasFreshQuote(inst))addLevel(inst.bid,'#F87171','BID',LightweightCharts.LineStyle.Dotted);
+      bbDrawings.forEach(d=>{
+        if(d.type==='horizontal')addLevel(d.price,'#F59E0B','DRAWN');
+        if(d.type==='fibonacci'){const span=d.high-d.low;[0,.236,.382,.5,.618,.786,1].forEach(level=>addLevel(d.high-span*level,'#F59E0B','FIB '+level));}
+        if(d.type==='trend'){const pts=[...d.points].sort((a,b)=>a.time-b.time);const line=chart.addLineSeries({color:'#F59E0B',lineWidth:2,priceLineVisible:false,lastValueVisible:false});line.setData(pts.map(p=>({time:p.time,value:p.price})));bbDrawingSeries.push(line);}
+      });
+      if(!bbChartHasFit){chart.timeScale().fitContent();bbChartHasFit=true;}
+      const theme=bbChartTheme();
+      chart.applyOptions({layout:{background:{type:'solid',color:theme.background},textColor:theme.text},grid:{vertLines:{color:theme.grid},horzLines:{color:theme.grid}},rightPriceScale:{borderColor:theme.border},timeScale:{borderColor:theme.border}});
+    }
+    window.queueChartPaint=()=>{if(window.__bbChartPaintQueued)return;window.__bbChartPaintQueued=true;const paint=()=>{window.__bbChartPaintQueued=false;try{drawChartCanvas();}catch(error){console.error('[BIGBULLS chart] Lightweight Charts repaint failed:',error);}};if(typeof requestAnimationFrame==='function')requestAnimationFrame(paint);else setTimeout(paint,16);};
     // ==========================================
     // 6. MOBILE TABS: ACCOUNTS, TRADE, INSIGHTS, PERFORMANCE
     // ==========================================
@@ -1160,7 +1172,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           <div class="flex items-center justify-between">
             <h1 class="text-2xl font-extrabold text-white tracking-tight">Accounts</h1>
             <div class="flex items-center gap-2">
-              <button onclick="showToast('No new notifications', 'All systems operational', 'info')" class="w-9 h-9 rounded-full bg-[#ffffff] flex items-center justify-center text-gray-300 text-sm">🔔</button>
+              <button onclick="showToast('No new notifications', 'All systems operational', 'info')" class="w-9 h-9 rounded-full bg-[#ffffff] flex items-center justify-center text-gray-300 text-sm" aria-label="Notifications"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>
               <button onclick="openSwitchAccountModal()" class="w-9 h-9 rounded-full bg-[#ffffff] flex items-center justify-center text-white font-bold">⋮</button>
             </div>
           </div>
@@ -1193,12 +1205,12 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             <div data-live-equity class="text-3xl font-extrabold font-mono text-white tracking-tight">
               ${formatMoney(m.equity)} USD
             </div>
-            <div class="flex items-center gap-3 text-[11px] text-gray-400 mt-1"><span>Cash balance: <b data-live-balance class="text-white">${formatMoney(m.balance)} USD</b></span><span>Credit bonus: <b data-live-credit class="text-amber-300">+${formatMoney(m.creditBonus||0)} USD</b></span></div>
+            <div class="flex items-center gap-3 text-[11px] text-gray-400 mt-1"><span>Cash balance: <b data-live-balance class="text-white">${formatMoney(m.balance)} USD</b></span><span>Credit bonus: <b data-live-credit class="text-bullBlue">+${formatMoney(m.creditBonus||0)} USD</b></span></div>
 
             <!-- Primary Circular Action Buttons: Trade | Deposit | Withdraw -->
             <div class="grid grid-cols-3 gap-2 pt-1">
               <button onclick="switchTab('trade')" class="flex flex-col items-center gap-1.5 group">
-                <div class="w-12 h-12 rounded-full bg-bullBlue group-hover:bg-bullYellowHover text-white flex items-center justify-center text-lg font-bold shadow-lg shadow-bullBlue/25 transition">📊</div>
+                <div class="w-12 h-12 rounded-full bg-bullBlue group-hover:hover:bg-blue-700 text-white flex items-center justify-center text-lg font-bold shadow-lg shadow-bullBlue/25 transition">📊</div>
                 <span class="text-xs font-semibold text-white">Trade</span>
               </button>
               <button onclick="openDepositModal()" class="flex flex-col items-center gap-1.5 group">
@@ -1301,10 +1313,25 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       `;
     }
 
+    function renderMobilePositionsTab() {
+      const acc=getActiveAccount(),open=state.openOrders.filter(o=>o.accountId===acc.id),pending=state.pendingOrders.filter(o=>o.accountId===acc.id),closed=state.closedOrders.filter(o=>o.accountId===acc.id);
+      const tab=state.ordersSubTab||'open',rows=tab==='pending'?pending:tab==='closed'?closed:open;
+      const card=(o,kind)=>{
+        const pl=kind==='open'?calculateOrderPL(o):Number(o.realizedPL||0),id=String(o.backendTradeId||o.backendOrderId||o.id),entry=Number(o.openPrice||o.targetPrice||0);
+        let html='<article class="rounded-2xl border border-[#e2e8f0] bg-[#ffffff] p-3 space-y-2"><div class="flex items-start justify-between gap-3"><div><b class="text-sm text-white">'+o.symbol+'</b> <span class="text-xs '+(o.side==='Buy'?'text-bullBlue':'text-bullRed')+'">'+o.side+'</span><div class="text-[11px] text-gray-500 mt-1">'+Number(o.lots||0).toFixed(2)+' lots · '+kind+'</div></div><b class="font-mono text-sm '+(pl>=0?'text-bullGreen':'text-bullRed')+'">'+(pl>=0?'+':'')+formatMoney(pl)+' USD</b></div><div class="grid grid-cols-2 gap-2 text-[11px] text-gray-500"><span>Entry <b class="block text-white font-mono">'+(entry>0?entry.toFixed(state.instruments[o.symbol]?.digits||2):'-')+'</b></span><span>SL / TP <b class="block text-white font-mono">'+(o.sl||'-')+' / '+(o.tp||'-')+'</b></span></div>';
+        if(kind==='open'){html+='<div class="grid grid-cols-2 gap-2"><button type="button" onclick="openModifyPositionModal(&quot;'+id+'&quot;)" class="rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-bold text-white">Modify</button><button type="button" onclick="openClosePositionModal(&quot;'+id+'&quot;)" class="rounded-lg bg-bullRed px-3 py-2 text-xs font-bold text-white">Close</button></div>';if(String(acc.type).toLowerCase()==='real')html+='<button type="button" onclick="openPartialCloseModal(&quot;'+id+'&quot;)" class="w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-bold text-white">Partial close</button>';}
+        if(kind==='pending')html+='<div class="grid grid-cols-2 gap-2"><button type="button" onclick="openModifyPendingModal(&quot;'+id+'&quot;)" class="rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-bold text-white">Modify</button><button type="button" onclick="cancelPendingOrder(&quot;'+id+'&quot;)" class="rounded-lg bg-bullRed px-3 py-2 text-xs font-bold text-white">Cancel</button></div>';
+        return html+'</article>';
+      };
+      return '<section class="flex-1 min-h-0 overflow-y-auto px-3 pt-4 pb-4 space-y-3 bg-[#f8fafc]"><header class="flex items-center justify-between"><div><h1 class="text-xl font-extrabold text-white">Positions</h1><p class="text-[11px] text-gray-500 mt-1">Live account ledger</p></div></header><div class="grid grid-cols-3 gap-1 rounded-xl bg-[#e2e8f0] p-1">'+[['open','Open',open.length],['pending','Pending',pending.length],['closed','History',closed.length]].map(x=>'<button type="button" onclick="state.ordersSubTab=&quot;'+x[0]+'&quot;;renderApp()" class="rounded-lg px-2 py-2 text-xs font-bold '+(tab===x[0]?'bg-[#ffffff] text-white shadow-sm':'text-gray-500')+'">'+x[1]+' ('+x[2]+')</button>').join('')+'</div><div class="space-y-2">'+(rows.length?rows.map(o=>card(o,tab)).join(''):'<div class="rounded-2xl border border-dashed border-[#e2e8f0] p-8 text-center text-xs text-gray-500">No '+(tab==='open'?'open positions':tab==='pending'?'pending orders':'closed trades')+' for this account.</div>')+'</div></section>';
+    }
+
     function renderTradeTab() {
       const acc = getActiveAccount();
       const m = getAccountMetrics();
       const inst = state.instruments[state.selectedSymbol];
+
+      if (state.tradeSubView === 'positions') return renderMobilePositionsTab();
 
       if (state.tradeSubView === 'chart') {
         const symOrders = state.openOrders.filter(o => o.accountId === acc.id && o.symbol === inst.symbol);
@@ -1338,14 +1365,14 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
             <!-- Live Canvas -->
             <div class="flex-1 relative">
-              <canvas id="liveChartCanvas" class="w-full h-full block"></canvas>
+              <div id="liveChartCanvas" class="w-full h-full block" role="img" aria-label="Live candlestick price chart"></div>
             </div>
 
             <!-- Timeframes & Buy/Sell Footer -->
             <div class="p-3 bg-[#131722] border-t border-[#e2e8f0] space-y-2.5 shrink-0">
               <div class="flex items-center gap-2 text-xs overflow-x-auto no-scrollbar whitespace-nowrap">
                 ${['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'].map(tf => `
-                  <button onclick="state.timeframe='${tf}'; renderApp()" class="px-2.5 py-1 rounded-lg font-bold ${state.timeframe===tf ? 'bg-[#e2e8f0] text-white' : 'text-gray-400'}">${tf}</button>
+                  <button onclick="setTerminalPreference('timeframe','${tf}')" class="px-2.5 py-1 rounded-lg font-bold ${state.timeframe===tf ? 'bg-[#e2e8f0] text-white' : 'text-gray-400'}">${tf}</button>
                 `).join('')}
               </div>
               <div class="grid grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 relative items-stretch">
@@ -1385,14 +1412,14 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
           <input value="${state.marketSearch||''}" oninput="filterMarketWatch(this.value)" placeholder="Search market instruments…" class="w-full rounded-xl border border-[#e2e8f0] bg-[#ffffff] px-3 py-2.5 text-sm text-white outline-none focus:border-bullBlue" />
           <div class="flex gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
-            ${['All','Forex','Metals','Indices','Commodities','Crypto'].map(t => `
+            ${['All','Favorites','Forex','Metals','Indices','Commodities','Crypto'].map(t => `
               <button onclick="state.watchlistTab='${t}'; renderApp()" class="px-3 py-1.5 rounded-full shrink-0 ${state.watchlistTab===t ? 'bg-bullBlue text-white' : 'bg-[#ffffff] text-gray-400'}">${t}</button>
             `).join('')}
           </div>
 
           <div class="space-y-2">
-            ${Object.values(state.instruments).filter(item=>(state.watchlistTab==='All'||item.category===state.watchlistTab)&&(!state.marketSearch||((item.symbol+' '+item.name+' '+item.category).toLowerCase().includes(state.marketSearch)))).map(item => `
-              <div onclick="openSymbolChart('${item.symbol}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition">
+            ${Object.values(state.instruments).filter(item=>(state.watchlistTab==='All'||(state.watchlistTab==='Favorites'?state.favorites.includes(item.symbol):item.category===state.watchlistTab))&&(!state.marketSearch||((item.symbol+' '+item.name+' '+item.category).toLowerCase().includes(state.marketSearch)))).map(item => `
+              <div data-market-row data-market-symbol="${item.symbol}" data-market-search="${(item.symbol+' '+item.name+' '+item.category).toLowerCase()}" data-market-category="${item.category}" onclick="openSymbolChart('${item.symbol}')" class="bg-[#ffffff] border border-[#e2e8f0] hover:border-bullBlue rounded-2xl p-3.5 flex items-center justify-between cursor-pointer transition">
                 <div class="flex items-center gap-3">
                   <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold text-white" style="background:${item.iconBg}">${item.iconText}</div>
                   <div>
@@ -1400,10 +1427,13 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                     <div class="text-[11px] text-gray-400">${item.name}</div><div class="text-[10px] text-gray-500">${item.category} · Contract ${item.contractSize||1} · Tick ${item.tickSize||"—"} / ${item.tickValue||"—"}</div>
                   </div>
                 </div>
-                <div class="text-right">
+                <div class="flex items-center gap-3">
+                  <button type="button" aria-label="${state.favorites.includes(item.symbol)?'Remove from':'Add to'} favourites" aria-pressed="${state.favorites.includes(item.symbol)}" onclick="setTerminalFavorite('${item.symbol}',event)" class="rounded-full border border-[#e2e8f0] w-8 h-8 text-base ${state.favorites.includes(item.symbol)?'text-bullBlue':'text-gray-400'}">${state.favorites.includes(item.symbol)?'★':'☆'}</button>
+                  <div class="text-right">
                   <div data-bid="${item.symbol}" class="font-mono font-bold text-sm text-white">${formatLiveQuote(item,'bid')}</div>
                   <div data-price-status="${item.symbol}" class="text-[9px] text-gray-500" ${hasFreshQuote(item)?'hidden':''}>Price unavailable</div>
                   <div class="text-[11px] font-bold ${item.change>=0?'text-bullGreen':'text-bullRed'}">${item.change>=0?'↑':'↓'} ${Math.abs(item.change)}%</div>
+                  </div>
                 </div>
               </div>
             `).join('')}
@@ -1568,6 +1598,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
               <div class="flex items-center gap-2">
                 <span class="text-bullBlue font-extrabold text-base tracking-tight">bigbulls</span>
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-bullBlue/15 text-bullBlue font-bold">WEB TERMINAL</span>
+                <span data-terminal-connection class="text-[10px] font-bold text-gray-500" role="status">No feed</span>
               </div>
               <button type="button" onclick="goToClientArea()" class="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#ffffff] hover:bg-[#e2e8f0] px-2.5 py-1.5 text-[11px] font-bold text-white whitespace-nowrap" aria-label="Return to Client Area">← Client Area</button>
               <div class="hidden md:flex items-center gap-1 text-xs">
@@ -1660,16 +1691,18 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
               <!-- Left Vertical Drawing Toolbar -->
               <div class="w-10 bg-[#131722] border-r border-[#1E2430] flex flex-col items-center py-2.5 gap-3.5 text-gray-400 text-xs shrink-0">
                 <button onclick="showToast('Crosshair Tool', 'Active on chart', 'info')" class="hover:text-white">╋</button>
-                <button onclick="showToast('Trend Line', 'Click chart to draw trendline', 'info')" class="hover:text-white">╱</button>
-                <button onclick="showToast('Horizontal Line', 'Price level marker active', 'info')" class="hover:text-white">―</button>
-                <button onclick="showToast('Fibonacci Retracement', 'Fib levels ready', 'info')" class="hover:text-white">☰</button>
+                <button onclick="bbSetDrawTool('trend')" class="hover:text-white">╱</button>
+                <button onclick="bbSetDrawTool('horizontal')" class="hover:text-white">―</button>
+                <button onclick="bbSetDrawTool('fibonacci')" class="hover:text-white">☰</button>
+                <button onclick="bbSetIndicator('sma',!bbShowSma)" title="Toggle SMA 20" class="hover:text-white">SMA</button>
+                <button onclick="bbSetIndicator('ema',!bbShowEma)" title="Toggle EMA 50" class="hover:text-white">EMA</button>
                 <button onclick="openOrderTicketModal('Buy', 'Pending')" title="Pending Order" class="hover:text-bullBlue font-bold">⏰</button>
                 <button onclick="openChartPreferencesModal()" title="Chart Settings" class="mt-auto hover:text-white">⚙️</button>
               </div>
 
               <!-- Live Candlestick Canvas -->
               <div class="flex-1 relative">
-                <canvas id="liveChartCanvas" class="w-full h-full block"></canvas>
+                <div id="liveChartCanvas" class="w-full h-full block" role="img" aria-label="Live candlestick price chart"></div>
 
                 <!-- Floating Position Tag on Chart -->
                 ${symOpenOrders.length > 0 ? `
@@ -1813,7 +1846,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   <span>Equity: <strong data-metric-equity class="text-white">${formatMoney(m.equity)} USD</strong></span>
                   <span>Free Margin: <strong data-metric-freemargin class="text-white">${formatMoney(m.freeMargin)} USD</strong></span>
                   <span>Balance: <strong data-metric-balance class="text-white">${formatMoney(m.balance)} USD</strong></span>
-                  <span>Credit: <strong data-live-credit class="text-amber-300">+${formatMoney(m.creditBonus||0)} USD</strong></span>
+                  <span>Credit: <strong data-live-credit class="text-bullBlue">+${formatMoney(m.creditBonus||0)} USD</strong></span>
                   <span>Margin: <strong data-metric-margin class="text-white">${formatMoney(m.usedMargin)} USD</strong></span>
                   <span>Margin Level: <strong data-metric-margin-level class="text-white">—</strong></span>
                   <span class="w-14 h-1.5 rounded-full bg-[#303847] overflow-hidden inline-flex"><span data-margin-level-bar class="h-full rounded-full" style="width:0%;background:#16a34a"></span></span>
@@ -1856,26 +1889,11 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       else if (state.activeTab === 'performance') mainBody = renderPerformanceTab();
 
       const tabs = [
-        {
-          id: 'accounts',
-          label: 'Accounts',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`
-        },
-        {
-          id: 'trade',
-          label: 'Trade',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="6" y1="4" x2="6" y2="20"/><rect x="4" y="8" width="4" height="7" rx="1" fill="currentColor"/><line x1="18" y1="4" x2="18" y2="20"/><rect x="16" y="10" width="4" height="6" rx="1"/></svg>`
-        },
-        {
-          id: 'insights',
-          label: 'Insights',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>`
-        },
-        {
-          id: 'performance',
-          label: 'Performance',
-          svg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`
-        }
+        { id:'markets',label:'Markets',action:'markets',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>' },
+        { id:'chart',label:'Chart',action:'chart',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 6-7"/></svg>' },
+        { id:'trade',label:'Trade',action:'trade',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>' },
+        { id:'positions',label:'Positions',action:'positions',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>' },
+        { id:'account',label:'Account',action:'account',svg:'<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>' }
       ];
 
       stage.innerHTML = `
@@ -1883,18 +1901,20 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           <div class="shrink-0 flex items-center justify-between gap-3 bg-[#131722] border-b border-[#e2e8f0] px-3 py-2.5">
             <div class="min-w-0"><div class="text-sm font-extrabold tracking-tight text-white">BIGBULLS <span class="text-bullBlue">TERMINAL</span></div><div class="text-[10px] text-gray-500">Trading workspace</div></div>
             ${window.renderAiAutoTradeSwitch('mobile')}
+            <span data-terminal-connection class="text-[10px] font-bold text-gray-500" role="status">No feed</span>
             <button type="button" onclick="goToClientArea()" class="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#ffffff] active:bg-[#e2e8f0] px-3 py-2 text-xs font-bold text-white" aria-label="Return to Client Area">← Client Area</button>
           </div>
           ${mainBody}
 
           <!-- Bottom 4-Tab Navigation Bar -->
-          <nav class="bg-[#131722] border-t border-[#e2e8f0] px-2 py-2 grid grid-cols-4 shrink-0 z-20">
+          <nav aria-label="Terminal navigation" class="bb-mobile-nav bg-[#131722] border-t border-[#e2e8f0] px-1.5 py-2 grid grid-cols-5 shrink-0 z-20">
             ${tabs.map(t => {
-              const active = state.activeTab === t.id;
+              const active=(t.action==='markets'&&state.activeTab==='trade'&&state.tradeSubView==='list')||(t.action==='chart'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='trade'&&state.activeTab==='trade'&&state.tradeSubView==='chart')||(t.action==='positions'&&state.activeTab==='trade'&&state.tradeSubView==='positions')||(t.action==='account'&&state.activeTab==='accounts');
+              const handler=t.action==='markets'?"state.activeTab='trade';state.tradeSubView='list';renderApp();":t.action==='chart'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();":t.action==='trade'?"state.activeTab='trade';state.tradeSubView='chart';renderApp();setTimeout(()=>openOrderTicketModal('Buy','Market'),30);":t.action==='positions'?"state.activeTab='trade';state.tradeSubView='positions';renderApp();":"state.activeTab='accounts';renderApp();";
               return `
-                <button onclick="switchTab('${t.id}')" class="flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${active ? 'text-white' : 'text-gray-500 hover:text-gray-300'}">
-                  <div class="${active ? 'text-bullYellow' : ''}">${t.svg}</div>
-                  <span class="text-[11px] font-semibold">${t.label}</span>
+                <button type="button" onclick="${handler}" class="flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${active ? 'text-white' : 'text-gray-500 hover:text-gray-300'}">
+                  <div class="${active ? 'text-bullBlue' : ''}">${t.svg}</div>
+                  <span class="text-[10px] font-semibold">${t.label}</span>
                 </button>
               `;
             }).join('')}
@@ -2020,7 +2040,7 @@ const EXTRA_INSTRUMENTS=[
  ['BNB/USD','BNB vs US Dollar','Crypto',2,1,'BNB']
 ];
 for(const [symbol,name,category,digits,contractSize,iconText] of EXTRA_INSTRUMENTS){
- state.instruments[symbol]={symbol,name,category,bid:0,ask:0,spread:0,change:0,digits,contractSize,iconBg:category==='Crypto'?'#F59E0B':category==='Metals'?'#D97706':category==='Indices'?'#2563EB':category==='Commodities'?'#10B981':'#64748B',iconText,candles:[],tradeEnabled:true};
+ state.instruments[symbol]={symbol,name,category,bid:0,ask:0,spread:0,change:0,digits,contractSize,iconBg:category==='Crypto'?'#2F6BF0':category==='Metals'?'#1457E6':category==='Indices'?'#2563EB':category==='Commodities'?'#10B981':'#64748B',iconText,candles:[],tradeEnabled:true};
 }
 state.instruments['USOIL'].category='Commodities';
 state.instruments['DXY'].category='Forex';
@@ -2034,6 +2054,8 @@ const bbRepaintForTheme=()=>queueChartPaint();
 if(bbChartThemeMedia.addEventListener)bbChartThemeMedia.addEventListener('change',bbRepaintForTheme);
 else if(bbChartThemeMedia.addListener)bbChartThemeMedia.addListener(bbRepaintForTheme);
 window.addEventListener('bb:device-theme-change',bbRepaintForTheme);
+window.addEventListener('online',()=>{updateLiveDOMElements();if(typeof refresh==='function')void refresh(true);if(typeof refreshSelectedQuote==='function')void refreshSelectedQuote();});
+window.addEventListener('offline',()=>{updateLiveDOMElements();});
 function updateCandleFromTick(symbol,bid,stamp=Date.now()){
  const inst=state.instruments[symbol];if(!inst||!(bid>0))return;
  const raw=Number(stamp),parsed=Number.isFinite(raw)?raw:(Date.parse(stamp)/1000),epoch=Number.isFinite(parsed)?(parsed>1e12?parsed/1000:parsed):Date.now()/1000;
@@ -2053,13 +2075,7 @@ function startLocalSimulation(){
  const hasLiveQuote=Object.values(state.instruments).some(inst=>hasFreshQuote(inst));
  if(hasLiveQuote){Object.values(state.instruments).forEach(inst=>{if(!hasFreshQuote(inst)){inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;}});document.getElementById('bb-local-sim-banner')?.remove();updateLiveDOMElements();return;}
  Object.values(state.instruments).forEach(inst=>{inst.bid=0;inst.ask=0;inst.quoteReceivedAt=0;inst.candles=[];});
- let banner=document.getElementById('bb-local-sim-banner');
- if(!banner){
-  banner=document.createElement('div');banner.id='bb-local-sim-banner';
-  banner.textContent='WAITING FOR LIVE MARKET DATA · NO SIMULATED PRICES · TRADING LOCKED';
-  banner.style.cssText='position:fixed;z-index:60;top:calc(env(safe-area-inset-top, 0px) + 58px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(94vw,560px);padding:7px 11px;border:1px solid #f59e0b;border-radius:10px;background:#211a10;color:#fcd34d;font:700 10px/1.35 Inter,sans-serif;letter-spacing:.03em;text-align:center;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 18px #0008;pointer-events:none';
-  document.body.appendChild(banner);
- }
+ document.getElementById('bb-local-sim-banner')?.remove();
  updateLiveDOMElements();
 }
 
@@ -2082,12 +2098,51 @@ function client(){
  if(window.supabase?.createClient){window.__bbSupabaseClient=window.supabase.createClient(BB_URL,BB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return window.__bbSupabaseClient;}
  throw new Error('Supabase client library is unavailable.');
 }
+function bbNewIdempotencyKey(){
+ if(window.crypto?.randomUUID)return window.crypto.randomUUID();
+ if(!window.crypto?.getRandomValues)throw new Error('Secure request-key generation is unavailable; trading request was not sent.');
+ const b=new Uint8Array(16);window.crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+ const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+ return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+}
+const bbIdempotencyMemory=new Map();
+function bbIdempotencyScope(fn,body){
+ return [fn,body?.action||'',body?.account_id||'',body?.position_id||body?.trade_id||body?.order_id||''].join(':');
+}
+function bbIdempotencyFingerprint(body){
+ const copy={};Object.keys(body||{}).sort().forEach(k=>{if(k!=='idempotency_key')copy[k]=body[k];});
+ return JSON.stringify(copy);
+}
+function bbGetIdempotencyKey(fn,body){
+ const scope=bbIdempotencyScope(fn,body),fingerprint=bbIdempotencyFingerprint(body),now=Date.now();
+ let cached=bbIdempotencyMemory.get(scope);
+ try{const saved=JSON.parse(sessionStorage.getItem('bb:idem:'+scope)||'null');if(saved&&(!cached||saved.createdAt>cached.createdAt))cached=saved;}catch(_){}
+ if(cached&&cached.fingerprint===fingerprint&&now-cached.createdAt<120000){bbIdempotencyMemory.set(scope,cached);return cached.key;}
+ const next={key:bbNewIdempotencyKey(),fingerprint,createdAt:now};bbIdempotencyMemory.set(scope,next);
+ try{sessionStorage.setItem('bb:idem:'+scope,JSON.stringify(next));}catch(_){}
+ return next.key;
+}
+function bbClearIdempotencyKey(fn,body){
+ const scope=bbIdempotencyScope(fn,body);bbIdempotencyMemory.delete(scope);
+ try{sessionStorage.removeItem('bb:idem:'+scope);}catch(_){}
+}
 async function call(fn,body){
+ let idempotent=false;
  // REAL B-Book operations route directly to the authenticated Supabase Database RPC.
  if(fn==='bb-direct-bbook'){
+  if(body?.action&&body.action!=='status'){
+   if(!body.idempotency_key)body.idempotency_key=bbGetIdempotencyKey(fn,body);
+   idempotent=true;
+  }
   if(window.__bbTerminalCacheOnly&&body?.action!=='status')throw new Error('Trading is activating after secure account verification.');
   const {data,error}=await client().rpc('bb_client_bbook_action',{p_action:body.action,p_payload:body});
-  if(error)throw error;return data||{};
+  if(error)throw error;
+  if(idempotent)bbClearIdempotencyKey(fn,body);
+  return data||{};
+ }
+ if(fn==='paper-execution'&&body?.action&&!['status','refresh'].includes(body.action)){
+  if(!body.idempotency_key)body.idempotency_key=bbGetIdempotencyKey(fn,body);
+  idempotent=true;
  }
  // Cached account snapshots are for instant display only. Never submit account mutations until a live account list is confirmed.
  if(window.__bbTerminalCacheOnly&&((fn==='trading-gateway'&&!['accounts'].includes(body?.action))||(fn==='paper-execution'&&!['status'].includes(body?.action))))throw new Error('Trading is activating after secure account verification.');
@@ -2099,6 +2154,7 @@ async function call(fn,body){
   error.code=payload?.code||r.error?.code||null;error.details=payload?.details||null;throw error;
  }
  if(r.data?.error){const error=new Error(r.data.error);error.code=r.data.code||null;throw error;}
+ if(idempotent)bbClearIdempotencyKey(fn,body);
  return r.data||{};
 }
 const mode=a=>String(a?.type||'Demo').toLowerCase()==='real'?'real':'demo';
@@ -2136,12 +2192,89 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
+function bbTerminalPrefsPayload(){
+ return {user_id:session.user.id,selected_symbol:state.selectedSymbol,timeframe:state.timeframe,
+  favorites:(Array.isArray(state.favorites)?state.favorites:[]).slice(0,100),
+  sound_enabled:bbSoundEnabled!==false,updated_at:new Date().toISOString()};
+}
+function bbApplyTerminalPrefs(row){
+ if(!row)return;
+ const favorites=Array.isArray(row.favorites)?row.favorites.filter(x=>typeof x==='string'&&state.instruments[x]):[];
+ const prefs={timeframe:row.timeframe,selectedSymbol:row.selected_symbol,sound:row.sound_enabled===false?'off':'on'};
+ state.favorites=favorites;
+ if(TF_SECONDS[row.timeframe])state.timeframe=row.timeframe;
+ if(row.selected_symbol&&state.instruments[row.selected_symbol])state.selectedSymbol=row.selected_symbol;
+ state.preferences=prefs;bbSoundEnabled=row.sound_enabled!==false;
+}
+async function bbPersistTerminalPrefs(){
+ if(!session?.user?.id)throw new Error('Sign in required to sync terminal settings.');
+ const result=await client().from('bb_terminal_preferences').upsert(bbTerminalPrefsPayload(),{onConflict:'user_id'});
+ if(result.error)throw result.error;
+}
+async function bbLoadTerminalPrefs(){
+ if(!session?.user?.id||navigator.onLine===false)return;
+ const result=await client().from('bb_terminal_preferences')
+  .select('selected_symbol,timeframe,favorites,sound_enabled,updated_at')
+  .eq('user_id',session.user.id).maybeSingle();
+ if(result.error){
+  // Keep compatibility until the staging migration is applied; never treat user_metadata as authorization.
+  console.warn('Persistent terminal preferences unavailable; using legacy client preference fallback:',result.error.message);
+  const meta=session.user.user_metadata||{},legacy=meta.bb_terminal_preferences||{};
+  bbApplyTerminalPrefs({selected_symbol:legacy.selectedSymbol||state.selectedSymbol,timeframe:legacy.timeframe||state.timeframe,
+   favorites:meta.bb_terminal_favorites||[],sound_enabled:legacy.sound!=='off'});
+  return;
+ }
+ if(result.data){bbApplyTerminalPrefs(result.data);return;}
+ const meta=session.user.user_metadata||{},legacy=meta.bb_terminal_preferences||{};
+ bbApplyTerminalPrefs({selected_symbol:legacy.selectedSymbol||state.selectedSymbol,timeframe:legacy.timeframe||state.timeframe,
+  favorites:meta.bb_terminal_favorites||[],sound_enabled:legacy.sound!=='off'});
+ try{await bbPersistTerminalPrefs();}catch(error){console.warn('Initial terminal preferences seed deferred:',error.message);}
+}
+async function setTerminalPreference(key,value,shouldRender=true){
+ const allowed={timeframe:Object.keys(TF_SECONDS),selectedSymbol:Object.keys(state.instruments),sound:['on','off']};
+ if(!allowed[key]?.includes(value))return;
+ const previous={preferences:{...state.preferences},timeframe:state.timeframe,selectedSymbol:state.selectedSymbol,sound:bbSoundEnabled};
+ state.preferences={...state.preferences,[key]:value};
+ if(key==='timeframe')state.timeframe=value;
+ if(key==='selectedSymbol')state.selectedSymbol=value;
+ if(key==='sound')bbSoundEnabled=value==='on';
+ if(shouldRender)renderApp();
+ try{await bbPersistTerminalPrefs();}
+ catch(error){
+  state.preferences=previous.preferences;state.timeframe=previous.timeframe;state.selectedSymbol=previous.selectedSymbol;bbSoundEnabled=previous.sound;
+  notify('Setting not synced',error.message||'The server could not save this preference.','error');
+ }
+}
+window.setTerminalPreference=setTerminalPreference;
+let bbFavoriteSyncTimer=null;
+function startTerminalFavoriteSync(){
+ if(bbFavoriteSyncTimer)clearInterval(bbFavoriteSyncTimer);
+ void bbLoadTerminalPrefs().then(()=>{if(state.activeTab==='trade')renderApp();}).catch(e=>console.warn('Terminal preference hydration deferred:',e.message));
+ bbFavoriteSyncTimer=setInterval(async()=>{
+  if(!session?.user?.id||navigator.onLine===false)return;
+  const before=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+  try{await bbLoadTerminalPrefs();}
+  catch(error){console.warn('BIGBULLS terminal preference sync deferred:',error.message);}
+  const after=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+  if(before!==after&&state.activeTab==='trade')renderApp();
+ },8000);
+}
+async function setTerminalFavorite(symbol,event){
+ if(event){event.preventDefault();event.stopPropagation();}
+ if(!session?.user?.id){notify('Sign in required','Sign in to save your market favourites.','error');return;}
+ const current=Array.isArray(state.favorites)?state.favorites:[];
+ const next=current.includes(symbol)?current.filter(x=>x!==symbol):[...current,symbol];
+ state.favorites=next;renderApp();
+ try{await bbPersistTerminalPrefs();notify(next.includes(symbol)?'Added to favourites':'Removed from favourites',symbol,'success');}
+ catch(error){state.favorites=current;renderApp();notify('Favourite not saved',error.message||'Your server preference could not be updated.','error');}
+}
+window.setTerminalFavorite=setTerminalFavorite;
 function filterMarketWatch(value){
  state.marketSearch=String(value||'').toLowerCase();
  document.querySelectorAll('[data-market-row]').forEach(row=>{
   const text=(row.dataset.marketSearch||'').toLowerCase(),cat=row.dataset.marketCategory||'';
   const matchesText=!state.marketSearch||text.includes(state.marketSearch);
-  const matchesCategory=state.watchlistTab==='All'||cat===state.watchlistTab;
+  const matchesCategory=state.watchlistTab==='All'||(state.watchlistTab==='Favorites'?state.favorites.includes(row.dataset.marketSymbol):cat===state.watchlistTab);
   row.style.display=matchesText&&matchesCategory?'':'none';
  });
 }
@@ -2173,7 +2306,14 @@ async function startBbookRealtime(c){
     try{const current=getActiveAccount()?.backendId||null;await accounts(current);await refresh(true);}
     catch(e){notify('Account sync failed',e.message||'Client Area account updates could not be loaded.','error');}
    })
-   .subscribe((status,error)=>{
+   .on('postgres_changes',{event:'*',schema:'public',table:'bb_terminal_preferences',filter:'user_id=eq.'+session.user.id},payload=>{
+     const row=payload.new||null;
+     if(row){const before=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});bbApplyTerminalPrefs(row);
+      const after=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+      if(before!==after&&state.activeTab==='trade')renderApp();
+     }
+    })
+    .subscribe((status,error)=>{
     if(status==='SUBSCRIBED'){
      if(bbookRealtimeRetryTimer){clearTimeout(bbookRealtimeRetryTimer);bbookRealtimeRetryTimer=null;}
      console.info('BIGBULLS Realtime channel connected.');
@@ -2338,7 +2478,7 @@ async function refresh(silent=true){
    }
   }else{
    try{
-    const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};
+    const d=await call('paper-execution',{action:'status',account_mode:m,account_id:a.backendId}),ledger=d.ledger||{};a.paperLedgerId=ledger.id||null;a.paperPendingOrders=d.pending_orders||[];
     balance=Number(ledger.virtual_balance??ledger.starting_balance??a.balance);
     rows=(d.trades||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
     const floating=(d.trades||[]).filter(t=>t.status==='OPEN').reduce((sum,t)=>sum+Number(t.unrealized_pnl||0),0);
@@ -2348,11 +2488,11 @@ async function refresh(silent=true){
    }catch(statusError){
     // Read-only recovery path scoped to this exact user's selected Demo account.
     const [ledger,trades]=await Promise.all([
-     client().from('bb_paper_execution_accounts').select('virtual_balance,starting_balance').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').maybeSingle(),
+     client().from('bb_paper_execution_accounts').select('id,virtual_balance,starting_balance').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').maybeSingle(),
      client().from('bb_paper_execution_trades').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('account_mode','demo').order('opened_at',{ascending:false}).limit(500)
     ]);
     if(trades.error)throw statusError;
-    balance=Number(ledger.data?.virtual_balance??ledger.data?.starting_balance??a.balance);
+    a.paperLedgerId=ledger.data?.id||null;a.paperPendingOrders=[];balance=Number(ledger.data?.virtual_balance??ledger.data?.starting_balance??a.balance);
     rows=(trades.data||[]).map((t,n)=>mapTrade(t,n,a.id)).filter(Boolean);
     const opened=rows.filter(t=>t.status==='open');
     opened.forEach(t=>{const inst=state.instruments[t.symbol];if(inst?.bid>0&&inst?.ask>=inst.bid)t.floatingPL=calculateOrderPL(t);});
@@ -2367,7 +2507,11 @@ async function refresh(silent=true){
   if(m==='real'){
    const pr=await client().from('bb_bbook_pending_orders').select('*').eq('account_id',a.backendId).eq('user_id',session.user.id).eq('status','PENDING').order('created_at',{ascending:false});
    if(pr.error)throw pr.error;
-   pendingRows=(pr.data||[]).map((p,n)=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,symbol:mapSymbol(p.symbol)||state.selectedSymbol,
+   pendingRows=(pr.data||[]).map((p,n)=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'real',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
+    side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
+    targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
+  }else{
+   pendingRows=(a.paperPendingOrders||[]).map(p=>({id:String(p.id),backendOrderId:p.id,accountId:a.id,accountMode:'demo',symbol:mapSymbol(p.symbol)||state.selectedSymbol,
     side:String(p.side).toUpperCase()==='BUY'?'Buy':'Sell',lots:Number(p.quantity),pendingType:({BUY_LIMIT:'Buy Limit',SELL_LIMIT:'Sell Limit',BUY_STOP:'Buy Stop',SELL_STOP:'Sell Stop'})[p.order_type]||p.order_type,
     targetPrice:Number(p.target_price),sl:p.stop_loss==null?'':String(p.stop_loss),tp:p.take_profit==null?'':String(p.take_profit),status:p.status,openTime:p.created_at}));
   }
@@ -2394,7 +2538,6 @@ window.bbPlaceMarketOrder = async function place(){
  bbOrderInFlight=true;
  try{
   const real=mode(a)==='real';
-  if(!real&&m.mode!=='Market')throw new Error('Pending orders are currently enabled for Real B-Book accounts only.');
   const b={action:m.mode==='Market'?'open':'pending',account_mode:mode(a),symbol,side:m.side.toUpperCase(),quantity,stop_loss:sl,take_profit:tp,contract_size:Number(liveQuote.contractSize||state.instruments[s]?.contractSize||1)};
   if(real&&m.mode==='Market'){b.mid=(Number(liveQuote.bid)+Number(liveQuote.ask))/2;b.bid=Number(liveQuote.bid);b.ask=Number(liveQuote.ask);b.contract_size=Number(liveQuote.contractSize||state.instruments[s]?.contractSize||1);b.spread_cost=Number(liveQuote.ask)-Number(liveQuote.bid);}
   if(a.backendId)b.account_id=a.backendId;
@@ -2426,6 +2569,34 @@ window.bbPlaceMarketOrder = async function place(){
 }
 // Market-order handler is assigned directly at declaration to avoid block-scope ReferenceError.
 const closingPositions=new Set();
+const partialClosingPositions=new Set();
+window.openPartialCloseModal=function(positionId){
+ const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
+ const account=getActiveAccount();
+ if(!order||!['real','demo'].includes(String(account?.type||'').toLowerCase())||!order.backendTradeId){notify('Partial close unavailable','Select an open Real or Demo position.','error');return;}
+ if(Number(order.lots)<0.02){notify('Minimum position size','This position is too small to partially close.','error');return;}
+ openModal('<div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between"><strong class="text-sm">Partial close · '+order.symbol+'</strong><button type="button" onclick="closeModal()" class="rounded-lg px-3 py-1 bg-[#e2e8f0]">✕</button></div><form class="p-4 space-y-3" onsubmit="event.preventDefault();window.bbSubmitPartialClose(\''+String(order.backendTradeId)+'\')"><p class="text-xs text-gray-500">Open volume: <b class="text-white">'+Number(order.lots).toFixed(2)+' lots</b></p><label class="block text-xs text-gray-500">Volume to close<input id="bb-partial-close-qty" type="number" inputmode="decimal" min="0.01" max="'+(Number(order.lots)-0.01).toFixed(2)+'" step="0.01" value="0.01" required class="mt-1 w-full rounded-xl border border-[#e2e8f0] p-3 text-white"></label><p class="text-[11px] text-gray-500">A fresh server-side market quote is required. The remaining position stays open.</p><button type="submit" class="w-full rounded-xl bg-bullBlue p-3 font-bold text-white">Confirm partial close</button><button type="button" onclick="closeModal()" class="w-full rounded-xl border border-[#e2e8f0] p-3 text-xs font-bold">Cancel</button></form>');
+};
+window.bbSubmitPartialClose=async function(positionId){
+ const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
+ const account=getActiveAccount(),qty=Number(document.getElementById('bb-partial-close-qty')?.value),real=mode(account)==='real';
+ if(!order||!account?.backendId||!['real','demo'].includes(String(account.type).toLowerCase()))return;
+ if(!(qty>0&&qty<Number(order.lots))||!Number.isFinite(qty)){notify('Invalid volume','Close volume must be greater than zero and smaller than the open volume.','error');return;}
+ if(partialClosingPositions.has(String(positionId)))return;
+ partialClosingPositions.add(String(positionId));
+ const submit=document.querySelector('#modalContent button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Processing…';}
+ try{
+  const actionBody=real?{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}:{action:'partial_close',account_mode:'demo',account_id:account.backendId,trade_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'};
+  const keyScope=real?'bbook-engine':'paper-execution',keyPayload=real?{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}:{...actionBody};
+  const result=await client().functions.invoke(keyScope,{body:{...actionBody,idempotency_key:bbGetIdempotencyKey(keyScope,keyPayload)}});
+  if(result.error){let detail=result.data||{};try{const c=result.error.context;if(c?.json)detail=await c.json();}catch(_){}throw new Error(detail.error||detail.message||result.error.message||'Partial close request failed.');}
+  if(result.data?.success!==true)throw new Error(result.data?.error||'The execution service did not confirm the partial close.');
+  bbClearIdempotencyKey(keyScope,keyPayload);
+  closeModal();await refresh(true);
+  notify('Partial close successful',order.symbol+' · '+qty.toFixed(2)+' lots closed · '+Number(result.data.realized_pnl||0).toFixed(2)+' USD realized','success');
+ }catch(error){notify('Partial close failed',error.message||'The position was not partially closed.','error');if(submit){submit.disabled=false;submit.textContent='Confirm partial close';}}
+ finally{partialClosingPositions.delete(String(positionId));}
+};
 window.openModifyPositionModal=function(positionId){
  const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
  if(!order){notify('Modify failed','Open position not found. Refresh the ledger and try again.','error');return;}
@@ -2445,6 +2616,7 @@ async function closePosition(id,silent=false,reason='Closed manually'){
  if(!o){notify('Close failed','This position is no longer open. Refreshing the account ledger.','error');await refresh(true);return false;}
  const a=getActiveAccount(),real=mode(a)==='real';
  if(!a?.backendId||a.status!=='approved'){notify('Close failed','Select an approved trading account.','error');return false;}
+ if(!hasFreshQuote(state.instruments[o.symbol])){notify('Live quote unavailable','Closing is locked until a fresh two-sided quote is available for '+o.symbol+'.','error');return false;}
  const tradeId=String(o.backendTradeId||'');if(real&&!tradeId){notify('Close failed','The position is missing its backend ledger ID.','error');return false;}
  const lock=tradeId||String(o.id);if(closingPositions.has(lock))return false;closingPositions.add(lock);
  try{
@@ -2499,7 +2671,7 @@ if(typeof originalRender==='function')window.renderApp=function(){
 };
 window.submitOrderExecution=window.bbPlaceMarketOrder;window.executeCloseOrder=closePosition;
 setInterval(()=>{if(typeof bbUpdateMarketSessionUI==='function')bbUpdateMarketSessionUI();},1000);
-window.closeAllOpenOrders=async()=>{const a=getActiveAccount(),real=mode(a)==='real',rows=[...state.openOrders];for(const o of rows){const b={action:'close',account_mode:mode(a),reason:'Closed all positions'};if(real){b.position_id=o.backendTradeId;b.account_id=a.backendId;const q=state.instruments[o.symbol];b.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);b.bid=Number(q?.bid);b.ask=Number(q?.ask);}else{b.trade_id=o.backendTradeId;if(a.backendId)b.account_id=a.backendId;}try{await call(real?'bb-direct-bbook':'paper-execution',b);}catch(e){notify('Close failed',e.message||'A position could not be closed.','error');}}await refresh(true);};
+window.closeAllOpenOrders=async()=>{const a=getActiveAccount(),real=mode(a)==='real',rows=[...state.openOrders];for(const o of rows){if(!hasFreshQuote(state.instruments[o.symbol])){notify('Close all paused','Fresh market data is unavailable for '+o.symbol+'. No stale-price close was sent.','error');continue;}const b={action:'close',account_mode:mode(a),reason:'Closed all positions'};if(real){b.position_id=o.backendTradeId;b.account_id=a.backendId;const q=state.instruments[o.symbol];b.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);b.bid=Number(q?.bid);b.ask=Number(q?.ask);}else{b.trade_id=o.backendTradeId;if(a.backendId)b.account_id=a.backendId;}try{await call(real?'bb-direct-bbook':'paper-execution',b);}catch(e){notify('Close failed',e.message||'A position could not be closed.','error');}}await refresh(true);};
 window.goToClientArea=function(){
  try{
   if(window.parent&&window.parent!==window){
@@ -2531,16 +2703,23 @@ window.savePendingModification=async function(id){
  const sl=slRaw===''?null:Number(slRaw),tp=tpRaw===''?null:Number(tpRaw);
  if(!(target>0)||!Number.isFinite(target)||(sl!==null&&(!(sl>0)||!Number.isFinite(sl)))||(tp!==null&&(!(tp>0)||!Number.isFinite(tp)))){notify('Invalid pending order','Enter valid positive prices.','error');return;}
  try{
-  const {data,error}=await client().rpc('bb_bbook_modify_pending_order',{p_order_id:String(id),p_target_price:target,p_stop_loss:sl,p_take_profit:tp});
-  if(error)throw error;if(data?.success!==true)throw new Error('Pending order modification was not confirmed.');
+  const account=getActiveAccount();if(!account?.backendId)throw new Error('Select a linked trading account before modifying a pending order.');
+  const data=mode(account)==='real'
+   ? await call('bb-direct-bbook',{action:'modify_pending',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp})
+   : await call('paper-execution',{action:'modify_pending',account_mode:'demo',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp});
+  if(data?.success!==true)throw new Error('Pending order modification was not confirmed.');
   closeModal();await refresh(true);notify('Pending order updated',o.symbol+' · '+target,'success');
  }catch(e){notify('Modify failed',e.message||'Pending order could not be modified.','error');}
 };
 window.cancelPendingOrder=async function(id){
  const a=getActiveAccount(),o=state.pendingOrders.find(x=>String(x.id)===String(id));
  if(!o)return;
- if(mode(a)!=='real'||!o.backendOrderId){notify('Cancel failed','This pending order is not linked to the B-Book ledger.','error');return;}
- try{await call('bb-direct-bbook',{action:'cancel_pending',account_id:a.backendId,order_id:o.backendOrderId});await refresh(true);notify('Pending order cancelled',o.symbol+' '+o.pendingType,'success');}
+ if(!o.backendOrderId){notify('Cancel failed','This pending order is not linked to the server ledger.','error');return;}
+ try{
+  if(mode(a)==='real')await call('bb-direct-bbook',{action:'cancel_pending',account_id:a.backendId,order_id:o.backendOrderId});
+  else await call('paper-execution',{action:'cancel_pending',account_mode:'demo',account_id:a.backendId,order_id:o.backendOrderId});
+  await refresh(true);notify('Pending order cancelled',o.symbol+' '+o.pendingType,'success');
+ }
  catch(e){notify('Cancel failed',e.message||'Pending order could not be cancelled.','error');}
 };
 window.submitDeposit=()=>notify('Funding managed in Client Area','No terminal balance was changed. Open the Client Area to submit a deposit.','info');
@@ -2680,7 +2859,7 @@ function bbShowBootFallback(error){
    window.__bbTerminalFallbackAuthListener=true;
    c.auth.onAuthStateChange(async(_event,s)=>{
     if(!s?.user)return;
-    session=s;window.__bbTerminalAuthSession=s;
+    session=s;window.__bbTerminalAuthSession=s;state.favorites=Array.isArray(s.user?.user_metadata?.bb_terminal_favorites)?s.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];startTerminalFavoriteSync();state.preferences={...(s.user?.user_metadata?.bb_terminal_preferences||{})};if(TF_SECONDS[state.preferences.timeframe])state.timeframe=state.preferences.timeframe;if(state.preferences.selectedSymbol&&state.instruments[state.preferences.selectedSymbol])state.selectedSymbol=state.preferences.selectedSymbol;
     try{if(s.access_token&&c.realtime?.setAuth)await c.realtime.setAuth(s.access_token);await accounts();renderApp();await refresh(true);startBbookRealtime(c).catch(e=>console.warn('Realtime startup:',e));startBiQuoteRealtime().catch(e=>console.warn('BiQuote startup:',e));bbStartBackgroundLoops(c);}
     catch(e){console.warn('Background account hydration:',e.message);}
    });
@@ -2782,6 +2961,11 @@ async function start(){
    const auth=await bbWithBootTimeout(c.auth.getSession(),'Session hydration',Math.max(250,deadline-Date.now()));
    if(auth.error)throw auth.error;
    session=auth.data?.session||bridgedSession||null;
+   state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
+   state.preferences={...(session?.user?.user_metadata?.bb_terminal_preferences||{})};
+   if(TF_SECONDS[state.preferences.timeframe])state.timeframe=state.preferences.timeframe;
+   if(state.preferences.selectedSymbol&&state.instruments[state.preferences.selectedSymbol])state.selectedSymbol=state.preferences.selectedSymbol;
+   startTerminalFavoriteSync();
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
    if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}
@@ -2800,7 +2984,7 @@ async function start(){
    });
    bbStartBackgroundLoops(c);
    c.auth.onAuthStateChange((_event,s)=>{
-    session=s||null;window.__bbTerminalAuthSession=session;if(!session?.user){bbShowBootFallback(new Error('Session is reconnecting. Terminal remains open in safe mode; trading is locked until sign-in is restored.'));return;}
+    session=s||null;window.__bbTerminalAuthSession=session;state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];if(session?.user)startTerminalFavoriteSync();state.preferences={...(session?.user?.user_metadata?.bb_terminal_preferences||{})};if(TF_SECONDS[state.preferences.timeframe])state.timeframe=state.preferences.timeframe;if(state.preferences.selectedSymbol&&state.instruments[state.preferences.selectedSymbol])state.selectedSymbol=state.preferences.selectedSymbol;if(!session?.user){bbShowBootFallback(new Error('Session is reconnecting. Terminal remains open in safe mode; trading is locked until sign-in is restored.'));return;}
     Promise.resolve().then(async()=>{if(session?.access_token&&c.realtime?.setAuth)await c.realtime.setAuth(session.access_token);await accounts();ready=true;renderApp();await refresh(true);}).catch(e=>{console.error('Account refresh failed:',e);notify('Account refresh failed',e.message||'Could not reload trading accounts.','error');});
    });
   }catch(e){bbShowBootFallback(e);}

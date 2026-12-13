@@ -1,0 +1,20 @@
+name: Supabase Edge Function type checks
+on:
+  push:
+    branches:
+      - delivery/full-platform
+  pull_request:
+    branches:
+      - main
+jobs:
+  edge-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Real B-Book and Demo execution functions
+        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts supabase/functions/bbook-worker/index.ts supabase/functions/bbook-worker/risk_test.ts supabase/functions/_shared/money_test.ts supabase/functions/_shared/pending_test.ts supabase/functions/market-data/index.ts
+      - name: Test configurable stop-out risk rules
+        run: deno test supabase/functions/bbook-worker/risk_test.ts supabase/functions/_shared/money_test.ts supabase/functions/_shared/pending_test.ts

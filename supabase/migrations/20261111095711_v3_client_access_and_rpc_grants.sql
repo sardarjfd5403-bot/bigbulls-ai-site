@@ -89,15 +89,28 @@ GRANT EXECUTE ON FUNCTION public.create_client_trading_account(text,text,text,te
 REVOKE ALL ON FUNCTION public.manage_client_trading_account(uuid,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.manage_client_trading_account(uuid,text,text) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.admin_adjust_account_balance(uuid,numeric,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_adjust_account_balance(uuid,numeric,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.admin_complete_withdrawal(uuid,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_complete_withdrawal(uuid,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.admin_review_account_transfer(uuid,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_review_account_transfer(uuid,text,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.admin_review_product_order(uuid,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_review_product_order(uuid,text,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.admin_review_trading_account(uuid,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_review_trading_account(uuid,text,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.admin_review_wallet_transaction(uuid,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_review_wallet_transaction(uuid,text,text) TO authenticated;
+-- Some admin RPCs are supplied by the pre-existing portal schema rather than
+-- this repository's tracked migrations. Apply grants when the function exists;
+-- clean local replays must not fail solely because that legacy object is absent.
+DO $$
+DECLARE
+  signature text;
+  fn regprocedure;
+BEGIN
+  FOREACH signature IN ARRAY ARRAY[
+    'public.admin_adjust_account_balance(uuid,numeric,text)',
+    'public.admin_complete_withdrawal(uuid,text)',
+    'public.admin_review_account_transfer(uuid,text,text)',
+    'public.admin_review_product_order(uuid,text,text)',
+    'public.admin_review_trading_account(uuid,text,text)',
+    'public.admin_review_wallet_transaction(uuid,text,text)'
+  ]
+  LOOP
+    fn := to_regprocedure(signature);
+    IF fn IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', fn);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', fn);
+    END IF;
+  END LOOP;
+END
+$$;

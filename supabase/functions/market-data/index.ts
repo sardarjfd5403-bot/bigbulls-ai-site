@@ -151,13 +151,21 @@ Deno.serve(async(req:Request)=>{
       const to=String(body.to||"");
       if(from)query.set("from",from);
       if(to)query.set("to",to);
-      const raw=await biquote("/api/"+encodeURIComponent(providerSymbol)+"/ohlc?"+query.toString());
-      let candles=parseBars(raw);
-      if(aggregate)candles=aggregateBars(candles,aggregate);
-      if(!candles.length)throw new Error("BiQuote returned no OHLC candles for "+providerSymbol+" ("+timeframe+").");
+       let raw:any;
+       try{raw=await biquote("/api/"+encodeURIComponent(providerSymbol)+"/ohlc?"+query.toString());}
+       catch(providerError){
+         const payload={provider:"BiQuote",symbol:providerSymbol,timeframe,candles:[],available:false,stale:true,error:providerError instanceof Error?providerError.message:"OHLC provider unavailable"};
+         cache.set(cacheKey,{at:Date.now(),payload});return json(payload);
+       }
+       let candles=parseBars(raw);
+       if(aggregate)candles=aggregateBars(candles,aggregate);
+       if(!candles.length){
+         const payload={provider:"BiQuote",symbol:providerSymbol,timeframe,candles:[],available:false,stale:true,error:"BiQuote returned no OHLC candles for "+providerSymbol+" ("+timeframe+")."};
+         cache.set(cacheKey,{at:Date.now(),payload});return json(payload);
+       }
       const last=candles[candles.length-1];
       const payload={
-        provider:"BiQuote",symbol:providerSymbol,interval:providerInterval,timeframe,candles,
+        provider:"BiQuote",symbol:providerSymbol,interval:providerInterval,timeframe,candles,available:true,
         price:last.close,fetched_at:new Date().toISOString(),
         history_depth:daily?"up to 365 daily bars; weekly/monthly are aggregated from daily bars":"up to 1000 recent intraday bars",
         note:"Indicative reference candles. The live open candle is updated by the SignalR ReceiveTick stream."
@@ -174,36 +182,40 @@ Deno.serve(async(req:Request)=>{
         const spreads=await getBrokerSpreads(),bps=brokerSpread(symbol,spreads),half=bps/20000;
         await persistBbookQuote(symbol,price,"BiQuote",bps);
         const payload={
-          provider:"BiQuote",symbol,price,mid:price,bid:tick.bid,ask:tick.ask,
+          provider:"BiQuote",symbol,available:true,price,mid:price,bid:tick.bid,ask:tick.ask,
           broker_spread_bps:bps,broker_bid:price*(1-half),broker_ask:price*(1+half),
           timestamp:tick.timestamp,datetime:tick.timestamp,marketState:tick.marketState,
           stale:tick.stale,quoteAgeSeconds:tick.quoteAgeSeconds,fallback:false
         };
         cache.set(cacheKey,{at:Date.now(),payload});return json(payload);
-      } catch(providerError) {
-        const fallback=await readFreshBbookQuote(symbol);
-        if(fallback) {
-          const payload={provider:"Supabase Quote Cache Fallback",symbol,price:fallback.price,
-            fetched_at:fallback.fetched_at,fallback:true,quote_age_ms:fallback.quote_age_ms,
-            source_provider:fallback.source,note:"Recent cached indicative quote; execution must still enforce freshness and risk limits."};
-          return json(payload);
-        }
-        throw providerError;
-      }
-    }
+       } catch(providerError) {
+         let fallback=null;
+         try{fallback=await readFreshBbookQuote(symbol);}catch(cacheError){console.warn("Market quote cache read failed:",symbol,cacheError instanceof Error?cacheError.message:String(cacheError));}
+         if(fallback) {
+           const payload={provider:"Supabase Quote Cache Fallback",symbol,available:true,price:fallback.price,mid:fallback.price,
+             fetched_at:fallback.fetched_at,fallback:true,stale:false,quote_age_ms:fallback.quote_age_ms,
+             source_provider:fallback.source,note:"Recent cached indicative quote; execution must still enforce freshness and risk limits."};
+           cache.set(cacheKey,{at:Date.now(),payload});return json(payload);
+         }
+         const reason=providerError instanceof Error?providerError.message:"BiQuote quote unavailable";
+         const payload={provider:"BiQuote",symbol,available:false,price:null,mid:null,bid:null,ask:null,
+           stale:true,marketState:reason.toLowerCase().includes("market is closed")?"closed":"unknown",fallback:false,error:reason};
+         cache.set(cacheKey,{at:Date.now(),payload});return json(payload);
+       }
+     }
     if(action==="quotes") {
       const cacheKey="quotes",cached=cache.get(cacheKey);
       if(cached&&Date.now()-cached.at<1000)return json(cached.payload);
       const requested=Array.isArray(body.symbols)?body.symbols.slice(0,100).map((v:any)=>String(v)):["EUR/USD","GBP/USD","USD/JPY","XAU/USD","WTI/USD","NDX","BTCUSDT","XAG/USD","XPT/USD","XPD/USD","USDCAD","AUDUSD","NZDUSD","USDCHF","EURGBP","EURJPY","GBPJPY","US30","SPX500","GER40","UK100","JPN225","UKOIL","NATGAS","ETHUSDT","SOLUSDT","XRPUSDT","BNBUSDT"];
       const spreads=await getBrokerSpreads();
-      const quotes=await Promise.all(requested.map(async label=>{
+      const quotes=await Promise.all(requested.map(async (label:string)=>{
         const key=normalize(label),provider=SYMBOLS[key]||SYMBOLS[label];
-        if(!provider)return {symbol:label,error:"Unsupported symbol"};
+        if(!provider)return {symbol:label,available:false,error:"Unsupported symbol"};
         try {
           const tick=await getTick(provider,false);
           const bps=brokerSpread(key,spreads),half=bps/20000;
           return {
-            symbol:label,provider:"BiQuote",provider_symbol:provider,
+            symbol:label,available:true,provider:"BiQuote",provider_symbol:provider,
             close:tick.mid,price:tick.mid,mid:tick.mid,bid:tick.bid,ask:tick.ask,
             broker_spread_bps:bps,broker_bid:tick.mid*(1-half),broker_ask:tick.mid*(1+half),
             change:tick.dayDiffPercent,percent_change:tick.dayDiffPercent,
@@ -212,11 +224,11 @@ Deno.serve(async(req:Request)=>{
           };
         } catch(e) {
           const cached=await readFreshBbookQuote(key);
-          if(cached)return {symbol:label,provider:"Supabase Quote Cache Fallback",provider_symbol:provider,
+          if(cached)return {symbol:label,available:true,provider:"Supabase Quote Cache Fallback",provider_symbol:provider,
             close:cached.price,price:cached.price,mid:cached.price,bid:cached.price,ask:cached.price,
             datetime:cached.fetched_at,is_market_open:true,stale:true,fallback:true,
             quoteAgeSeconds:Math.round(cached.quote_age_ms/1000),error:null};
-          return {symbol:label,error:e instanceof Error?e.message:"Quote unavailable",provider:"BiQuote"};
+          return {symbol:label,available:false,error:e instanceof Error?e.message:"Quote unavailable",provider:"BiQuote"};
         }
       }));
       const payload={provider:"BiQuote",fetched_at:new Date().toISOString(),quotes,note:"Live reference market quotes; broker execution spread is calculated separately by BIGBULLS B-Book settings."};
@@ -224,6 +236,7 @@ Deno.serve(async(req:Request)=>{
     }
     return json({error:"Unsupported action. Use candles, quote or quotes."},400);
   } catch(e) {
-    return json({error:e instanceof Error?e.message:"Unable to reach BiQuote market data."},502);
+     console.error("Market-data request failed:",e instanceof Error?e.message:String(e));
+     return json({error:e instanceof Error?e.message:"Unable to reach BiQuote market data."},502);
   }
 });

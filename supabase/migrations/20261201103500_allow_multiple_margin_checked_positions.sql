@@ -105,7 +105,7 @@ begin
   return jsonb_build_object('trade',to_jsonb(v_trade),'execution_mode','PAPER','margin_required',v_margin,
     'free_margin_after',v_free_margin-v_margin,'leverage',v_leverage);
 end;
-$function$
+$function$;
 
 
 update public.bb_execution_settings set max_open_positions=100,updated_at=now() where singleton=true;
