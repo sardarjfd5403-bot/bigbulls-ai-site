@@ -69,7 +69,7 @@ Deno.serve(async(req:Request)=>{
   const {data:ledger,error:ledgerErr}=await lq.single();if(ledgerErr)throw ledgerErr;
   let idempotencyKey:string|null=null;
   let completeIdempotency:((response:any)=>Promise<Response>)|null=null;
-  if(accountId&&["open","close","modify","set_balance","auto_toggle","stop"].includes(action)){
+  if(accountId&&["open","close","modify","pending","cancel_pending","modify_pending","set_balance","auto_toggle","stop"].includes(action)){
    idempotencyKey=String(body.idempotency_key||"");
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey))return reply({error:"A valid idempotency key is required for this account mutation."},400,origin);
    const fingerprint={...body};delete fingerprint.idempotency_key;
@@ -96,12 +96,15 @@ Deno.serve(async(req:Request)=>{
    };
   }
   if(action==="status"||action==="refresh"){
-   const {data:trades,error}=await admin.from("bb_paper_execution_trades").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).order("opened_at",{ascending:false}).limit(500);if(error)throw error;
+   const [{data:trades,error},{data:pendingOrders,error:pendingError}]=await Promise.all([
+    admin.from("bb_paper_execution_trades").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).order("opened_at",{ascending:false}).limit(500),
+    admin.from("bb_execution_pending_orders").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("account_mode","demo").eq("status","PENDING").order("created_at",{ascending:false}).limit(500)
+   ]);if(error)throw error;if(pendingError)throw pendingError;
    const prices:Record<string,number>={};await Promise.all(([...new Set((trades||[]).filter((t:any)=>t.status==="OPEN").map((t:any)=>t.symbol))] as string[]).map(async s=>{try{prices[s]=await quoteFor(s,url,anon,admin,true);}catch{}}));
    let floatingTotal=0,marginUsed=0;const leverage=Math.max(1,Number(settings.max_leverage||100));
    for(const t of (trades||[]).filter((x:any)=>x.status==="OPEN")){const mid=prices[t.symbol];if(!(mid>0))continue;const symbol=norm(t.symbol),qty=Number(t.quantity),size=contract(symbol);const floating=(t.side==="BUY"?mid-Number(t.entry_price):Number(t.entry_price)-mid)*qty*size;t.mark_price=mid;t.unrealized_pnl=floating;floatingTotal+=floating;marginUsed+=(symbol==="USDJPY"?qty*size:mid*qty*size)/leverage;}
    const balance=Number(ledger.virtual_balance||0),equity=balance+floatingTotal;
-   return reply({account:{id:accountId,account_mode:mode,currency:account?.currency||"USD"},execution:{mode:"PAPER",label:"Paper execution · testing only",broker_routing:false,paper_enabled:true},ledger,trades:trades||[],prices,metrics:{balance,equity,floating_pnl:floatingTotal,margin:marginUsed,free_margin:Math.max(0,equity-marginUsed),leverage},generated_at:new Date().toISOString()},200,origin);
+   return reply({account:{id:accountId,account_mode:mode,currency:account?.currency||"USD"},execution:{mode:"PAPER",label:"Paper execution · testing only",broker_routing:false,paper_enabled:true},ledger,trades:trades||[],pending_orders:pendingOrders||[],prices,metrics:{balance,equity,floating_pnl:floatingTotal,margin:marginUsed,free_margin:Math.max(0,equity-marginUsed),leverage},generated_at:new Date().toISOString()},200,origin);
   }
   if(action==="open"){
    const source=String(body.source||"MANUAL");if(source.toUpperCase().startsWith("AI")&&ledger.auto_enabled!==true)return reply({error:"AI automation is not enabled for this account.",code:"AUTO_DISABLED"},423,origin);
@@ -113,6 +116,38 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await admin.rpc("bb_paper_open_position",{p:{user_id:user.id,account_id:accountId,paper_account_id:ledger.id,account_mode:mode,symbol,side,quantity,fill_price:c.fill,stop_loss:sl,take_profit:tp,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,source:source.slice(0,80)}});if(error)throw error;
    if(trailing>0&&data?.trade?.id){const {error:e}=await admin.from("bb_paper_execution_trades").update({trailing_distance:trailing}).eq("id",data.trade.id).eq("paper_account_id",ledger.id);if(e)throw e;}
    const response={success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
+  }
+  if(action==="pending"){
+   if(mode!=="demo"||!accountId)return reply({error:"A linked Demo account is required for pending orders."},400,origin);
+   const symbol=norm(String(body.symbol||"")),side=String(body.side||"").toUpperCase(),quantity=num(body.quantity),orderType=String(body.order_type||"").toUpperCase(),target=num(body.target_price);
+   const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit);
+   if(!allowed.has(symbol)||!["BUY","SELL"].includes(side)||quantity<=0||!["BUY_LIMIT","SELL_LIMIT","BUY_STOP","SELL_STOP"].includes(orderType))return reply({error:"Invalid Demo pending order parameters."},400,origin);
+   if((orderType.startsWith("BUY")&&side!=="BUY")||(orderType.startsWith("SELL")&&side!=="SELL"))return reply({error:"Pending order side and type do not match."},400,origin);
+   const market=await quoteFor(symbol,url,anon,admin,true);
+   const validTarget=orderType==="BUY_LIMIT"?target<market:orderType==="SELL_LIMIT"?target>market:orderType==="BUY_STOP"?target>market:target<market;
+   if(!(target>0)||!validTarget)return reply({error:"Pending target price is on the wrong side of the live market."},400,origin);
+   if(sl!=null&&((side==="BUY"&&sl>=target)||(side==="SELL"&&sl<=target)))return reply({error:"Stop loss is on the wrong side of the pending entry."},400,origin);
+   if(tp!=null&&((side==="BUY"&&tp<=target)||(side==="SELL"&&tp>=target)))return reply({error:"Take profit is on the wrong side of the pending entry."},400,origin);
+   const {data,error}=await admin.from("bb_execution_pending_orders").insert({user_id:user.id,account_id:accountId,paper_account_id:ledger.id,account_mode:"demo",symbol,side,order_type:orderType,quantity,target_price:target,stop_loss:sl,take_profit:tp}).select("*").single();
+   if(error)throw error;const response={success:true,order:data,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
+  }
+  if(action==="cancel_pending"){
+   const orderId=String(body.order_id||"");const {data,error}=await admin.from("bb_execution_pending_orders").update({status:"CANCELLED",updated_at:new Date().toISOString()}).eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",user.id).eq("account_mode","demo").eq("status","PENDING").select("id,status").maybeSingle();
+   if(error)throw error;if(!data)return reply({error:"Pending Demo order not found or no longer pending."},404,origin);
+   const response={success:true,order:data};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
+  }
+  if(action==="modify_pending"){
+   const orderId=String(body.order_id||"");const {data:order,error}=await admin.from("bb_execution_pending_orders").select("id,symbol,side,order_type").eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",user.id).eq("account_mode","demo").eq("status","PENDING").maybeSingle();
+   if(error)throw error;if(!order)return reply({error:"Pending Demo order not found or no longer pending."},404,origin);
+   const target=num(body.target_price),sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit);
+   const market=await quoteFor(order.symbol,url,anon,admin,true),side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase();
+   const validTarget=type==="BUY_LIMIT"?target<market:type==="SELL_LIMIT"?target>market:type==="BUY_STOP"?target>market:target<market;
+   if(!(target>0)||!validTarget)return reply({error:"Pending target price is on the wrong side of the live market."},400,origin);
+   if(sl!=null&&((side==="BUY"&&sl>=target)||(side==="SELL"&&sl<=target)))return reply({error:"Stop loss is on the wrong side of the pending entry."},400,origin);
+   if(tp!=null&&((side==="BUY"&&tp<=target)||(side==="SELL"&&tp>=target)))return reply({error:"Take profit is on the wrong side of the pending entry."},400,origin);
+   const {data,error:updateError}=await admin.from("bb_execution_pending_orders").update({target_price:target,stop_loss:sl,take_profit:tp,updated_at:new Date().toISOString()}).eq("id",orderId).eq("status","PENDING").select("id,target_price,stop_loss,take_profit").maybeSingle();
+   if(updateError)throw updateError;if(!data)return reply({error:"Pending Demo order changed while updating; refresh and retry."},409,origin);
+   const response={success:true,order:data};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="close"){
    const tradeId=String(body.trade_id||"");const {data:trade,error}=await admin.from("bb_paper_execution_trades").select("id,symbol,side,quantity").eq("id",tradeId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("status","OPEN").maybeSingle();if(error)throw error;if(!trade)return reply({error:"Open paper position not found."},404,origin);
