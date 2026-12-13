@@ -92,3 +92,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Verified production stop-out configuration is currently `0.00%` (disabled). Existing admin form incorrectly converted zero to 50 and required minimum 10; fixed the UI and added `20261213154000_allow_zero_stopout_disable.sql` to allow explicit 0–100. No stop-out percentage was changed.
 - 2026-12-13: Confirmed `bb_bbook_admin_control` already enforces admin identity and audits settings updates; new migration retains that gate and strengthens its search_path.
 - 2026-12-13: Deno Edge Function type-check run 49095576133 completed successfully after adding `max_leverage` to the Demo settings select.
+
+- 2026-12-13: Found and corrected the actual server risk-worker gap: it ignored `stop_out_level_pct` and triggered only at equity <= 0. The worker now triggers at the configured margin level, liquidates worst-floating positions until recovery, and calls zero-wash only if all positions are closed and equity remains <= 0.
+- 2026-12-13: Extracted stop-out predicates into `supabase/functions/_shared/risk.ts` with Deno unit tests for disabled threshold, at/below/above threshold, recovery, zero-wash and bounds.
+- 2026-12-13: Added the risk worker and stop-out unit test to the Deno CI workflow. Staging execution of SQL migrations and the risk worker against realistic account fixtures remains pending.
