@@ -108,3 +108,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Added a Playwright portal dialog smoke test for prompt, confirm and alert flows alongside the terminal viewport matrix.
 - 2026-12-13: Added persisted EN/UR/AR display-language preference with document language and RTL direction restoration on login; full translated strings remain a separate localization task.
 - 2026-12-13: Confirmed `notification_preferences` and `daily_email_preferences` use `user_id` primary keys; the new preferences form uses the actual schema columns.
+
+- 2026-12-13: Supabase Advisor also reports a critical market-data Edge Function 5xx rate. Log inspection found expected upstream quote/market-closed failures being surfaced as HTTP 502, including internal Deno callers and browser requests.
+- 2026-12-13: Branch fix now returns structured `available:false` responses for unavailable quotes/candles instead of treating provider/market-closed conditions as Edge Function crashes. B-Book risk worker and Demo execution now reject unavailable, stale or fallback prices; Real execution already rejects cache fallback. Genuine internal/database errors still return 502.
+- 2026-12-13: Added market-data to Deno type checks. Production advisor will remain critical until the fix is staged, tested and approved for production deployment.
