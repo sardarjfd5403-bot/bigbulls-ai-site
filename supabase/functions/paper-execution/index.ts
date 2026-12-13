@@ -37,6 +37,10 @@ async function quoteFor(symbol:string,url:string,anon:string,admin:any,allowCach
  throw new Error("Live quote unavailable for "+symbol+". "+providerFailure+". No order was sent; retry when the market feed reconnects.");
 }
 function costs(symbol:string,side:string,qty:number,mid:number){const s=norm(symbol);const bps=s==="XAUUSD"?3:s.endsWith("USDT")?8:1.2;const half=mid*bps/20000;const slip=mid*.5/10000;const fill=side==="BUY"?mid+half+slip:mid-half-slip;const size=contract(s);return {fill,spread_cost:half*qty*size,slippage:slip*qty*size,commission:s.endsWith("USDT")?mid*qty*.0005:3.5*qty};}
+async function requestHash(value:unknown):Promise<string>{
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
+ return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("Origin");
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsFor(origin)});
@@ -61,6 +65,34 @@ Deno.serve(async(req:Request)=>{
   const {error:insertErr}=await admin.from("bb_paper_execution_accounts").insert({account_id:accountId,user_id:targetUserId,account_mode:mode});if(insertErr&&insertErr.code!=="23505")throw insertErr;
   let lq=admin.from("bb_paper_execution_accounts").select("*").eq("user_id",targetUserId).eq("account_mode",mode);lq=accountId?lq.eq("account_id",accountId):lq.is("account_id",null);
   const {data:ledger,error:ledgerErr}=await lq.single();if(ledgerErr)throw ledgerErr;
+  let idempotencyKey:string|null=null;
+  let completeIdempotency:((response:any)=>Promise<Response>)|null=null;
+  if(accountId&&["open","close","modify","set_balance","auto_toggle","stop"].includes(action)){
+   idempotencyKey=String(body.idempotency_key||"");
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey))return reply({error:"A valid idempotency key is required for this account mutation."},400,origin);
+   const fingerprint={...body};delete fingerprint.idempotency_key;
+   const hash=await requestHash({action,account_id:accountId,payload:fingerprint});
+   const inserted=await admin.from("bb_execution_idempotency").insert({
+    user_id:user.id,idempotency_key:idempotencyKey,action,account_id:accountId,
+    request_hash:hash,status:"processing"
+   }).select("idempotency_key").maybeSingle();
+   if(inserted.error?.code==="23505"){
+    const existing=await admin.from("bb_execution_idempotency").select("request_hash,status,response")
+     .eq("user_id",user.id).eq("idempotency_key",idempotencyKey).maybeSingle();
+    if(existing.error)throw existing.error;
+    if(!existing.data||existing.data.request_hash!==hash)return reply({error:"Idempotency key was already used for a different request."},409,origin);
+    if(existing.data.status==="completed")return reply(existing.data.response,200,origin);
+    return reply({error:"This request is still being processed. Refresh the account ledger before retrying."},409,origin);
+   }
+   if(inserted.error)throw inserted.error;
+   completeIdempotency=async(response:any)=>{
+    const {error}=await admin.from("bb_execution_idempotency").update({
+     status:"completed",response,completed_at:new Date().toISOString()
+    }).eq("user_id",user.id).eq("idempotency_key",idempotencyKey);
+    if(error)throw error;
+    return reply(response,200,origin);
+   };
+  }
   if(action==="status"||action==="refresh"){
    const {data:trades,error}=await admin.from("bb_paper_execution_trades").select("*").eq("paper_account_id",ledger.id).eq("user_id",targetUserId).order("opened_at",{ascending:false}).limit(500);if(error)throw error;
    const prices:Record<string,number>={};await Promise.all(([...new Set((trades||[]).filter((t:any)=>t.status==="OPEN").map((t:any)=>t.symbol))] as string[]).map(async s=>{try{prices[s]=await quoteFor(s,url,anon,admin,true);}catch{}}));
@@ -78,27 +110,27 @@ Deno.serve(async(req:Request)=>{
    if(tp!=null&&((side==="BUY"&&tp<=c.fill)||(side==="SELL"&&tp>=c.fill)))return reply({error:"Take profit must be beyond the current market price."},400,origin);
    const {data,error}=await admin.rpc("bb_paper_open_position",{p:{user_id:user.id,account_id:accountId,paper_account_id:ledger.id,account_mode:mode,symbol,side,quantity,fill_price:c.fill,stop_loss:sl,take_profit:tp,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,source:source.slice(0,80)}});if(error)throw error;
    if(trailing>0&&data?.trade?.id){const {error:e}=await admin.from("bb_paper_execution_trades").update({trailing_distance:trailing}).eq("id",data.trade.id).eq("paper_account_id",ledger.id);if(e)throw e;}
-   return reply({success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}},200,origin);
+   const response={success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="close"){
    const tradeId=String(body.trade_id||"");const {data:trade,error}=await admin.from("bb_paper_execution_trades").select("id,symbol,side,quantity").eq("id",tradeId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("status","OPEN").maybeSingle();if(error)throw error;if(!trade)return reply({error:"Open paper position not found."},404,origin);
    const mid=await quoteFor(trade.symbol,url,anon,admin,true),c=costs(trade.symbol,trade.side==="BUY"?"SELL":"BUY",Number(trade.quantity),mid);
-   const {data,error:closeErr}=await admin.rpc("bb_paper_close_position",{p:{user_id:user.id,paper_account_id:ledger.id,trade_id:trade.id,exit_price:c.fill,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,reason:String(body.reason||"MANUAL CLOSE").slice(0,100)}});if(closeErr)throw closeErr;return reply({success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}},200,origin);
+   const {data,error:closeErr}=await admin.rpc("bb_paper_close_position",{p:{user_id:user.id,paper_account_id:ledger.id,trade_id:trade.id,exit_price:c.fill,spread_cost:c.spread_cost,commission:c.commission,slippage:c.slippage,reason:String(body.reason||"MANUAL CLOSE").slice(0,100)}});if(closeErr)throw closeErr;const response={success:true,...data,quote:mid,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="modify"){
    const tradeId=String(body.trade_id||"");const {data:trade,error}=await admin.from("bb_paper_execution_trades").select("id,side,mark_price,entry_price").eq("id",tradeId).eq("paper_account_id",ledger.id).eq("status","OPEN").maybeSingle();if(error)throw error;if(!trade)return reply({error:"Open paper position not found."},404,origin);
    const sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit),current=Number(trade.mark_price||trade.entry_price);
    if(sl!=null&&((trade.side==="BUY"&&sl>=current)||(trade.side==="SELL"&&sl<=current)))return reply({error:"Invalid stop loss."},400,origin);if(tp!=null&&((trade.side==="BUY"&&tp<=current)||(trade.side==="SELL"&&tp>=current)))return reply({error:"Invalid take profit."},400,origin);
-   const {error:updateErr}=await admin.from("bb_paper_execution_trades").update({stop_loss:sl,take_profit:tp}).eq("id",tradeId).eq("paper_account_id",ledger.id).eq("status","OPEN");if(updateErr)throw updateErr;return reply({success:true},200,origin);
+   const {error:updateErr}=await admin.from("bb_paper_execution_trades").update({stop_loss:sl,take_profit:tp}).eq("id",tradeId).eq("paper_account_id",ledger.id).eq("status","OPEN");if(updateErr)throw updateErr;const response={success:true};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="set_balance"){
    if(mode!=="demo"||!accountId)return reply({error:"Demo account ID is required for virtual balance changes."},400,origin);
    const operation=String(body.operation||"topup").toLowerCase(),amount=Number(body.amount),note=String(body.note||"Client demo balance adjustment").trim().slice(0,240);
    if(!["set","topup"].includes(operation)||!Number.isFinite(amount)||amount<0||amount>100000000||(operation==="topup"&&amount<=0))return reply({error:"Enter a valid demo balance amount."},400,origin);
-   const {data,error}=await admin.rpc("bb_paper_adjust_demo_balance",{p_actor_id:user.id,p_user_id:targetUserId,p_account_id:accountId,p_operation:operation,p_amount:amount,p_note:note});if(error)throw error;return reply(data,200,origin);
+   const {data,error}=await admin.rpc("bb_paper_adjust_demo_balance",{p_actor_id:user.id,p_user_id:targetUserId,p_account_id:accountId,p_operation:operation,p_amount:amount,p_note:note});if(error)throw error;return completeIdempotency?await completeIdempotency(data):reply(data,200,origin);
   }
   if(action==="auto_toggle"||action==="stop"){
-   const enabled=action==="auto_toggle"&&body.enabled===true;const {error}=await admin.from("bb_paper_execution_accounts").update({auto_enabled:enabled,emergency_stop:action==="stop"||!enabled,updated_at:new Date().toISOString()}).eq("id",ledger.id).eq("user_id",targetUserId);if(error)throw error;return reply({success:true,auto_enabled:enabled,emergency_stop:action==="stop"},200,origin);
+   const enabled=action==="auto_toggle"&&body.enabled===true;const {error}=await admin.from("bb_paper_execution_accounts").update({auto_enabled:enabled,emergency_stop:action==="stop"||!enabled,updated_at:new Date().toISOString()}).eq("id",ledger.id).eq("user_id",targetUserId);if(error)throw error;const response={success:true,auto_enabled:enabled,emergency_stop:action==="stop"};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   return reply({error:"Unsupported action."},400,origin);
  }catch(e){console.error("paper-execution:",e);return reply({error:e instanceof Error?e.message:"Paper execution error."},400,origin);}
