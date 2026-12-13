@@ -54,8 +54,8 @@ Migration `20261213150000_harden_security_definer_search_paths.sql` normalizes t
 
 ## Advisor findings outside the 33-function register
 
-- `pg_net` is installed in `public`. Do not blindly move it: first inventory extension-owned objects and references to `net.http_*`; then move to a private/non-exposed schema only with dependency and scheduled-worker regression tests.
-- Leaked-password protection is disabled. This is an Auth project setting, not a SQL migration. It requires the Auth settings control/API; no supported Auth-settings write tool is connected in this session, so it remains unchanged.
+- `pg_net` v0.20.4 is installed in `public` and is marked `extrelocatable=false`. Its `net.http_*` functions are used by `private.enqueue_kyc_approval_email()` and `private.dispatch_pending_kyc_emails()`. A simple `ALTER EXTENSION SET SCHEMA` is not supported. Keep this warning documented until a supported extension reinstall/migration and KYC email worker regression test are prepared; do not drop/reinstall it in production blindly.
+- Leaked-password protection is disabled. Supabase documents this as an Authentication → Auth settings control (not a SQL migration). No Auth-settings write tool is connected in this session, so it remains unchanged and the warning stays visible.
 - No advisor warning was suppressed or represented as fixed.
 
 ## Remaining validation
