@@ -133,7 +133,7 @@ $function$;
 do $rounding$
 declare
   v_definition text;
-  v_old text := '  v_balance_after:=v_acc.balance+v_net;';
+  v_old text := 'v_balance_after:=v_acc.balance+v_net;';
   v_new text := '  v_balance_after:=round(v_acc.balance+v_net,2);';
 begin
   select pg_get_functiondef('public.bb_bbook_close_position(jsonb)'::regprocedure) into v_definition;
