@@ -123,3 +123,6 @@ Last updated: 2026-12-13
 - 2026-12-13: Added local Supabase replay workflow. First clean replay failed before the first tracked migration because legacy `public.bb_paper_accounts` did not exist. Added a pre-history baseline migration with the production table shape and admin predicate dependencies; clean replay rerun is in progress.
 
 - 2026-12-13: Added `supabase/functions/_shared/money.ts` and tests. The B-Book risk worker now uses these tested calculations for Real position floating P/L, USDJPY conversion, account equity, margin level and Demo P/L/equity. This is production-used logic, not a disconnected test-only duplicate.
+
+- 2026-12-13: Money helper type-check and unit tests passed in GitHub Actions run 49098187701 (5 stop-out tests + 5 financial calculation tests).
+- 2026-12-13: Clean migration replay uncovered additional pre-history tables absent from the tracked chain: `trading_accounts`, `profiles` and `kyc_submissions`. Added their schema baseline definitions on the delivery branch only. Replay rerun is in progress; production remains untouched.
