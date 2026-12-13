@@ -2537,6 +2537,7 @@ async function closePosition(id,silent=false,reason='Closed manually'){
  if(!o){notify('Close failed','This position is no longer open. Refreshing the account ledger.','error');await refresh(true);return false;}
  const a=getActiveAccount(),real=mode(a)==='real';
  if(!a?.backendId||a.status!=='approved'){notify('Close failed','Select an approved trading account.','error');return false;}
+ if(!hasFreshQuote(state.instruments[o.symbol])){notify('Live quote unavailable','Closing is locked until a fresh two-sided quote is available for '+o.symbol+'.','error');return false;}
  const tradeId=String(o.backendTradeId||'');if(real&&!tradeId){notify('Close failed','The position is missing its backend ledger ID.','error');return false;}
  const lock=tradeId||String(o.id);if(closingPositions.has(lock))return false;closingPositions.add(lock);
  try{
@@ -2591,7 +2592,7 @@ if(typeof originalRender==='function')window.renderApp=function(){
 };
 window.submitOrderExecution=window.bbPlaceMarketOrder;window.executeCloseOrder=closePosition;
 setInterval(()=>{if(typeof bbUpdateMarketSessionUI==='function')bbUpdateMarketSessionUI();},1000);
-window.closeAllOpenOrders=async()=>{const a=getActiveAccount(),real=mode(a)==='real',rows=[...state.openOrders];for(const o of rows){const b={action:'close',account_mode:mode(a),reason:'Closed all positions'};if(real){b.position_id=o.backendTradeId;b.account_id=a.backendId;const q=state.instruments[o.symbol];b.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);b.bid=Number(q?.bid);b.ask=Number(q?.ask);}else{b.trade_id=o.backendTradeId;if(a.backendId)b.account_id=a.backendId;}try{await call(real?'bb-direct-bbook':'paper-execution',b);}catch(e){notify('Close failed',e.message||'A position could not be closed.','error');}}await refresh(true);};
+window.closeAllOpenOrders=async()=>{const a=getActiveAccount(),real=mode(a)==='real',rows=[...state.openOrders];for(const o of rows){if(!hasFreshQuote(state.instruments[o.symbol])){notify('Close all paused','Fresh market data is unavailable for '+o.symbol+'. No stale-price close was sent.','error');continue;}const b={action:'close',account_mode:mode(a),reason:'Closed all positions'};if(real){b.position_id=o.backendTradeId;b.account_id=a.backendId;const q=state.instruments[o.symbol];b.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);b.bid=Number(q?.bid);b.ask=Number(q?.ask);}else{b.trade_id=o.backendTradeId;if(a.backendId)b.account_id=a.backendId;}try{await call(real?'bb-direct-bbook':'paper-execution',b);}catch(e){notify('Close failed',e.message||'A position could not be closed.','error');}}await refresh(true);};
 window.goToClientArea=function(){
  try{
   if(window.parent&&window.parent!==window){
