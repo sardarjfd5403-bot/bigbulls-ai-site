@@ -163,7 +163,7 @@ function hideApp(){
 function isAdmin(){return adminServerVerified&&String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
 function loadAdminEnhancements(){
  if(!isAdmin()||window.__bbAdminScriptsPromise)return window.__bbAdminScriptsPromise||Promise.resolve(false);
- const files=["admin-client-management.js?v=20261212-owner-gated1","admin-backoffice-shell.js?v=20261212-owner-gated1","admin-finance-queue.js?v=20261212-owner-gated1","admin-deposit-methods.js?v=20261212-owner-gated1","admin-topup-cards.js?v=20261212-owner-gated1"];
+ const files=["admin-client-management.js?v=20261213-device-theme1","admin-backoffice-shell.js?v=20261213-device-theme1","admin-finance-queue.js?v=20261213-device-theme1","admin-deposit-methods.js?v=20261213-device-theme1","admin-topup-cards.js?v=20261213-device-theme1"];
  window.__bbAdminScriptsPromise=files.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=src;script.async=false;script.onload=resolve;script.onerror=()=>reject(new Error("Admin module failed to load: "+src));document.body.appendChild(script);})),Promise.resolve()).then(()=>true).catch(error=>{window.__bbAdminScriptsPromise=null;console.error("Owner admin modules could not be loaded:",error);return false;});
  return window.__bbAdminScriptsPromise;
 }
