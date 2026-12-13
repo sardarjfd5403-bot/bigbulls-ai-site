@@ -211,6 +211,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       watchlistTab: 'All',
       marketSearch: '',
       favorites: [],
+      preferences: {},
       perfAccountFilter: 'all_demo', // 'all_real' | 'all_demo' | accountId
       perfPeriodFilter: 'Last 7 days',
       showAccountMenu: false,
@@ -557,6 +558,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
     function openSymbolChart(sym) {
       state.selectedSymbol = sym;
+      void setTerminalPreference('selectedSymbol',sym);
       state.activeTab = 'trade';
       state.tradeSubView = 'chart';
       const inst = state.instruments[sym];
@@ -1362,7 +1364,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             <div class="p-3 bg-[#131722] border-t border-[#e2e8f0] space-y-2.5 shrink-0">
               <div class="flex items-center gap-2 text-xs overflow-x-auto no-scrollbar whitespace-nowrap">
                 ${['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'].map(tf => `
-                  <button onclick="state.timeframe='${tf}'; renderApp()" class="px-2.5 py-1 rounded-lg font-bold ${state.timeframe===tf ? 'bg-[#e2e8f0] text-white' : 'text-gray-400'}">${tf}</button>
+                  <button onclick="setTerminalPreference('timeframe','${tf}')" class="px-2.5 py-1 rounded-lg font-bold ${state.timeframe===tf ? 'bg-[#e2e8f0] text-white' : 'text-gray-400'}">${tf}</button>
                 `).join('')}
               </div>
               <div class="grid grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)] gap-2 relative items-stretch">
@@ -2146,6 +2148,24 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
+async function setTerminalPreference(key,value){
+ const allowed={timeframe:Object.keys(TF_SECONDS),selectedSymbol:Object.keys(state.instruments),sound:['on','off']};
+ if(!allowed[key]?.includes(value))return;
+ const previous={...state.preferences};
+ state.preferences={...previous,[key]:value};
+ if(key==='timeframe')state.timeframe=value;
+ if(key==='selectedSymbol')state.selectedSymbol=value;
+ if(key==='sound'){bbSoundEnabled=value==='on';}
+ renderApp();
+ try{
+  if(!session?.user?.id)throw new Error('Sign in required to sync terminal settings.');
+  const metadata={...(session.user.user_metadata||{}),bb_terminal_preferences:state.preferences};
+  const result=await client().auth.updateUser({data:metadata});
+  if(result.error)throw result.error;
+  if(result.data?.user){session.user=result.data.user;window.__bbTerminalAuthSession=session;}
+ }catch(error){state.preferences=previous;notify('Setting not synced',error.message||'The server could not save this preference.','error');}
+}
+window.setTerminalPreference=setTerminalPreference;
 let bbFavoriteSyncTimer=null;
 function startTerminalFavoriteSync(){
  if(bbFavoriteSyncTimer)clearInterval(bbFavoriteSyncTimer);
@@ -2155,12 +2175,13 @@ function startTerminalFavoriteSync(){
    const result=await client().auth.getUser();
    if(result.error||!result.data?.user)return;
    const remote=Array.isArray(result.data.user.user_metadata?.bb_terminal_favorites)?result.data.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
+   const remotePrefs=result.data.user.user_metadata?.bb_terminal_preferences||{};
    const current=Array.isArray(state.favorites)?state.favorites:[];
-   if(remote.length!==current.length||remote.some(x=>!current.includes(x))){
-    state.favorites=remote;
-    session.user=result.data.user;window.__bbTerminalAuthSession=session;
-    if(state.activeTab==='trade'&&state.tradeSubView==='list')renderApp();
-   }
+   const favoritesChanged=remote.length!==current.length||remote.some(x=>!current.includes(x));
+   const preferencesChanged=JSON.stringify(remotePrefs)!==JSON.stringify(state.preferences||{});
+   if(favoritesChanged)state.favorites=remote;
+   if(preferencesChanged){state.preferences={...remotePrefs};if(TF_SECONDS[remotePrefs.timeframe])state.timeframe=remotePrefs.timeframe;if(remotePrefs.selectedSymbol&&state.instruments[remotePrefs.selectedSymbol])state.selectedSymbol=remotePrefs.selectedSymbol;}
+   if(favoritesChanged||preferencesChanged){session.user=result.data.user;window.__bbTerminalAuthSession=session;if(state.activeTab==='trade')renderApp();}
   }catch(error){console.warn('BIGBULLS favourites sync deferred:',error.message);}
  },8000);
 }
@@ -2829,6 +2850,9 @@ async function start(){
    if(auth.error)throw auth.error;
    session=auth.data?.session||bridgedSession||null;
    state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
+   state.preferences={...(session?.user?.user_metadata?.bb_terminal_preferences||{})};
+   if(TF_SECONDS[state.preferences.timeframe])state.timeframe=state.preferences.timeframe;
+   if(state.preferences.selectedSymbol&&state.instruments[state.preferences.selectedSymbol])state.selectedSymbol=state.preferences.selectedSymbol;
    startTerminalFavoriteSync();
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
