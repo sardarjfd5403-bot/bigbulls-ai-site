@@ -15,4 +15,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Real B-Book and Demo execution functions
-        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts
+        run: deno check supabase/functions/bbook-engine/index.ts supabase/functions/paper-execution/index.ts supabase/functions/bbook-worker/index.ts
