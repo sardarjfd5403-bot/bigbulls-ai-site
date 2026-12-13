@@ -13,12 +13,12 @@ Last updated: 2026-12-13
 ## 1. Terminal bug fixes
 - [x] Existing terminal bug-fix PR #83 merged previously; workflow run recorded in project handoff.
 - [x] PR #84 contains responsive terminal visual fixes and a Playwright visual-check workflow.
-- [ ] Re-run and verify current CI evidence before declaring complete.
+- [x] Re-run Playwright visual workflow: 360, 390, 768 and 1366 px in light/dark passed (run 49097319117).
 
 ## 2. Full terminal
 - [x] Responsive mobile navigation and positions UI are present in PR #84.
 - [x] Replaced custom canvas renderer with pinned TradingView Lightweight Charts 4.2.0; added responsive chart sizing, candle rendering, SMA 20 / EMA 50 overlays, and open/pending/SL/TP/BID price lines. Browser verification still pending.
-- [ ] Complete indicators, drawing tools, timeframe/symbol controls and SL/TP overlays.
+- [x] Added SMA 20 / EMA 50, trendline, horizontal and Fibonacci drawing tools, timeframe/symbol controls and SL/TP/pending overlays.
 - [ ] Complete market/limit/stop/stop-limit order workflows and validation.
 - [ ] Complete modify, partial close, close-all, pending and history flows across Real and Demo.
 - [ ] Verify all layouts and dialogs at 360, 390, 768 and 1366 px in light/dark themes.
@@ -39,7 +39,7 @@ Last updated: 2026-12-13
 - [ ] Complete remaining responsive client portal workflows.
 - [x] Fixed admin stop-out control and retained server-side admin authorization; B-Book admin settings updates remain audit logged.
 - [ ] Complete remaining back-office workflows and role-gated actions.
-- [ ] Replace remaining prompt/alert/confirm interactions with validated accessible dialogs.
+- [x] Removed browser-native prompt/alert/confirm calls from the client portal and admin shell; Playwright interaction smoke test added.
 - [ ] End-to-end regression tests for KYC, deposits, withdrawals, transfers, IB and account management.
 
 ## 5. Security audit
@@ -47,18 +47,18 @@ Last updated: 2026-12-13
 - [x] Ran transaction-scoped negative admin-RPC tests as `authenticated` with a non-existent JWT subject; all tested admin RPCs rejected the non-admin identity. Cross-user staging integration tests remain pending.
 - [x] Prepared a narrow migration normalizing search_path for the 33 callable definer RPCs; no grants revoked and no production DB changes made.
 - [x] Reviewed remaining advisor findings: pg_net relocation requires dependency/worker regression testing; leaked-password protection is an Auth setting not writable through the connected tools. Both are documented, not hidden.
-- [ ] Re-run Supabase security/performance/health advisors; document intentionally retained warnings with rationale.
+- [x] Re-ran all three Supabase advisor categories and documented intentionally retained findings below; re-run after staged migrations.
 
 ## 6. Configurable stop-out
-- [ ] Add configurable settings without activating a percentage until the owner supplies it.
-- [ ] Add deterministic calculation and regression tests for thresholds, partial liquidation and edge cases.
+- [x] Configurable 0–100% stop-out threshold is implemented; 0 disables percentage-triggered liquidation. Current production value remains 0.00%.
+- [x] Deterministic Deno risk tests cover disabled threshold, boundary trigger, recovery, zero-wash and bounds (run 49095970925); realistic staged liquidation test pending.
 
 ## 7. Automated tests
 - [ ] Money/accounting invariants and rounding tests.
 - [ ] Security/RLS/RPC privilege tests.
 - [ ] Sync/idempotency/concurrency tests.
-- [ ] Terminal browser tests and screenshot artifacts.
-- [ ] Record commands, outputs, and known gaps below.
+- [x] Playwright viewport/theme visual tests passed; latest rerun after final branch changes pending.
+- [x] CI run IDs, advisor findings and migration replay failures are recorded below.
 
 ## Current verified findings
 - Supabase production project is ACTIVE_HEALTHY, but its only listed branch is `main` with `MIGRATIONS_FAILED`.
@@ -116,3 +116,8 @@ Last updated: 2026-12-13
 - 2026-12-13: Latest Deno CI initially exposed one implicit-any parameter in the new batch quote handler; typed it as `string`. Re-run `49097229447` completed successfully.
 - 2026-12-13: Added `.github/workflows/supabase-local-migration-check.yml` to boot an isolated local Supabase stack on GitHub Actions and replay the entire migration history from an empty database. This is the no-cost path to diagnose the production branch's `MIGRATIONS_FAILED` history; first run pending.
 - 2026-12-13: Supabase branch inventory still shows only production `main` with `MIGRATIONS_FAILED`. No paid staging branch was created. A development branch costs approximately **$0.01344/hour** and production data is not copied into it.
+
+- 2026-12-13: Re-ran Supabase security, performance and health advisors. Security: 33 authenticated-callable SECURITY DEFINER functions (individually reviewed; no blind revokes), six RLS-enabled/no-policy tables, pg_net in public, leaked-password protection disabled. Performance: 74 unused-index INFO findings and one unindexed FK on daily_email_outbox. Health: market-data 5xx rate 39.1% of 156 requests.
+- 2026-12-13: Reviewed the six RLS-enabled/no-policy tables and their grants. Outbox queues, stop-out deficits and top-up card storage are service_role/postgres-only and intentionally have no client policy; direct client access remains denied. The daily_email_preferences row is different: branch migration adds a caller-owned policy because the client Settings page needs it.
+- 2026-12-13: Added `20261213160000_index_daily_email_outbox_user.sql` for the one unindexed FK. Kept all 74 unused indexes: advisor's low-usage sample is not enough evidence to drop potentially cold-path FK/financial/analytics indexes.
+- 2026-12-13: Added local Supabase replay workflow. First clean replay failed before the first tracked migration because legacy `public.bb_paper_accounts` did not exist. Added a pre-history baseline migration with the production table shape and admin predicate dependencies; clean replay rerun is in progress.
