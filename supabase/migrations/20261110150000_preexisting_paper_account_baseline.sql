@@ -25,116 +25,6 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
--- Legacy finance ledgers used by the tracked wallet settlement migrations.
-CREATE TABLE IF NOT EXISTS public.account_balance_ledger (
-  id bigserial PRIMARY KEY,
-  account_id uuid NOT NULL REFERENCES public.trading_accounts(id),
-  user_id uuid NOT NULL REFERENCES auth.users(id),
-  transaction_id uuid,
-  actor_user_id uuid REFERENCES auth.users(id),
-  entry_type text NOT NULL,
-  amount numeric NOT NULL,
-  balance_before numeric NOT NULL,
-  balance_after numeric NOT NULL,
-  note text,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS public.client_wallet_ledger (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL REFERENCES auth.users(id),
-  reference_id uuid,
-  actor_user_id uuid REFERENCES auth.users(id),
-  entry_type text NOT NULL,
-  direction text NOT NULL,
-  amount numeric NOT NULL,
-  balance_before numeric NOT NULL,
-  balance_after numeric NOT NULL,
-  note text,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
-  id bigserial PRIMARY KEY,
-  actor_user_id uuid REFERENCES auth.users(id),
-  action text NOT NULL,
-  entity_type text NOT NULL,
-  entity_id text,
-  details jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-ALTER TABLE public.account_balance_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.client_wallet_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
-
-CREATE TABLE IF NOT EXISTS public.bb_bbook_positions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id uuid NOT NULL REFERENCES public.trading_accounts(id),
-  user_id uuid NOT NULL REFERENCES auth.users(id),
-  account_mode text NOT NULL DEFAULT 'real' CHECK (account_mode='real'),
-  execution_mode text NOT NULL DEFAULT 'BBOOK' CHECK (execution_mode='BBOOK'),
-  symbol text NOT NULL,
-  side text NOT NULL CHECK (side IN ('BUY','SELL')),
-  quantity numeric NOT NULL CHECK (quantity>0),
-  contract_size numeric NOT NULL CHECK (contract_size>0),
-  leverage integer NOT NULL CHECK (leverage BETWEEN 1 AND 1000),
-  entry_price numeric NOT NULL CHECK (entry_price>0),
-  mark_price numeric NOT NULL CHECK (mark_price>0),
-  bid_price numeric NOT NULL CHECK (bid_price>0),
-  ask_price numeric NOT NULL CHECK (ask_price>0),
-  stop_loss numeric CHECK (stop_loss>0),
-  take_profit numeric CHECK (take_profit>0),
-  margin_used numeric NOT NULL CHECK (margin_used>=0),
-  reserved_payout numeric NOT NULL DEFAULT 0 CHECK (reserved_payout>=0),
-  spread_cost numeric NOT NULL DEFAULT 0,
-  floating_pnl numeric NOT NULL DEFAULT 0,
-  realized_pnl numeric NOT NULL DEFAULT 0,
-  status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','CLOSED')),
-  close_reason text,
-  opened_at timestamptz NOT NULL DEFAULT now(),
-  closed_at timestamptz,
-  market_realized_pnl numeric NOT NULL DEFAULT 0,
-  house_absorbed_loss numeric NOT NULL DEFAULT 0
-);
-ALTER TABLE public.bb_bbook_positions ENABLE ROW LEVEL SECURITY;
-
-CREATE TABLE IF NOT EXISTS public.bb_bbook_quotes (
-  symbol text PRIMARY KEY,
-  mid numeric NOT NULL CHECK (mid>0),
-  bid numeric NOT NULL CHECK (bid>0),
-  ask numeric NOT NULL CHECK (ask>0),
-  spread_bps numeric NOT NULL,
-  provider text NOT NULL,
-  quote_time timestamptz NOT NULL,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-ALTER TABLE public.bb_bbook_quotes ENABLE ROW LEVEL SECURITY;
-
-CREATE TABLE IF NOT EXISTS public.bb_bbook_settings (
-  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  enabled boolean NOT NULL DEFAULT false,
-  default_leverage integer NOT NULL DEFAULT 100 CHECK (default_leverage BETWEEN 1 AND 500),
-  max_leverage integer NOT NULL DEFAULT 500 CHECK (max_leverage BETWEEN 1 AND 1000),
-  spread_bps jsonb NOT NULL DEFAULT '{"FX":2,"OIL":6,"INDEX":6,"CRYPTO":10,"XAUUSD":4}'::jsonb,
-  margin_call_level_pct numeric NOT NULL DEFAULT 100 CHECK (margin_call_level_pct BETWEEN 50 AND 1000),
-  stop_out_level_pct numeric NOT NULL DEFAULT 50 CHECK (stop_out_level_pct BETWEEN 0 AND 100),
-  max_open_positions integer NOT NULL DEFAULT 10 CHECK (max_open_positions BETWEEN 1 AND 500),
-  max_account_exposure numeric NOT NULL DEFAULT 100000 CHECK (max_account_exposure>0),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid REFERENCES auth.users(id),
-  CONSTRAINT bb_bbook_margin_threshold_order CHECK (stop_out_level_pct < margin_call_level_pct)
-);
-INSERT INTO public.bb_bbook_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
-
-CREATE TABLE IF NOT EXISTS public.bb_bbook_worker_config (
-  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  enabled boolean NOT NULL DEFAULT true,
-  worker_secret text NOT NULL,
-  last_run_at timestamptz,
-  last_error text,
-  last_processed integer NOT NULL DEFAULT 0,
-  last_closed integer NOT NULL DEFAULT 0,
-  margin_call_accounts jsonb NOT NULL DEFAULT '[]'::jsonb,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
 -- Client wallet accounts are part of the original funding schema.
 CREATE TABLE IF NOT EXISTS public.client_wallet_accounts (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -271,6 +161,116 @@ CREATE TABLE IF NOT EXISTS public.trading_accounts (
   stopout_house_absorbed numeric NOT NULL DEFAULT 0
 );
 ALTER TABLE public.trading_accounts ENABLE ROW LEVEL SECURITY;
+-- Legacy finance ledgers used by the tracked wallet settlement migrations.
+CREATE TABLE IF NOT EXISTS public.account_balance_ledger (
+  id bigserial PRIMARY KEY,
+  account_id uuid NOT NULL REFERENCES public.trading_accounts(id),
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  transaction_id uuid,
+  actor_user_id uuid REFERENCES auth.users(id),
+  entry_type text NOT NULL,
+  amount numeric NOT NULL,
+  balance_before numeric NOT NULL,
+  balance_after numeric NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.client_wallet_ledger (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  reference_id uuid,
+  actor_user_id uuid REFERENCES auth.users(id),
+  entry_type text NOT NULL,
+  direction text NOT NULL,
+  amount numeric NOT NULL,
+  balance_before numeric NOT NULL,
+  balance_after numeric NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+  id bigserial PRIMARY KEY,
+  actor_user_id uuid REFERENCES auth.users(id),
+  action text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id text,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.account_balance_ledger ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.client_wallet_ledger ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.bb_bbook_positions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES public.trading_accounts(id),
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  account_mode text NOT NULL DEFAULT 'real' CHECK (account_mode='real'),
+  execution_mode text NOT NULL DEFAULT 'BBOOK' CHECK (execution_mode='BBOOK'),
+  symbol text NOT NULL,
+  side text NOT NULL CHECK (side IN ('BUY','SELL')),
+  quantity numeric NOT NULL CHECK (quantity>0),
+  contract_size numeric NOT NULL CHECK (contract_size>0),
+  leverage integer NOT NULL CHECK (leverage BETWEEN 1 AND 1000),
+  entry_price numeric NOT NULL CHECK (entry_price>0),
+  mark_price numeric NOT NULL CHECK (mark_price>0),
+  bid_price numeric NOT NULL CHECK (bid_price>0),
+  ask_price numeric NOT NULL CHECK (ask_price>0),
+  stop_loss numeric CHECK (stop_loss>0),
+  take_profit numeric CHECK (take_profit>0),
+  margin_used numeric NOT NULL CHECK (margin_used>=0),
+  reserved_payout numeric NOT NULL DEFAULT 0 CHECK (reserved_payout>=0),
+  spread_cost numeric NOT NULL DEFAULT 0,
+  floating_pnl numeric NOT NULL DEFAULT 0,
+  realized_pnl numeric NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','CLOSED')),
+  close_reason text,
+  opened_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz,
+  market_realized_pnl numeric NOT NULL DEFAULT 0,
+  house_absorbed_loss numeric NOT NULL DEFAULT 0
+);
+ALTER TABLE public.bb_bbook_positions ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.bb_bbook_quotes (
+  symbol text PRIMARY KEY,
+  mid numeric NOT NULL CHECK (mid>0),
+  bid numeric NOT NULL CHECK (bid>0),
+  ask numeric NOT NULL CHECK (ask>0),
+  spread_bps numeric NOT NULL,
+  provider text NOT NULL,
+  quote_time timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.bb_bbook_quotes ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.bb_bbook_settings (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  enabled boolean NOT NULL DEFAULT false,
+  default_leverage integer NOT NULL DEFAULT 100 CHECK (default_leverage BETWEEN 1 AND 500),
+  max_leverage integer NOT NULL DEFAULT 500 CHECK (max_leverage BETWEEN 1 AND 1000),
+  spread_bps jsonb NOT NULL DEFAULT '{"FX":2,"OIL":6,"INDEX":6,"CRYPTO":10,"XAUUSD":4}'::jsonb,
+  margin_call_level_pct numeric NOT NULL DEFAULT 100 CHECK (margin_call_level_pct BETWEEN 50 AND 1000),
+  stop_out_level_pct numeric NOT NULL DEFAULT 50 CHECK (stop_out_level_pct BETWEEN 0 AND 100),
+  max_open_positions integer NOT NULL DEFAULT 10 CHECK (max_open_positions BETWEEN 1 AND 500),
+  max_account_exposure numeric NOT NULL DEFAULT 100000 CHECK (max_account_exposure>0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES auth.users(id),
+  CONSTRAINT bb_bbook_margin_threshold_order CHECK (stop_out_level_pct < margin_call_level_pct)
+);
+INSERT INTO public.bb_bbook_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.bb_bbook_worker_config (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  enabled boolean NOT NULL DEFAULT true,
+  worker_secret text NOT NULL,
+  last_run_at timestamptz,
+  last_error text,
+  last_processed integer NOT NULL DEFAULT 0,
+  last_closed integer NOT NULL DEFAULT 0,
+  margin_call_accounts jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 -- Wallet transactions are a pre-existing client finance table.
 CREATE TABLE IF NOT EXISTS public.wallet_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
