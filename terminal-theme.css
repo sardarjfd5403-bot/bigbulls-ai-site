@@ -40,14 +40,14 @@ html,body,#appStage,.mobile-shell{
 }
 #appStage{width:100%!important;height:100dvh!important;min-height:100dvh!important;overflow:hidden}
 .mobile-shell{width:100%;max-width:none;height:100dvh;min-height:100dvh;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--bb-terminal-bg)!important}
-#appStage [class*="bg-white"],#appStage [class*="bg-gray-50"],#appStage [class*="bg-slate-50"],#appStage [class*="bg-[#f8fafc"],#appStage [class*="bg-[#ffffff"],#appStage [class*="bg-[#fff"]{
+#appStage [class*="bg-white"],#appStage [class*="bg-gray-50"],#appStage [class*="bg-slate-50"],#appStage [class*="bg-[#f8fafc"],#appStage [class*="bg-[#ffffff"],#appStage [class*="bg-[#fff"],#appStage [class*="bg-[#e2e8f0"]{
   background-color:var(--bb-terminal-surface)!important;color:var(--bb-terminal-ink)!important;
 }
 #appStage [class*="bg-[#0b0e14"],#appStage [class*="bg-[#0f172a"],#appStage [class*="bg-[#111827"],#appStage [class*="bg-[#131722"],#appStage [class*="bg-[#1A1F29"],#appStage [class*="bg-[#1a1f29"],#appStage [class*="bg-[#172033"],#appStage [class*="bg-[#1e293b"],#appStage [class*="bg-[#232936"],#appStage [class*="bg-[#262C3A"],#appStage [class*="bg-[#2D3545"],#appStage [class*="bg-slate-900"],#appStage [class*="bg-gray-900"]{
   background-color:var(--bb-terminal-panel)!important;color:var(--bb-terminal-ink)!important;border-color:var(--bb-terminal-border)!important;
 }
 #appStage [class*="text-black"],#appStage [class*="text-gray-900"],#appStage [class*="text-slate-900"],#appStage [class*="text-gray-800"],#appStage [class*="text-slate-800"],#appStage [class*="text-gray-700"],#appStage [class*="text-slate-700"]{color:var(--bb-terminal-ink)!important}
-#appStage [class*="text-gray-400"],#appStage [class*="text-slate-400"],#appStage [class*="text-gray-500"],#appStage [class*="text-slate-500"],#appStage [class*="text-[#9"]{color:var(--bb-terminal-muted)!important}
+#appStage [class*="text-gray-300"],#appStage [class*="text-slate-300"],#appStage [class*="text-gray-400"],#appStage [class*="text-slate-400"],#appStage [class*="text-gray-500"],#appStage [class*="text-slate-500"],#appStage [class*="text-[#9"]{color:var(--bb-terminal-muted)!important}
 #appStage [class*="text-white"],#appStage [class*="text-gray-100"],#appStage [class*="text-slate-100"],#appStage [class*="text-gray-200"],#appStage [class*="text-slate-200"]{color:var(--bb-terminal-ink)!important}
 #appStage [class*="border-[#e2e8f0"],#appStage [class*="border-[#cbd5e1"],#appStage [class*="border-gray-200"],#appStage [class*="border-slate-200"],#appStage [class*="border-gray-300"],#appStage [class*="border-slate-300"],#appStage [class*="border-gray-700"],#appStage [class*="border-slate-700"],#appStage [class*="border-[#262C3A"],#appStage [class*="border-[#2D3545"]{border-color:var(--bb-terminal-border)!important}
 #appStage input,#appStage select,#appStage textarea{
@@ -57,6 +57,7 @@ html,body,#appStage,.mobile-shell{
 #appStage button[class*="bg-[#2979FF"],#appStage button[class*="bg-blue-"],#appStage [class*="bg-blue-600"],#appStage [class*="bg-blue-500"],#appStage [class*="bg-bullBlue"]{
   background-color:var(--bb-terminal-blue)!important;color:#fff!important;
 }
+#appStage [class*="text-bullBlue"],#appStage [class*="text-blue-600"]{color:var(--bb-terminal-blue)!important}
 #appStage [class*="text-bullGreen"],#appStage [class*="text-emerald-400"],#appStage [class*="text-green-400"]{color:var(--bb-terminal-green)!important}
 #appStage [class*="text-bullRed"],#appStage [class*="text-red-400"]{color:var(--bb-terminal-red)!important}
 #appStage canvas{background:transparent}
