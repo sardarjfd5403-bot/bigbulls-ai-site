@@ -242,16 +242,41 @@ Deno.serve(async (req: Request) => {
 
     // DEMO paper positions are persisted in the same Supabase ledger used by the APK and web terminal.
     // This 15-second server worker keeps them marked while clients are offline and enforces equity-zero stop-out.
-    const { data:demoRows, error:demoRowsError } = await db.from("bb_paper_execution_trades")
-      .select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000);
+    const [{ data:demoRows, error:demoRowsError },{ data:demoPendingRows, error:demoPendingError }] = await Promise.all([
+      db.from("bb_paper_execution_trades").select("*").eq("account_mode","demo").eq("status","OPEN").order("opened_at",{ascending:true}).limit(5000),
+      db.from("bb_execution_pending_orders").select("*").eq("account_mode","demo").eq("status","PENDING").order("created_at",{ascending:true}).limit(5000)
+    ]);
     if (demoRowsError) throw demoRowsError;
+    if (demoPendingError) throw demoPendingError;
     const demoOpen = demoRows || [];
-    const demoSymbols = [...new Set(demoOpen.map((t:any)=>normalize(t.symbol)).filter((s:string)=>isMarketOpen(s)))];
+    const demoPending = demoPendingRows || [];
+    const demoSymbols = [...new Set([...demoOpen,...demoPending].map((t:any)=>normalize(t.symbol)).filter((s:string)=>isMarketOpen(s)))];
     await Promise.all(demoSymbols.map(async (symbol) => {
       if (quotes[symbol]) return;
       try { quotes[symbol] = await getQuote(symbol,settings,url,anon); }
       catch (error) { errors.push("Demo quote " + symbol + ": " + (error instanceof Error ? error.message : "quote error")); }
     }));
+    // Demo pending orders are filled atomically by a service-role-only RPC:
+    // the row lock, paper trade creation and status transition share one transaction.
+    for (const order of demoPending) {
+      const symbol=normalize(order.symbol);
+      if(!isMarketOpen(symbol))continue;
+      const q=quotes[symbol];
+      if(!q||!(Number(q.bid)>0)||!(Number(q.ask)>0))continue;
+      const side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase(),target=Number(order.target_price);
+      const trigger=side==="BUY"?Number(q.ask):Number(q.bid);
+      const hit=type==="BUY_LIMIT"?trigger<=target:type==="SELL_LIMIT"?trigger>=target:type==="BUY_STOP"?trigger>=target:trigger<=target;
+      if(!hit)continue;
+      const c=paperCosts(symbol,side,Number(order.quantity),Number(q.mid));
+      const result=await db.rpc("bb_paper_trigger_pending_order",{
+        p_order_id:order.id,p_fill_price:c.fill,p_spread_cost:c.spread_cost,
+        p_commission:c.commission,p_slippage:c.slippage
+      });
+      if(result.error){errors.push("Demo pending "+order.id+": "+result.error.message);continue;}
+      if(result.data?.status==="FILLED"){pendingFilled++;processed++;}
+      else if(result.data?.status==="REJECTED"){pendingRejected++;errors.push("Demo pending "+order.id+": "+(result.data.error||"Order rejected"));}
+    }
+
     const demoFreshIds = new Set<string>();
     for (const trade of demoOpen) {
       const symbol = normalize(trade.symbol);
