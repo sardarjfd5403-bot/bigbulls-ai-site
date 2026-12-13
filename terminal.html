@@ -2098,9 +2098,17 @@ function client(){
  if(window.supabase?.createClient){window.__bbSupabaseClient=window.supabase.createClient(BB_URL,BB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return window.__bbSupabaseClient;}
  throw new Error('Supabase client library is unavailable.');
 }
+function bbNewIdempotencyKey(){
+ if(window.crypto?.randomUUID)return window.crypto.randomUUID();
+ if(!window.crypto?.getRandomValues)throw new Error('Secure request-key generation is unavailable; trading request was not sent.');
+ const b=new Uint8Array(16);window.crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+ const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+ return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+}
 async function call(fn,body){
  // REAL B-Book operations route directly to the authenticated Supabase Database RPC.
  if(fn==='bb-direct-bbook'){
+  if(body?.action&&body.action!=='status'&&!body.idempotency_key)body.idempotency_key=bbNewIdempotencyKey();
   if(window.__bbTerminalCacheOnly&&body?.action!=='status')throw new Error('Trading is activating after secure account verification.');
   const {data,error}=await client().rpc('bb_client_bbook_action',{p_action:body.action,p_payload:body});
   if(error)throw error;return data||{};
