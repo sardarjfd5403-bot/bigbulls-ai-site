@@ -196,6 +196,41 @@ CREATE INDEX IF NOT EXISTS partner_commission_created_by_idx
   ON public.partner_commission_ledger(created_by);
 CREATE INDEX IF NOT EXISTS partner_commission_reviewed_by_idx
   ON public.partner_commission_ledger(reviewed_by);
+-- Published AI Market Brain signals predate the tracked auto-trading pipeline.
+CREATE TABLE IF NOT EXISTS public.bb_market_signal_feed (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  symbol text NOT NULL UNIQUE,
+  direction text NOT NULL CHECK (direction IN ('BUY','SELL','WAIT')),
+  score integer NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 100),
+  signal_data jsonb NOT NULL,
+  backtests jsonb NOT NULL DEFAULT '[]'::jsonb,
+  published boolean NOT NULL DEFAULT false,
+  generated_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  created_by uuid REFERENCES auth.users(id),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.bb_market_signal_feed ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS bb_market_signal_feed_bb_market_signal_feed_created_by_fkey_idx
+  ON public.bb_market_signal_feed(created_by);
+DROP POLICY IF EXISTS "admins insert market signals" ON public.bb_market_signal_feed;
+CREATE POLICY "admins insert market signals" ON public.bb_market_signal_feed
+  FOR INSERT TO authenticated WITH CHECK (public.is_bigbulls_admin() AND created_by=(SELECT auth.uid()));
+DROP POLICY IF EXISTS "admins update market signals" ON public.bb_market_signal_feed;
+CREATE POLICY "admins update market signals" ON public.bb_market_signal_feed
+  FOR UPDATE TO authenticated USING (public.is_bigbulls_admin()) WITH CHECK (public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "market signals visible to admins or eligible clients" ON public.bb_market_signal_feed;
+CREATE POLICY "market signals visible to admins or eligible clients" ON public.bb_market_signal_feed
+  FOR SELECT TO authenticated USING (
+    public.is_bigbulls_admin()
+    OR (published=true AND expires_at>now() AND EXISTS (
+      SELECT 1 FROM (
+        SELECT k.status FROM public.kyc_submissions k
+        WHERE k.user_id=(SELECT auth.uid())
+        ORDER BY k.created_at DESC LIMIT 1
+      ) latest_kyc WHERE latest_kyc.status='approved'
+    ))
+  );
 -- Support tickets are part of the pre-existing client portal schema.
 CREATE TABLE IF NOT EXISTS public.support_tickets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
