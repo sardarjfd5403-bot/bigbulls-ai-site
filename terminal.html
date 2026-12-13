@@ -2146,6 +2146,24 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
+let bbFavoriteSyncTimer=null;
+function startTerminalFavoriteSync(){
+ if(bbFavoriteSyncTimer)clearInterval(bbFavoriteSyncTimer);
+ bbFavoriteSyncTimer=setInterval(async()=>{
+  if(!session?.user?.id||navigator.onLine===false)return;
+  try{
+   const result=await client().auth.getUser();
+   if(result.error||!result.data?.user)return;
+   const remote=Array.isArray(result.data.user.user_metadata?.bb_terminal_favorites)?result.data.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
+   const current=Array.isArray(state.favorites)?state.favorites:[];
+   if(remote.length!==current.length||remote.some(x=>!current.includes(x))){
+    state.favorites=remote;
+    session.user=result.data.user;window.__bbTerminalAuthSession=session;
+    if(state.activeTab==='trade'&&state.tradeSubView==='list')renderApp();
+   }
+  }catch(error){console.warn('BIGBULLS favourites sync deferred:',error.message);}
+ },8000);
+}
 async function setTerminalFavorite(symbol,event){
  if(event){event.preventDefault();event.stopPropagation();}
  if(!session?.user?.id){notify('Sign in required','Sign in to save your market favourites.','error');return;}
@@ -2811,6 +2829,7 @@ async function start(){
    if(auth.error)throw auth.error;
    session=auth.data?.session||bridgedSession||null;
    state.favorites=Array.isArray(session?.user?.user_metadata?.bb_terminal_favorites)?session.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
+   startTerminalFavoriteSync();
    if(!session?.user){bbShowBootFallback(new Error('Secure session is not ready. Terminal remains open in safe mode; sign in to enable account access and trading.'));return;}
    // Paint the authenticated terminal shell immediately; account lookup is background-only.
    if(!bbPrimeCachedAccounts(session.user.id)){bbSetNoLinkedAccount();}
