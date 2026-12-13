@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { normalizeStopOutThreshold, shouldContinueStopOut, shouldFinalizeStopOut, shouldTriggerStopOut } from "../_shared/risk.ts";
 import { calculateEquity, calculateMarginLevel, calculatePositionPnl } from "../_shared/money.ts";
+import { shouldTriggerPendingOrder } from "../_shared/pending.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://bigbullsglobalmarket.is-an.ai",
@@ -263,9 +264,8 @@ Deno.serve(async (req: Request) => {
       if(!isMarketOpen(symbol))continue;
       const q=quotes[symbol];
       if(!q||!(Number(q.bid)>0)||!(Number(q.ask)>0))continue;
-      const side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase(),target=Number(order.target_price);
-      const trigger=side==="BUY"?Number(q.ask):Number(q.bid);
-      const hit=type==="BUY_LIMIT"?trigger<=target:type==="SELL_LIMIT"?trigger>=target:type==="BUY_STOP"?trigger>=target:trigger<=target;
+      const side=String(order.side).toUpperCase() as "BUY"|"SELL",type=String(order.order_type).toUpperCase() as "BUY_LIMIT"|"SELL_LIMIT"|"BUY_STOP"|"SELL_STOP";
+      const hit=shouldTriggerPendingOrder(type,side,Number(q.bid),Number(q.ask),Number(order.target_price));
       if(!hit)continue;
       const c=paperCosts(symbol,side,Number(order.quantity),Number(q.mid));
       const result=await db.rpc("bb_paper_trigger_pending_order",{
