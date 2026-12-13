@@ -17,6 +17,10 @@ BEGIN
     VALUES(a,'XAUUSD','5m',ARRAY['XAUUSD'],true),(b,'EURUSD','15m',ARRAY['EURUSD'],false)
   ON CONFLICT(user_id) DO UPDATE SET selected_symbol=EXCLUDED.selected_symbol,
     timeframe=EXCLUDED.timeframe,favorites=EXCLUDED.favorites,sound_enabled=EXCLUDED.sound_enabled;
+  INSERT INTO public.daily_email_preferences(user_id,daily_statement_enabled,kyc_reminder_enabled,ib_marketing_enabled)
+    VALUES(a,true,true,false),(b,false,true,true)
+  ON CONFLICT(user_id) DO UPDATE SET daily_statement_enabled=EXCLUDED.daily_statement_enabled,
+    kyc_reminder_enabled=EXCLUDED.kyc_reminder_enabled,ib_marketing_enabled=EXCLUDED.ib_marketing_enabled;
 END
 $$;
 
@@ -31,13 +35,23 @@ BEGIN
   SELECT count(*) INTO own_rows FROM public.bb_terminal_preferences WHERE user_id=a;
   SELECT count(*) INTO other_rows FROM public.bb_terminal_preferences WHERE user_id=b;
   IF own_rows<>1 OR other_rows<>0 THEN
-    RAISE EXCEPTION 'User A RLS isolation failed: own %, other %',own_rows,other_rows;
+    RAISE EXCEPTION 'User A terminal preferences RLS failed: own %, other %',own_rows,other_rows;
+  END IF;
+  SELECT count(*) INTO own_rows FROM public.daily_email_preferences WHERE user_id=a;
+  SELECT count(*) INTO other_rows FROM public.daily_email_preferences WHERE user_id=b;
+  IF own_rows<>1 OR other_rows<>0 THEN
+    RAISE EXCEPTION 'User A email preferences RLS failed: own %, other %',own_rows,other_rows;
   END IF;
   PERFORM set_config('request.jwt.claim.sub',b::text,true);
   SELECT count(*) INTO own_rows FROM public.bb_terminal_preferences WHERE user_id=b;
   SELECT count(*) INTO other_rows FROM public.bb_terminal_preferences WHERE user_id=a;
   IF own_rows<>1 OR other_rows<>0 THEN
-    RAISE EXCEPTION 'User B RLS isolation failed: own %, other %',own_rows,other_rows;
+    RAISE EXCEPTION 'User B terminal preferences RLS failed: own %, other %',own_rows,other_rows;
+  END IF;
+  SELECT count(*) INTO own_rows FROM public.daily_email_preferences WHERE user_id=b;
+  SELECT count(*) INTO other_rows FROM public.daily_email_preferences WHERE user_id=a;
+  IF own_rows<>1 OR other_rows<>0 THEN
+    RAISE EXCEPTION 'User B email preferences RLS failed: own %, other %',own_rows,other_rows;
   END IF;
 END
 $$;
