@@ -2665,8 +2665,9 @@ window.savePendingModification=async function(id){
  const sl=slRaw===''?null:Number(slRaw),tp=tpRaw===''?null:Number(tpRaw);
  if(!(target>0)||!Number.isFinite(target)||(sl!==null&&(!(sl>0)||!Number.isFinite(sl)))||(tp!==null&&(!(tp>0)||!Number.isFinite(tp)))){notify('Invalid pending order','Enter valid positive prices.','error');return;}
  try{
-  const {data,error}=await client().rpc('bb_bbook_modify_pending_order',{p_order_id:String(id),p_target_price:target,p_stop_loss:sl,p_take_profit:tp});
-  if(error)throw error;if(data?.success!==true)throw new Error('Pending order modification was not confirmed.');
+  const account=getActiveAccount();if(!account?.backendId)throw new Error('Select a linked Real account before modifying a pending order.');
+  const data=await call('bb-direct-bbook',{action:'modify_pending',account_id:account.backendId,order_id:String(id),target_price:target,stop_loss:sl,take_profit:tp});
+  if(data?.success!==true)throw new Error('Pending order modification was not confirmed.');
   closeModal();await refresh(true);notify('Pending order updated',o.symbol+' · '+target,'success');
  }catch(e){notify('Modify failed',e.message||'Pending order could not be modified.','error');}
 };
