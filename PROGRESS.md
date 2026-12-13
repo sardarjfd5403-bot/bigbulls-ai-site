@@ -128,3 +128,5 @@ Last updated: 2026-12-13
 - 2026-12-13: Clean migration replay uncovered additional pre-history tables absent from the tracked chain: `trading_accounts`, `profiles` and `kyc_submissions`. Added their schema baseline definitions on the delivery branch only. Replay rerun is in progress; production remains untouched.
 
 - 2026-12-13: Clean replay then exposed a missing pre-history `public.wallet_transactions` table. Added its production-shaped baseline (including reserve, OTP, invoice and ownership constraints) to the branch. The baseline is strictly local/staging schema reconstruction; no production data or DDL touched.
+
+- 2026-12-13: Added Demo pending-order support end to end on the delivery branch: create/modify/cancel through the authenticated paper-execution function with idempotency, server-side live-quote validation, server-worker trigger evaluation (bid/ask-correct Limit/Stop rules), and an atomic service-role-only fill RPC. Demo pending rows are returned by the authenticated status endpoint because the underlying table intentionally denies direct anon/authenticated access. Added unit tests for all four trigger types.
