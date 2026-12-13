@@ -2152,41 +2152,71 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
+function bbTerminalPrefsPayload(){
+ return {user_id:session.user.id,selected_symbol:state.selectedSymbol,timeframe:state.timeframe,
+  favorites:(Array.isArray(state.favorites)?state.favorites:[]).slice(0,100),
+  sound_enabled:bbSoundEnabled!==false,updated_at:new Date().toISOString()};
+}
+function bbApplyTerminalPrefs(row){
+ if(!row)return;
+ const favorites=Array.isArray(row.favorites)?row.favorites.filter(x=>typeof x==='string'&&state.instruments[x]):[];
+ const prefs={timeframe:row.timeframe,selectedSymbol:row.selected_symbol,sound:row.sound_enabled===false?'off':'on'};
+ state.favorites=favorites;
+ if(TF_SECONDS[row.timeframe])state.timeframe=row.timeframe;
+ if(row.selected_symbol&&state.instruments[row.selected_symbol])state.selectedSymbol=row.selected_symbol;
+ state.preferences=prefs;bbSoundEnabled=row.sound_enabled!==false;
+}
+async function bbPersistTerminalPrefs(){
+ if(!session?.user?.id)throw new Error('Sign in required to sync terminal settings.');
+ const result=await client().from('bb_terminal_preferences').upsert(bbTerminalPrefsPayload(),{onConflict:'user_id'});
+ if(result.error)throw result.error;
+}
+async function bbLoadTerminalPrefs(){
+ if(!session?.user?.id||navigator.onLine===false)return;
+ const result=await client().from('bb_terminal_preferences')
+  .select('selected_symbol,timeframe,favorites,sound_enabled,updated_at')
+  .eq('user_id',session.user.id).maybeSingle();
+ if(result.error){
+  // Keep compatibility until the staging migration is applied; never treat user_metadata as authorization.
+  console.warn('Persistent terminal preferences unavailable; using legacy client preference fallback:',result.error.message);
+  const meta=session.user.user_metadata||{},legacy=meta.bb_terminal_preferences||{};
+  bbApplyTerminalPrefs({selected_symbol:legacy.selectedSymbol||state.selectedSymbol,timeframe:legacy.timeframe||state.timeframe,
+   favorites:meta.bb_terminal_favorites||[],sound_enabled:legacy.sound!=='off'});
+  return;
+ }
+ if(result.data){bbApplyTerminalPrefs(result.data);return;}
+ const meta=session.user.user_metadata||{},legacy=meta.bb_terminal_preferences||{};
+ bbApplyTerminalPrefs({selected_symbol:legacy.selectedSymbol||state.selectedSymbol,timeframe:legacy.timeframe||state.timeframe,
+  favorites:meta.bb_terminal_favorites||[],sound_enabled:legacy.sound!=='off'});
+ try{await bbPersistTerminalPrefs();}catch(error){console.warn('Initial terminal preferences seed deferred:',error.message);}
+}
 async function setTerminalPreference(key,value,shouldRender=true){
  const allowed={timeframe:Object.keys(TF_SECONDS),selectedSymbol:Object.keys(state.instruments),sound:['on','off']};
  if(!allowed[key]?.includes(value))return;
- const previous={...state.preferences};
- state.preferences={...previous,[key]:value};
+ const previous={preferences:{...state.preferences},timeframe:state.timeframe,selectedSymbol:state.selectedSymbol,sound:bbSoundEnabled};
+ state.preferences={...state.preferences,[key]:value};
  if(key==='timeframe')state.timeframe=value;
  if(key==='selectedSymbol')state.selectedSymbol=value;
- if(key==='sound'){bbSoundEnabled=value==='on';}
+ if(key==='sound')bbSoundEnabled=value==='on';
  if(shouldRender)renderApp();
- try{
-  if(!session?.user?.id)throw new Error('Sign in required to sync terminal settings.');
-  const metadata={...(session.user.user_metadata||{}),bb_terminal_preferences:state.preferences};
-  const result=await client().auth.updateUser({data:metadata});
-  if(result.error)throw result.error;
-  if(result.data?.user){session.user=result.data.user;window.__bbTerminalAuthSession=session;}
- }catch(error){state.preferences=previous;notify('Setting not synced',error.message||'The server could not save this preference.','error');}
+ try{await bbPersistTerminalPrefs();}
+ catch(error){
+  state.preferences=previous.preferences;state.timeframe=previous.timeframe;state.selectedSymbol=previous.selectedSymbol;bbSoundEnabled=previous.sound;
+  notify('Setting not synced',error.message||'The server could not save this preference.','error');
+ }
 }
 window.setTerminalPreference=setTerminalPreference;
 let bbFavoriteSyncTimer=null;
 function startTerminalFavoriteSync(){
  if(bbFavoriteSyncTimer)clearInterval(bbFavoriteSyncTimer);
+ void bbLoadTerminalPrefs().then(()=>{if(state.activeTab==='trade')renderApp();}).catch(e=>console.warn('Terminal preference hydration deferred:',e.message));
  bbFavoriteSyncTimer=setInterval(async()=>{
   if(!session?.user?.id||navigator.onLine===false)return;
-  try{
-   const result=await client().auth.getUser();
-   if(result.error||!result.data?.user)return;
-   const remote=Array.isArray(result.data.user.user_metadata?.bb_terminal_favorites)?result.data.user.user_metadata.bb_terminal_favorites.filter(x=>typeof x==='string'):[];
-   const remotePrefs=result.data.user.user_metadata?.bb_terminal_preferences||{};
-   const current=Array.isArray(state.favorites)?state.favorites:[];
-   const favoritesChanged=remote.length!==current.length||remote.some(x=>!current.includes(x));
-   const preferencesChanged=JSON.stringify(remotePrefs)!==JSON.stringify(state.preferences||{});
-   if(favoritesChanged)state.favorites=remote;
-   if(preferencesChanged){state.preferences={...remotePrefs};if(TF_SECONDS[remotePrefs.timeframe])state.timeframe=remotePrefs.timeframe;if(remotePrefs.selectedSymbol&&state.instruments[remotePrefs.selectedSymbol])state.selectedSymbol=remotePrefs.selectedSymbol;}
-   if(favoritesChanged||preferencesChanged){session.user=result.data.user;window.__bbTerminalAuthSession=session;if(state.activeTab==='trade')renderApp();}
-  }catch(error){console.warn('BIGBULLS favourites sync deferred:',error.message);}
+  const before=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+  try{await bbLoadTerminalPrefs();}
+  catch(error){console.warn('BIGBULLS terminal preference sync deferred:',error.message);}
+  const after=JSON.stringify({favorites:state.favorites,prefs:state.preferences,timeframe:state.timeframe,symbol:state.selectedSymbol});
+  if(before!==after&&state.activeTab==='trade')renderApp();
  },8000);
 }
 async function setTerminalFavorite(symbol,event){
@@ -2195,16 +2225,8 @@ async function setTerminalFavorite(symbol,event){
  const current=Array.isArray(state.favorites)?state.favorites:[];
  const next=current.includes(symbol)?current.filter(x=>x!==symbol):[...current,symbol];
  state.favorites=next;renderApp();
- try{
-  const metadata={...(session.user.user_metadata||{}),bb_terminal_favorites:next};
-  const result=await client().auth.updateUser({data:metadata});
-  if(result.error)throw result.error;
-  if(result.data?.user){session.user=result.data.user;window.__bbTerminalAuthSession=session;}
-  notify(next.includes(symbol)?'Added to favourites':'Removed from favourites',symbol,'success');
- }catch(error){
-  state.favorites=current;renderApp();
-  notify('Favourite not saved',error.message||'Your server preference could not be updated.','error');
- }
+ try{await bbPersistTerminalPrefs();notify(next.includes(symbol)?'Added to favourites':'Removed from favourites',symbol,'success');}
+ catch(error){state.favorites=current;renderApp();notify('Favourite not saved',error.message||'Your server preference could not be updated.','error');}
 }
 window.setTerminalFavorite=setTerminalFavorite;
 function filterMarketWatch(value){
