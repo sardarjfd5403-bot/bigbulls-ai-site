@@ -196,6 +196,37 @@ CREATE INDEX IF NOT EXISTS partner_commission_created_by_idx
   ON public.partner_commission_ledger(created_by);
 CREATE INDEX IF NOT EXISTS partner_commission_reviewed_by_idx
   ON public.partner_commission_ledger(reviewed_by);
+-- Support tickets are part of the pre-existing client portal schema.
+CREATE TABLE IF NOT EXISTS public.support_tickets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  subject text NOT NULL CHECK (length(subject) BETWEEN 4 AND 160),
+  category text NOT NULL DEFAULT 'general',
+  message text NOT NULL CHECK (length(message) BETWEEN 10 AND 5000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','resolved','closed')),
+  admin_reply text,
+  assigned_to uuid REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS support_tickets_support_tickets_assigned_to_fkey_idx
+  ON public.support_tickets(assigned_to);
+CREATE INDEX IF NOT EXISTS support_tickets_support_tickets_user_id_fkey_idx
+  ON public.support_tickets(user_id);
+DROP POLICY IF EXISTS "admins manage tickets" ON public.support_tickets;
+CREATE POLICY "admins manage tickets" ON public.support_tickets
+  FOR UPDATE TO authenticated USING (public.is_bigbulls_admin()) WITH CHECK (public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "clients read own tickets" ON public.support_tickets;
+CREATE POLICY "clients read own tickets" ON public.support_tickets
+  FOR SELECT TO authenticated USING (user_id=(SELECT auth.uid()) OR public.is_bigbulls_admin());
+DROP POLICY IF EXISTS "clients create own tickets" ON public.support_tickets;
+CREATE POLICY "clients create own tickets" ON public.support_tickets
+  FOR INSERT TO authenticated WITH CHECK (user_id=(SELECT auth.uid()) AND status='open' AND admin_reply IS NULL);
+DROP POLICY IF EXISTS client_kyc_aal2_gate ON public.support_tickets;
+CREATE POLICY client_kyc_aal2_gate ON public.support_tickets
+  FOR ALL TO authenticated USING (public.is_bigbulls_admin() OR private.client_platform_access_allowed())
+  WITH CHECK (public.is_bigbulls_admin() OR private.client_platform_access_allowed());
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
