@@ -25,6 +25,28 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
+-- KYC submissions are part of the pre-existing client portal schema.
+CREATE TABLE IF NOT EXISTS public.kyc_submissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  legal_name text NOT NULL,
+  date_of_birth date NOT NULL,
+  country text NOT NULL,
+  residential_address text NOT NULL,
+  document_type text NOT NULL CHECK (document_type IN ('CNIC','Passport','Driving License')),
+  document_front_path text NOT NULL,
+  document_back_path text,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  admin_note text,
+  reviewed_by uuid REFERENCES auth.users(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  rejection_reasons text[] NOT NULL DEFAULT '{}',
+  first_name text,
+  last_name text,
+  document_number text
+);
+ALTER TABLE public.kyc_submissions ENABLE ROW LEVEL SECURITY;
 -- The client profile table predates the tracked migration chain as well.
 CREATE TABLE IF NOT EXISTS public.profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
