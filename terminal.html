@@ -456,7 +456,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function updateLiveDOMElements() {
       const metrics = getAccountMetrics();
       const acc = getActiveAccount();
-      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=Object.values(state.instruments).some(hasFreshQuote);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
+      document.querySelectorAll('[data-terminal-connection]').forEach(el=>{const fresh=hasFreshQuote(state.instruments[state.selectedSymbol]);el.textContent=navigator.onLine===false?'Offline':fresh?'Live':'Connecting';el.classList.toggle('text-bullGreen',navigator.onLine!==false&&fresh);el.classList.toggle('text-bullRed',navigator.onLine===false);});
 
       // Update live equity/balance displays
       document.querySelectorAll('[data-live-equity]').forEach(el => {
