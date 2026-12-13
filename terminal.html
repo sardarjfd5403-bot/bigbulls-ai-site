@@ -993,7 +993,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
           <div class="flex justify-between"><span class="text-gray-400">Lots</span><span class="font-mono font-bold text-white">${order.lots.toFixed(2)}</span></div>
           <div class="flex justify-between"><span class="text-gray-400">Closing price</span><span class="font-mono font-bold text-white">${closePrice===null?'Price unavailable':closePrice.toFixed(inst.digits)}</span></div>
           <div class="flex justify-between"><span class="text-gray-400">Profit / Loss</span><span class="font-mono font-bold ${pl>=0?'text-bullGreen':'text-bullRed'}">${pl>=0?'+':''}${formatMoney(pl)} USD</span></div>
-          ${String(getActiveAccount()?.type||'').toLowerCase()==='real'&&Number(order.lots)>=0.02 ? `<button onclick="openPartialCloseModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Partial close</button>` : ''}
+          ${['real','demo'].includes(String(getActiveAccount()?.type||'').toLowerCase())&&Number(order.lots)>=0.02&&order.backendTradeId ? `<button onclick="openPartialCloseModal('${order.backendTradeId}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Partial close</button>` : ''}
           ${String(getActiveAccount()?.type||'').toLowerCase()==='real' ? `<button onclick="openModifyPositionModal('${order.backendTradeId||order.id}')" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-white font-bold text-xs mt-2">Modify SL / TP</button>` : ''}
           <button onclick="executeCloseOrder('${order.backendTradeId || order.id}', false)" class="w-full py-3 rounded-xl bg-bullBlue hover:hover:bg-blue-700 text-white font-bold text-sm mt-2">Confirm</button>
           <button onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-[#e2e8f0] text-gray-300 font-bold text-xs">Cancel</button>
@@ -2573,23 +2573,25 @@ const partialClosingPositions=new Set();
 window.openPartialCloseModal=function(positionId){
  const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
  const account=getActiveAccount();
- if(!order||String(account?.type||'').toLowerCase()!=='real'||!order.backendTradeId){notify('Partial close unavailable','Select an open Real B-Book position.','error');return;}
+ if(!order||!['real','demo'].includes(String(account?.type||'').toLowerCase())||!order.backendTradeId){notify('Partial close unavailable','Select an open Real or Demo position.','error');return;}
  if(Number(order.lots)<0.02){notify('Minimum position size','This position is too small to partially close.','error');return;}
  openModal('<div class="p-4 border-b border-[#e2e8f0] flex items-center justify-between"><strong class="text-sm">Partial close · '+order.symbol+'</strong><button type="button" onclick="closeModal()" class="rounded-lg px-3 py-1 bg-[#e2e8f0]">✕</button></div><form class="p-4 space-y-3" onsubmit="event.preventDefault();window.bbSubmitPartialClose(\''+String(order.backendTradeId)+'\')"><p class="text-xs text-gray-500">Open volume: <b class="text-white">'+Number(order.lots).toFixed(2)+' lots</b></p><label class="block text-xs text-gray-500">Volume to close<input id="bb-partial-close-qty" type="number" inputmode="decimal" min="0.01" max="'+(Number(order.lots)-0.01).toFixed(2)+'" step="0.01" value="0.01" required class="mt-1 w-full rounded-xl border border-[#e2e8f0] p-3 text-white"></label><p class="text-[11px] text-gray-500">A fresh server-side market quote is required. The remaining position stays open.</p><button type="submit" class="w-full rounded-xl bg-bullBlue p-3 font-bold text-white">Confirm partial close</button><button type="button" onclick="closeModal()" class="w-full rounded-xl border border-[#e2e8f0] p-3 text-xs font-bold">Cancel</button></form>');
 };
 window.bbSubmitPartialClose=async function(positionId){
  const order=state.openOrders.find(x=>String(x.backendTradeId||x.id)===String(positionId));
- const account=getActiveAccount(),qty=Number(document.getElementById('bb-partial-close-qty')?.value);
- if(!order||!account?.backendId||String(account.type).toLowerCase()!=='real')return;
+ const account=getActiveAccount(),qty=Number(document.getElementById('bb-partial-close-qty')?.value),real=mode(account)==='real';
+ if(!order||!account?.backendId||!['real','demo'].includes(String(account.type).toLowerCase()))return;
  if(!(qty>0&&qty<Number(order.lots))||!Number.isFinite(qty)){notify('Invalid volume','Close volume must be greater than zero and smaller than the open volume.','error');return;}
  if(partialClosingPositions.has(String(positionId)))return;
  partialClosingPositions.add(String(positionId));
  const submit=document.querySelector('#modalContent button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Processing…';}
  try{
-  const result=await client().functions.invoke('bbook-engine',{body:{action:'partial_close',idempotency_key:bbGetIdempotencyKey('bbook-engine',{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}),account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}});
+  const actionBody=real?{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}:{action:'partial_close',account_mode:'demo',account_id:account.backendId,trade_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'};
+  const keyScope=real?'bbook-engine':'paper-execution',keyPayload=real?{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}:{...actionBody};
+  const result=await client().functions.invoke(keyScope,{body:{...actionBody,idempotency_key:bbGetIdempotencyKey(keyScope,keyPayload)}});
   if(result.error){let detail=result.data||{};try{const c=result.error.context;if(c?.json)detail=await c.json();}catch(_){}throw new Error(detail.error||detail.message||result.error.message||'Partial close request failed.');}
   if(result.data?.success!==true)throw new Error(result.data?.error||'The execution service did not confirm the partial close.');
-  bbClearIdempotencyKey('bbook-engine',{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'});
+  bbClearIdempotencyKey(keyScope,keyPayload);
   closeModal();await refresh(true);
   notify('Partial close successful',order.symbol+' · '+qty.toFixed(2)+' lots closed · '+Number(result.data.realized_pnl||0).toFixed(2)+' USD realized','success');
  }catch(error){notify('Partial close failed',error.message||'The position was not partially closed.','error');if(submit){submit.disabled=false;submit.textContent='Confirm partial close';}}
