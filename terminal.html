@@ -558,7 +558,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
 
     function openSymbolChart(sym) {
       state.selectedSymbol = sym;
-      void setTerminalPreference('selectedSymbol',sym);
+      void setTerminalPreference('selectedSymbol',sym,false);
       state.activeTab = 'trade';
       state.tradeSubView = 'chart';
       const inst = state.instruments[sym];
@@ -2148,7 +2148,7 @@ async function loadBiQuoteCatalog(){
   console.info('BiQuote symbol catalogue loaded:',rows.length,'symbols; extra stream subscriptions:',extra.length);
  }catch(e){console.warn('BiQuote catalogue unavailable; configured instruments remain active:',e.message);}
 }
-async function setTerminalPreference(key,value){
+async function setTerminalPreference(key,value,shouldRender=true){
  const allowed={timeframe:Object.keys(TF_SECONDS),selectedSymbol:Object.keys(state.instruments),sound:['on','off']};
  if(!allowed[key]?.includes(value))return;
  const previous={...state.preferences};
@@ -2156,7 +2156,7 @@ async function setTerminalPreference(key,value){
  if(key==='timeframe')state.timeframe=value;
  if(key==='selectedSymbol')state.selectedSymbol=value;
  if(key==='sound'){bbSoundEnabled=value==='on';}
- renderApp();
+ if(shouldRender)renderApp();
  try{
   if(!session?.user?.id)throw new Error('Sign in required to sync terminal settings.');
   const metadata={...(session.user.user_metadata||{}),bb_terminal_preferences:state.preferences};
