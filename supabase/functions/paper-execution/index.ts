@@ -128,16 +128,16 @@ Deno.serve(async(req:Request)=>{
    if(!(target>0)||!validTarget)return reply({error:"Pending target price is on the wrong side of the live market."},400,origin);
    if(sl!=null&&((side==="BUY"&&sl>=target)||(side==="SELL"&&sl<=target)))return reply({error:"Stop loss is on the wrong side of the pending entry."},400,origin);
    if(tp!=null&&((side==="BUY"&&tp<=target)||(side==="SELL"&&tp>=target)))return reply({error:"Take profit is on the wrong side of the pending entry."},400,origin);
-   const {data,error}=await admin.from("bb_execution_pending_orders").insert({user_id:user.id,account_id:accountId,paper_account_id:ledger.id,account_mode:"demo",symbol,side,order_type:orderType,quantity,target_price:target,stop_loss:sl,take_profit:tp}).select("*").single();
+   const {data,error}=await admin.from("bb_execution_pending_orders").insert({user_id:targetUserId,account_id:accountId,paper_account_id:ledger.id,account_mode:"demo",symbol,side,order_type:orderType,quantity,target_price:target,stop_loss:sl,take_profit:tp}).select("*").single();
    if(error)throw error;const response={success:true,order:data,execution:{mode:"PAPER",broker_routing:false}};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="cancel_pending"){
-   const orderId=String(body.order_id||"");const {data,error}=await admin.from("bb_execution_pending_orders").update({status:"CANCELLED",updated_at:new Date().toISOString()}).eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",user.id).eq("account_mode","demo").eq("status","PENDING").select("id,status").maybeSingle();
+   const orderId=String(body.order_id||"");const {data,error}=await admin.from("bb_execution_pending_orders").update({status:"CANCELLED",updated_at:new Date().toISOString()}).eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("account_mode","demo").eq("status","PENDING").select("id,status").maybeSingle();
    if(error)throw error;if(!data)return reply({error:"Pending Demo order not found or no longer pending."},404,origin);
    const response={success:true,order:data};return completeIdempotency?await completeIdempotency(response):reply(response,200,origin);
   }
   if(action==="modify_pending"){
-   const orderId=String(body.order_id||"");const {data:order,error}=await admin.from("bb_execution_pending_orders").select("id,symbol,side,order_type").eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",user.id).eq("account_mode","demo").eq("status","PENDING").maybeSingle();
+   const orderId=String(body.order_id||"");const {data:order,error}=await admin.from("bb_execution_pending_orders").select("id,symbol,side,order_type").eq("id",orderId).eq("paper_account_id",ledger.id).eq("user_id",targetUserId).eq("account_mode","demo").eq("status","PENDING").maybeSingle();
    if(error)throw error;if(!order)return reply({error:"Pending Demo order not found or no longer pending."},404,origin);
    const target=num(body.target_price),sl=body.stop_loss==null||body.stop_loss===""?null:num(body.stop_loss),tp=body.take_profit==null||body.take_profit===""?null:num(body.take_profit);
    const market=await quoteFor(order.symbol,url,anon,admin,false),side=String(order.side).toUpperCase(),type=String(order.order_type).toUpperCase();
