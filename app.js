@@ -153,9 +153,11 @@ function bbActionDialog(options){
   root.append(title,description);
   let control=null;
   const form=document.createElement("form");form.className="bb-dialog-form";
-  if(options.type==="prompt"){
-   control=options.multiline?document.createElement("textarea"):document.createElement("input");
-   if(!options.multiline)control.type="text";
+  if(options.type==="prompt"||options.type==="select"){
+   control=options.type==="select"?document.createElement("select"):(options.multiline?document.createElement("textarea"):document.createElement("input"));
+   if(options.type==="select"){
+    (options.choices||[]).forEach(choice=>{const option=document.createElement("option");option.value=choice.value;option.textContent=choice.label;control.append(option);});
+   }else if(!options.multiline)control.type="text";
    control.className="bb-dialog-input";control.value=options.value==null?"":String(options.value);
    control.setAttribute("aria-label",options.label||"Your response");
    if(options.placeholder)control.placeholder=options.placeholder;
@@ -183,9 +185,10 @@ function bbActionDialog(options){
  });
 }
 function bbPrompt(text,defaultValue="",options={}){return bbActionDialog({type:"prompt",title:options.title||"Enter details",message:text,value:defaultValue,multiline:!!options.multiline,placeholder:options.placeholder||""});}
+function bbChoose(text,value,options={}){return bbActionDialog({type:"select",title:options.title||"Choose an option",message:text,value,choices:options.choices||[]});}
 function bbConfirm(text,options={}){return bbActionDialog({type:"confirm",title:options.title||"Please confirm",message:text,confirmText:options.confirmText||"Confirm",cancelText:"Cancel"});}
 function bbAlert(text,options={}){return bbActionDialog({type:"alert",title:options.title||"BIGBULLS",message:text,confirmText:"Continue",cancelText:"Close"});}
-window.bbPrompt=bbPrompt;window.bbConfirm=bbConfirm;window.bbAlert=bbAlert;
+window.bbPrompt=bbPrompt;window.bbChoose=bbChoose;window.bbConfirm=bbConfirm;window.bbAlert=bbAlert;
 
 function esc(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function hideApp(){
@@ -1844,7 +1847,16 @@ async function clickHandler(e){
  const termMarket=el.closest("[data-term-market]");if(termMarket){document.querySelectorAll("[data-term-market]").forEach(x=>x.classList.toggle("active",x===termMarket));const groups={forex:["FX:EURUSD","FX:GBPUSD","FX:USDJPY"],metals:["OANDA:XAUUSD"],crypto:["BINANCE:BTCUSDT","BINANCE:ETHUSDT"],indices:["NASDAQ:NDX","TVC:DJI"]};document.querySelectorAll("[data-term-symbol]").forEach(x=>x.hidden=!groups[termMarket.dataset.termMarket].includes(x.dataset.termSymbol));return;}
  const page=el.closest("[data-page]");if(page){e.preventDefault();document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));const destination=page.getAttribute("data-page");if(destination==="terminal"){window.location.assign("/terminal.html?v=20261201-margin-multiple-v7");return;}navigateClientPage(destination);return;}
  const view=el.closest("[data-auth-view]");if(view){if(view.dataset.authView==="signup")signupForm();else loginForm();return;}
- const lang=el.closest("[data-language]");if(lang){await bbAlert("Language selector is a visual prototype. EN / UR / AR translations will be enabled in the localization phase.");return;}
+ const lang=el.closest("[data-language]");if(lang){
+ const selected=await bbChoose("Choose your preferred display language.",lang.dataset.language||"en",{title:"Display language",choices:[{value:"en",label:"English"},{value:"ur",label:"اردو"},{value:"ar",label:"العربية"}]});
+ if(!selected)return;
+ const {error}=await sb.auth.updateUser({data:{preferred_language:selected}});
+ if(error){await bbAlert("Language preference could not be saved: "+error.message);return;}
+ document.documentElement.lang=selected;document.documentElement.dir=selected==="ur"||selected==="ar"?"rtl":"ltr";
+ lang.dataset.language=selected;lang.textContent=selected.toUpperCase();
+ await bbAlert("Your display language preference is saved. Full translated labels are still being rolled out separately.");
+ return;
+}
  const trigger=el.closest("[data-open]");if(trigger){e.preventDefault();openModal(trigger.getAttribute("data-open"));return;}
  const appOpen=el.closest("[data-app-open]");if(appOpen){e.preventDefault();navigateClientPage("dashboard");return;}const appPage=el.closest("[data-app-page]");if(appPage){e.preventDefault();navigateClientPage(appPage.getAttribute("data-app-page"));return;}
 
