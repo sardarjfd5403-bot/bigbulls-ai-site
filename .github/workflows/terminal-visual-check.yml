@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - terminal/step3-responsive-terminal
+      - delivery/full-platform
   pull_request:
     branches:
       - main
