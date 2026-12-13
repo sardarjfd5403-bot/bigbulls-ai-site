@@ -70,6 +70,24 @@ const path = require('path');
         await context.close();
       }
     }
+    const portalContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+    const portalPage = await portalContext.newPage();
+    portalPage.on('pageerror', error => failures.push('portal dialog smoke: ' + error.message));
+    await portalPage.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await portalPage.waitForFunction(() => typeof window.bbPrompt === 'function', { timeout: 15000 });
+    await portalPage.evaluate(() => { window.__bbPromptDone = false; window.bbPrompt('Portal dialog smoke test','default').then(v => { window.__bbPromptValue=v; window.__bbPromptDone=true; }); });
+    await portalPage.locator('.bb-dialog-input').fill('verified');
+    await portalPage.locator('.bb-dialog-primary').click();
+    await portalPage.waitForFunction(() => window.__bbPromptDone === true);
+    if (await portalPage.evaluate(() => window.__bbPromptValue) !== 'verified') failures.push('portal dialog smoke: prompt did not return submitted value');
+    await portalPage.evaluate(() => { window.__bbConfirmDone = false; window.bbConfirm('Confirm smoke test').then(v => { window.__bbConfirmValue=v; window.__bbConfirmDone=true; }); });
+    await portalPage.locator('.bb-dialog-primary').click();
+    await portalPage.waitForFunction(() => window.__bbConfirmDone === true);
+    if (await portalPage.evaluate(() => window.__bbConfirmValue) !== true) failures.push('portal dialog smoke: confirm did not return true');
+    await portalPage.evaluate(() => { window.__bbAlertDone = false; window.bbAlert('Alert smoke test').then(() => { window.__bbAlertDone=true; }); });
+    await portalPage.locator('.bb-dialog-primary').click();
+    await portalPage.waitForFunction(() => window.__bbAlertDone === true);
+    await portalContext.close();
   } finally {
     await browser.close();
   }
