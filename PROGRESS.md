@@ -34,8 +34,11 @@ Last updated: 2026-12-13
 - [ ] Offline/stale quote safeguards and cross-device integration tests.
 
 ## 4. Client portal and back-office
-- [ ] Complete responsive client portal workflows.
-- [ ] Complete back-office workflows and role-gated actions.
+- [x] Replaced browser-native prompt/confirm/alert flows in the client portal and admin actions with accessible in-app dialogs.
+- [x] Replaced the Settings → Preferences placeholder with working push/email preference controls backed by user-scoped database rows.
+- [ ] Complete remaining responsive client portal workflows.
+- [x] Fixed admin stop-out control and retained server-side admin authorization; B-Book admin settings updates remain audit logged.
+- [ ] Complete remaining back-office workflows and role-gated actions.
 - [ ] Replace remaining prompt/alert/confirm interactions with validated accessible dialogs.
 - [ ] End-to-end regression tests for KYC, deposits, withdrawals, transfers, IB and account management.
 
@@ -96,3 +99,8 @@ Last updated: 2026-12-13
 - 2026-12-13: Found and corrected the actual server risk-worker gap: it ignored `stop_out_level_pct` and triggered only at equity <= 0. The worker now triggers at the configured margin level, liquidates worst-floating positions until recovery, and calls zero-wash only if all positions are closed and equity remains <= 0.
 - 2026-12-13: Extracted stop-out predicates into `supabase/functions/_shared/risk.ts` with Deno unit tests for disabled threshold, at/below/above threshold, recovery, zero-wash and bounds.
 - 2026-12-13: Added the risk worker and stop-out unit test to the Deno CI workflow. Staging execution of SQL migrations and the risk worker against realistic account fixtures remains pending.
+
+- 2026-12-13: Added accessible in-app prompt/confirm/alert dialogs and replaced browser-native dialogs throughout client portal/admin click flows. The admin risk-limit editor now handles cancellation safely.
+- 2026-12-13: Replaced the Settings → Preferences prototype with push, payment, KYC, trading, marketing, daily statement and KYC reminder preference controls.
+- 2026-12-13: Added `20261213155000_client_daily_email_preferences_rls.sql` because the existing daily-email preferences table had RLS enabled but no client policy; new policy/grants are restricted to the caller's own row.
+- 2026-12-13: Added two-user isolation regression `supabase/tests/terminal_preferences_rls.sql` covering both terminal and email preferences. Staging execution pending.
