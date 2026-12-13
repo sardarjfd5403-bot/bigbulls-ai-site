@@ -2143,7 +2143,7 @@ function filterMarketWatch(value){
   row.style.display=matchesText&&matchesCategory?'':'none';
  });
 }
-function applyQuote(s,p){const i=state.instruments[s],price=Number(p);if(!i||!(price>0)||!Number.isFinite(price))return;/* A single reference price is not an executable two-sided quote. Wait for authenticated bid/ask data before displaying or enabling orders. */i.bid=0;i.ask=0;i.quoteReceivedAt=0;}
+function applyQuote(s,p){/* A single reference/mid price is not an executable two-sided quote. Keep the last bid/ask untouched; display and order eligibility are controlled only by fresh authenticated bid/ask updates. */return;}
 function applyBookQuote(s,q){const i=state.instruments[s];if(!i||!q)return;const bid=Number(q.bid),ask=Number(q.ask);if(bid>0&&ask>=bid){i.bid=bid;i.ask=ask;i.spread=Number((ask-bid).toFixed(i.digits));i.quoteReceivedAt=Date.now();updateCandleFromTick(s,(bid+ask)/2,q.time||q.updated_at||Date.now());}}
 let bbookRealtimeChannel=null,bbookRealtimeRetryTimer=null,bbookRealtimeStarting=false;
 async function startBbookRealtime(c){
