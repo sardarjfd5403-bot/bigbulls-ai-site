@@ -104,3 +104,7 @@ Last updated: 2026-12-13
 - 2026-12-13: Replaced the Settings → Preferences prototype with push, payment, KYC, trading, marketing, daily statement and KYC reminder preference controls.
 - 2026-12-13: Added `20261213155000_client_daily_email_preferences_rls.sql` because the existing daily-email preferences table had RLS enabled but no client policy; new policy/grants are restricted to the caller's own row.
 - 2026-12-13: Added two-user isolation regression `supabase/tests/terminal_preferences_rls.sql` covering both terminal and email preferences. Staging execution pending.
+
+- 2026-12-13: Added a Playwright portal dialog smoke test for prompt, confirm and alert flows alongside the terminal viewport matrix.
+- 2026-12-13: Added persisted EN/UR/AR display-language preference with document language and RTL direction restoration on login; full translated strings remain a separate localization task.
+- 2026-12-13: Confirmed `notification_preferences` and `daily_email_preferences` use `user_id` primary keys; the new preferences form uses the actual schema columns.
