@@ -38,3 +38,4 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/local_seed_auth_users.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security_definer_admin_denial.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/terminal_preferences_rls.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bbook_idempotency_replay.sql
