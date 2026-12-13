@@ -18,6 +18,13 @@ const path = require('path');
         page.on('pageerror', error => failures.push(width + 'px ' + theme + ': ' + error.message));
         await page.goto('http://127.0.0.1:4173/terminal.html', { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.waitForTimeout(3000);
+        const mobileChartTab = page.locator('.bb-mobile-nav button').filter({ hasText: 'Chart' });
+        if (await mobileChartTab.count()) await mobileChartTab.first().click();
+        await page.waitForTimeout(700);
+        const chartReady = await page.evaluate(() => {
+          const host = document.querySelector('#liveChartCanvas');
+          return { present: !!host, canvases: host ? host.querySelectorAll('canvas').length : 0 };
+        });
         const result = await page.evaluate(() => {
           const stage = document.querySelector('#appStage');
           const nav = document.querySelector('.bb-mobile-nav');
@@ -41,6 +48,8 @@ const path = require('path');
           };
         });
         if (!result.hasStage) failures.push(width + 'px ' + theme + ': terminal stage missing');
+        if (!chartReady.present) failures.push(width + 'px ' + theme + ': chart view did not mount');
+        if (chartReady.present && result.lightweightChartsLoaded && chartReady.canvases < 1) failures.push(width + 'px ' + theme + ': Lightweight Charts did not render its canvas');
         if (!result.lightweightChartsLoaded) failures.push(width + 'px ' + theme + ': Lightweight Charts library failed to load');
         if (width < 768 && !result.navVisible) failures.push(width + 'px ' + theme + ': mobile navigation missing');
         if (width >= 768 && result.navVisible) failures.push(width + 'px ' + theme + ': mobile navigation visible on desktop');
