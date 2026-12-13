@@ -359,7 +359,8 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     }
     function hasFreshQuote(inst, maxAgeMs = 12000) {
       const bid=Number(inst?.bid),ask=Number(inst?.ask),received=Number(inst?.quoteReceivedAt||0);
-      return bid>0&&ask>=bid&&received>0&&Date.now()-received<=maxAgeMs;
+      const age=Date.now()-received;
+      return bid>0&&ask>=bid&&received>0&&age>=0&&age<=maxAgeMs;
     }
     function formatLiveQuote(inst, side = 'bid') {
       return hasFreshQuote(inst) ? Number(inst[side]).toFixed(inst.digits) : '-';
@@ -1167,7 +1168,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
             <div class="grid grid-cols-2 gap-2 text-xs"><div class="bb-ai-auto-tile rounded-xl p-2.5"><div class="bb-ai-auto-muted">Trade risk limit</div><b class="bb-ai-auto-value">Up to 3%* equity</b></div><div class="bb-ai-auto-tile rounded-xl p-2.5"><div class="bb-ai-auto-muted">Reward target</div><b class="bb-ai-auto-value">2%–3% equity</b></div></div>
             <div class="flex items-center justify-between gap-2"><label class="bb-ai-auto-muted text-xs">Reward target</label><select id="bb-ai-reward-target" class="bb-ai-auto-select rounded-lg border text-xs p-2"><option value="2">2%</option><option value="2.5" selected>2.5%</option><option value="3">3%</option></select></div>
             <p class="bb-ai-auto-muted text-[10px] leading-relaxed">AI automation applies only to this selected account. Manual market orders, pending orders, SL/TP changes and closing positions stay available. *Platform risk limits may be stricter.</p>
-          </section>` : `<section class="rounded-2xl border border-slate-700 bg-[#101827] p-3 text-xs text-slate-300">AI Auto-Trade is available on eligible approved Real accounts. Manual trading is always available.</section>`)}
+          </section>` : `<section class="bb-ai-auto-card rounded-2xl border p-3 text-xs"><div class="bb-ai-auto-title font-bold">BIGBULLS AI Auto-Trade</div><p class="bb-ai-auto-muted mt-1">Available on eligible approved Real accounts. Manual trading is always available.</p></section>`)}
           <!-- Active Account Summary Card -->
           <div class="bg-[#ffffff] border border-[#e2e8f0] rounded-3xl p-4 space-y-4">
             <div class="flex items-center justify-between">
@@ -1244,7 +1245,7 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                         </div>
                         <div class="text-right">
                           <div data-order-pl="${o.id}" class="font-mono font-bold text-sm ${pl>=0?'text-bullGreen':'text-bullRed'}">${pl>=0?'+':''}${formatMoney(pl)} USD</div>
-                          <div data-order-curr="${o.id}" class="text-xs font-mono text-gray-400 mt-0.5">${(o.side==='Buy'?inst.bid:inst.ask).toFixed(inst.digits)}</div>
+                          <div data-order-curr="${o.id}" class="text-xs font-mono text-gray-400 mt-0.5">${formatLiveQuote(inst,o.side==='Buy'?'bid':'ask')}</div>
                           <div class="flex gap-1.5 mt-2 justify-end"><button onclick="event.stopPropagation();openModifyPositionModal('${o.backendTradeId||o.id}')" class="px-2 py-1 rounded-lg border border-slate-300 text-[10px] font-bold">Modify</button><button onclick="event.stopPropagation();executeCloseOrder('${o.backendTradeId||o.id}',false,'Closed manually')" class="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold">Close</button></div>
                         </div>
                       </div>
@@ -1621,10 +1622,10 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                   ${inst.name} · ${state.timeframe}
                 </span>
                 <span class="hidden lg:inline font-mono text-[11px] text-gray-400">
-                  O <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.open.toFixed(inst.digits)}</span>
-                  H <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.high.toFixed(inst.digits)}</span>
-                  L <span class="text-bullRed">${inst.candles[inst.candles.length-1]?.low.toFixed(inst.digits)}</span>
-                  C <span class="text-white">${inst.bid.toFixed(inst.digits)}</span>
+                  O <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.open?.toFixed(inst.digits)||'-'}</span>
+                  H <span class="text-bullBlue">${inst.candles[inst.candles.length-1]?.high?.toFixed(inst.digits)||'-'}</span>
+                  L <span class="text-bullRed">${inst.candles[inst.candles.length-1]?.low?.toFixed(inst.digits)||'-'}</span>
+                  C <span class="text-white">${formatLiveQuote(inst,'bid')}</span>
                 </span>
               </div>
 
@@ -1633,19 +1634,20 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
                 <span data-live-pl class="font-mono text-xs font-bold mr-2 ${m.floatingPL >= 0 ? 'text-bullGreen' : 'text-bullRed'}">
                   ${m.floatingPL >= 0 ? '+' : ''}${formatMoney(m.floatingPL)} USD
                 </span>
-                <button onclick="bbQuickMarketOrder('Sell')" class="bg-bullRed hover:bg-red-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Sell')" aria-label="Sell ${formatLiveQuote(inst,'bid')}" title="${hasFreshQuote(inst)?'':'Price unavailable'}" class="bg-bullRed hover:bg-red-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Sell</span>
-                  <span data-bid="${inst.symbol}">${inst.bid.toFixed(inst.digits)}</span>
+                  <span data-bid="${inst.symbol}">${formatLiveQuote(inst,'bid')}</span>
                 </button>
                 <div class="flex items-center gap-1 rounded-md border border-slate-600 bg-[#202633] px-1.5 py-1 text-[10px] text-slate-300 font-semibold">LOT
                   <button type="button" aria-label="Decrease lot size" onclick="bbAdjustTerminalLot(-0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">−</button>
                   <input aria-label="Lot size" data-bb-lot-input type="number" min="0.01" max="100" step="0.01" value="${Number(state.orderTicket.lots||0.01).toFixed(2)}" oninput="state.orderTicket.lots=Math.max(0.01,Math.min(100,Number(this.value)||0.01))" class="w-12 bg-transparent text-center text-white font-mono text-xs font-bold outline-none" />
                   <button type="button" aria-label="Increase lot size" onclick="bbAdjustTerminalLot(0.01)" class="w-5 h-6 rounded bg-slate-700 text-white font-bold">+</button>
                 </div>
-                <span class="text-[10px] font-mono text-gray-400 px-1">${inst.spread}</span>
-                <button onclick="bbQuickMarketOrder('Buy')" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
+                <span class="text-[10px] font-mono text-gray-400 px-1">${hasFreshQuote(inst)?inst.spread:'-'}</span>
+                <span data-price-status="${inst.symbol}" class="text-[9px] text-gray-500 whitespace-nowrap" ${hasFreshQuote(inst)?'hidden':''}>Price unavailable</span>
+                <button data-requires-live-quote="${inst.symbol}" ${hasFreshQuote(inst)?'':'disabled'} onclick="bbQuickMarketOrder('Buy')" aria-label="Buy ${formatLiveQuote(inst,'ask')}" title="${hasFreshQuote(inst)?'':'Price unavailable'}" class="bg-bullBlue hover:bg-blue-600 text-white font-mono font-bold text-xs px-3 py-1 rounded-md flex items-center gap-1.5 transition shadow">
                   <span class="font-sans font-semibold text-[11px] opacity-90">Buy</span>
-                  <span data-ask="${inst.symbol}">${inst.ask.toFixed(inst.digits)}</span>
+                  <span data-ask="${inst.symbol}">${formatLiveQuote(inst,'ask')}</span>
                 </button>
               </div>
             </div>
@@ -1941,7 +1943,10 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
     function getTerminalViewportWidth() {
       const layoutWidth=Number(window.innerWidth)||0;
       const deviceWidth=Number(window.screen?.width)||layoutWidth;
-      return Math.min(layoutWidth||deviceWidth,deviceWidth||layoutWidth);
+      const coarsePointer=!!window.matchMedia?.('(pointer: coarse)').matches;
+      const visualWidth=Number(window.visualViewport?.width)||layoutWidth;
+      const physicalViewportWidth=Math.min(layoutWidth||deviceWidth,deviceWidth||layoutWidth,visualWidth||layoutWidth);
+      return coarsePointer?Math.min(physicalViewportWidth,deviceWidth):physicalViewportWidth;
     }
     let lastResponsiveMode = getTerminalViewportWidth() < 768 ? 'mobile' : 'desktop';
     function syncResponsiveLayout() {
