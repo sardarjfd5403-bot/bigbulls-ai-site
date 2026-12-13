@@ -16,7 +16,7 @@ async function quoteFor(symbol:string,url:string,anon:string,admin:any,allowCach
    const r=await fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol="+encodeURIComponent(s),{signal:AbortSignal.timeout(3500)});
    if(!r.ok)throw new Error("Crypto quote provider returned "+r.status);
     const d=await r.json();
-    if(d.available===false||d.fallback===true||d.stale===true||d.marketState!=="open")throw new Error("Fresh live market quote unavailable; Demo order blocked.");
+    if(d.available===false||d.fallback===true||d.stale===true)throw new Error("Fresh live market quote unavailable; Demo order blocked.");
     const p=Number(d.price);
     if(p>0)return p;
     throw new Error("Market data service returned an invalid price");
