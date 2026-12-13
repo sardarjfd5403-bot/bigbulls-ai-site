@@ -208,7 +208,7 @@ Deno.serve(async(req:Request)=>{
       if(cached&&Date.now()-cached.at<1000)return json(cached.payload);
       const requested=Array.isArray(body.symbols)?body.symbols.slice(0,100).map((v:any)=>String(v)):["EUR/USD","GBP/USD","USD/JPY","XAU/USD","WTI/USD","NDX","BTCUSDT","XAG/USD","XPT/USD","XPD/USD","USDCAD","AUDUSD","NZDUSD","USDCHF","EURGBP","EURJPY","GBPJPY","US30","SPX500","GER40","UK100","JPN225","UKOIL","NATGAS","ETHUSDT","SOLUSDT","XRPUSDT","BNBUSDT"];
       const spreads=await getBrokerSpreads();
-      const quotes=await Promise.all(requested.map(async label=>{
+      const quotes=await Promise.all(requested.map(async (label:string)=>{
         const key=normalize(label),provider=SYMBOLS[key]||SYMBOLS[label];
         if(!provider)return {symbol:label,available:false,error:"Unsupported symbol"};
         try {
