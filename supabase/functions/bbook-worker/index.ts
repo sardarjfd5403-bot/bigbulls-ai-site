@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
+import { normalizeStopOutThreshold, shouldContinueStopOut, shouldFinalizeStopOut, shouldTriggerStopOut } from "../_shared/risk.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://bigbullsglobalmarket.is-an.ai",
@@ -177,10 +178,10 @@ Deno.serve(async (req: Request) => {
         const equity = Number(account.balance||0)+Number(account.credit_bonus||0)+floating;
         const level = margin>0 ? equity/margin*100 : 0;
         if (margin>0 && level<=Number(settings.margin_call_level_pct||100)) marginCalls.push(account.id);
-        const stopOutThreshold = Math.max(0,Math.min(100,Number(settings.stop_out_level_pct||0)));
-        const stopOutTriggered = accountPositions.length > 0 && (
-          stopOutThreshold > 0 ? margin > 0 && level <= stopOutThreshold : equity <= 0
-        );
+        const stopOutThreshold = normalizeStopOutThreshold(settings.stop_out_level_pct);
+        const stopOutTriggered = shouldTriggerStopOut({
+          positionCount:accountPositions.length,margin,equity,marginLevel:level,threshold:stopOutThreshold
+        });
         if (stopOutTriggered) {
           let currentLevel = level;
           let currentMargin = margin;
@@ -215,13 +216,14 @@ Deno.serve(async (req: Request) => {
             const currentFloating = (positionsAfter||[]).reduce((n:number,row:any)=>n+Number(row.floating_pnl||0),0);
             currentEquity = Number(accountAfter.balance||0)+Number(accountAfter.credit_bonus||0)+currentFloating;
             currentLevel = currentMargin>0 ? currentEquity/currentMargin*100 : 0;
-            stopOutActive = currentMargin > 0 && (
-              stopOutThreshold > 0 ? currentLevel <= stopOutThreshold : currentEquity <= 0
-            );
+            stopOutActive = shouldContinueStopOut({
+              positionCount:positionsAfter?.length||0,margin:currentMargin,equity:currentEquity,
+              marginLevel:currentLevel,threshold:stopOutThreshold
+            });
           }
           // Only zero-wash after all positions are closed AND equity is still non-positive.
           // A percentage-triggered liquidation that restores margin level must retain the client's balance.
-          if (currentMargin <= 0 && currentEquity <= 0) {
+          if (shouldFinalizeStopOut(currentMargin,currentEquity)) {
             const finalized = await db.rpc("bb_bbook_finalize_stopout_account",{p_account_id:account.id});
             if (finalized.error) errors.push("Stop-out finalize " + account.id + ": " + finalized.error.message);
             else if (!finalized.data?.ok) errors.push("Stop-out finalize " + account.id + ": " + (finalized.data?.reason || "not finalized"));
