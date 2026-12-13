@@ -2552,7 +2552,7 @@ window.bbSubmitPartialClose=async function(positionId){
  partialClosingPositions.add(String(positionId));
  const submit=document.querySelector('#modalContent button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Processing…';}
  try{
-  const result=await client().functions.invoke('bbook-engine',{body:{action:'partial_close',account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}});
+  const result=await client().functions.invoke('bbook-engine',{body:{action:'partial_close',idempotency_key:bbNewIdempotencyKey(),account_id:account.backendId,position_id:String(positionId),close_quantity:qty,reason:'CLIENT PARTIAL CLOSE'}});
   if(result.error){let detail=result.data||{};try{const c=result.error.context;if(c?.json)detail=await c.json();}catch(_){}throw new Error(detail.error||detail.message||result.error.message||'Partial close request failed.');}
   if(result.data?.success!==true)throw new Error(result.data?.error||'The execution service did not confirm the partial close.');
   closeModal();await refresh(true);
