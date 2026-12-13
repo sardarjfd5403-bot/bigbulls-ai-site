@@ -62,6 +62,7 @@ function connectSupabase(){
  sb.auth.onAuthStateChange((event,session)=>{
   if(event==="PASSWORD_RECOVERY"){location.replace("auth.html?mode=reset"+location.hash);return;}
   user=session?session.user:null;
+  applyPreferredLanguage(user);
   if(!user)adminServerVerified=false;
   window.__bbAuthSession=session||null;window.__bbTerminalAuthSession=session||null;window.__bbAuthUser=user;
   updateHeader();
@@ -73,6 +74,7 @@ function connectSupabase(){
   sessionBootstrapComplete=true;
   window.__bbAuthSession=data?.session||null;window.__bbTerminalAuthSession=data?.session||null;window.__bbAuthUser=data?.session?.user||null;
   user=data?.session?.user||null;
+  applyPreferredLanguage(user);
   updateHeader();
   if(user){const saved=getSavedClientPage(user.id),fromUrl=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1],owner=String(user.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";const first=pages.includes(fromUrl)?fromUrl:owner&&["admin","seo"].includes(saved)?"accounts":saved||"dashboard";await showApp(first,{replaceHistory:true});}
   else hideApp();
@@ -92,6 +94,14 @@ function startAICarousel(){
  const count=document.getElementById("ai-feature-count"),bar=document.getElementById("ai-feature-progress");
  const rotate=()=>{cards.forEach((card,i)=>card.classList.toggle("is-visible",i>=start&&i<start+3));if(count)count.textContent=String(start+1).padStart(2,"0")+"—"+String(Math.min(start+3,cards.length)).padStart(2,"0")+" / "+String(cards.length).padStart(2,"0");if(bar){bar.style.transition="none";bar.style.width="0%";requestAnimationFrame(()=>{bar.style.transition="width 4s linear";bar.style.width="100%";});}start=(start+3)%cards.length;};
  rotate();if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){window.setInterval(rotate,4000);}
+}
+function applyPreferredLanguage(authUser){
+ const preferred=authUser?.user_metadata?.preferred_language;
+ if(!["en","ur","ar"].includes(preferred))return;
+ document.documentElement.lang=preferred;
+ document.documentElement.dir=preferred==="ur"||preferred==="ar"?"rtl":"ltr";
+ const control=document.querySelector("[data-language]");
+ if(control){control.dataset.language=preferred;control.textContent=preferred.toUpperCase();}
 }
 function updateHeader(){
  const login=document.querySelector('header button[data-open="login"],header button[data-action="logout"]');
