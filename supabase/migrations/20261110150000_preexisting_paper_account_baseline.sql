@@ -25,6 +25,36 @@ AS $function$
       AND u.email_confirmed_at IS NOT NULL
   );
 $function$;
+-- Core B-Book pool objects predate the tracked migration chain.
+CREATE TABLE IF NOT EXISTS public.bb_bbook_liquidity_pool (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  capital_balance numeric NOT NULL DEFAULT 0 CHECK (capital_balance >= 0),
+  reserved_payout numeric NOT NULL DEFAULT 0 CHECK (reserved_payout >= 0),
+  total_client_profit numeric NOT NULL DEFAULT 0,
+  total_client_loss numeric NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  house_absorbed_loss numeric NOT NULL DEFAULT 0
+);
+INSERT INTO public.bb_bbook_liquidity_pool(singleton) VALUES (true)
+ON CONFLICT (singleton) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.bb_bbook_liquidity_ledger (
+  id bigserial PRIMARY KEY,
+  entry_type text NOT NULL CHECK (entry_type IN ('DEPOSIT','WITHDRAWAL','CLIENT_PROFIT','CLIENT_LOSS','RESERVE','RELEASE','ADMIN_ADJUSTMENT','OPENING_CAPITAL','BONUS_CREDIT_ALLOCATION','HOUSE_ABSORBED_LOSS','STOPOUT_ZERO_WASH','TOPUP_CARD')),
+  direction text NOT NULL CHECK (direction IN ('CREDIT','DEBIT','HOLD','RELEASE')),
+  amount numeric NOT NULL CHECK (amount > 0),
+  balance_before numeric NOT NULL,
+  balance_after numeric NOT NULL,
+  reserved_before numeric NOT NULL DEFAULT 0,
+  reserved_after numeric NOT NULL DEFAULT 0,
+  position_id uuid,
+  actor_user_id uuid REFERENCES auth.users(id),
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  user_id uuid,
+  account_id uuid,
+  transaction_id uuid
+);
 -- KYC submissions are part of the pre-existing client portal schema.
 CREATE TABLE IF NOT EXISTS public.kyc_submissions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
