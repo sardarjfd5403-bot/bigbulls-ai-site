@@ -28,7 +28,8 @@ Last updated: 2026-12-13
 - [x] Added a user-owned RLS-protected preferences table migration; terminal now reads/writes favourites, symbol, timeframe and sound settings there, with realtime subscription and 8-second REST fallback.
 - [x] Existing account/position/pending/Demo trade Realtime subscriptions remain in place for server-sourced account state.
 - [ ] Server-authoritative sync verification for balances, orders, positions, history and notifications across two real test devices/users.
-- [ ] Server-side idempotency and duplicate-order protection for Real B-Book and Demo execution.
+- [x] Added transactional idempotency for Real B-Book open/close/modify/pending/cancel RPCs; client now attaches UUID request keys. Cached response replay and mismatched-key regression SQL are included.
+- [ ] Add equivalent server-side idempotency to Demo paper execution and the direct Edge Function partial-close path.
 - [ ] Offline/stale quote safeguards and cross-device integration tests.
 
 ## 4. Client portal and back-office
@@ -77,3 +78,8 @@ Last updated: 2026-12-13
 - 2026-12-13: Added `supabase/tests/security_definer_admin_denial.sql` for repeatable non-admin RPC denial regression testing.
 - 2026-12-13: Visual workflow run 49094452176 passed on the chart implementation before later preference-sync edits. Run 49094455085 failed only because the first new assertion expected the chart DOM to exist while the terminal was still on Accounts; the test was corrected to navigate to Chart before checking the chart canvas. Corrected test has not yet produced a verified CI run.
 - 2026-12-13: Confirmed `pg_net` is version 0.20.4, marked non-relocatable, and referenced by private KYC email dispatch functions. Relocation is intentionally deferred pending a supported extension reinstall/dependency migration; warning is not suppressed.
+
+- 2026-12-13: Added `20261213152000_bbook_terminal_idempotency.sql` on the feature branch. It stores unique per-user request keys and completed JSON responses in the same PostgreSQL transaction as Real B-Book mutations, preventing a repeated request from opening/closing twice.
+- 2026-12-13: Updated terminal Real B-Book calls to attach cryptographically random UUID idempotency keys. Added staging replay/mismatch test `supabase/tests/bbook_idempotency_replay.sql`.
+- 2026-12-13: Main branch tree was verified clean of these staging-only migration/test files after removing them; no database migration was applied.
+- 2026-12-13: Latest visual test still failed at desktop widths because the test had not switched the desktop workspace from Accounts to Terminal. The test now explicitly clicks Terminal at desktop widths; this corrected version has not yet produced a CI result.
