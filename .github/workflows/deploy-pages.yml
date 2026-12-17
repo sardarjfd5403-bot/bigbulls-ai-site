@@ -1,4 +1,5 @@
 name: Deploy BIGBULLS website to GitHub Pages
+# Website portal release: 2026-12-17 Real account creation RPC fix
 
 on:
   push:
