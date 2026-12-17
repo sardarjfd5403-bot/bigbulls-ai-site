@@ -1442,9 +1442,6 @@ async function openAccountWizard(){
  <label>Account type<select name="account_type"><option value="Standard">Standard</option><option value="Pro">Pro</option><option value="Cent">Cent</option></select></label>
  <label>Leverage request<select name="leverage"><option>1:100</option><option>1:200</option><option>1:500</option><option>1:1000</option><option>1:2000</option><option>Unlimited</option></select></label>
  <label>Account currency<select name="currency"><option value="USD">USD · US Dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · British Pound</option><option value="JPY">JPY · Japanese Yen</option><option value="CHF">CHF · Swiss Franc</option><option value="AUD">AUD · Australian Dollar</option><option value="CAD">CAD · Canadian Dollar</option><option value="NZD">NZD · New Zealand Dollar</option><option value="SGD">SGD · Singapore Dollar</option><option value="AED">AED · UAE Dirham</option><option value="PKR">PKR · Pakistani Rupee</option></select></label>
- <label>Trading password<input name="trading_password" type="password" minlength="10" maxlength="64" autocomplete="new-password" required placeholder="10+ chars, upper/lowercase & number"></label>
- <label>Confirm trading password<input name="confirm_trading_password" type="password" minlength="10" maxlength="64" autocomplete="new-password" required></label>
- <label>Swap-Free (Islamic Mode)<select name="swap_free"><option value="false">Off</option><option value="true">On</option></select></label>
  <label>Account nickname (optional)<input name="display_name" maxlength="40" placeholder="e.g. Gold Scalping"></label>
  <p class="muted" style="font-size:12px">Your account will trade directly through the BIGBULLS built-in terminal. No MT5 connection is required.</p>
  <button class="portal-primary" type="submit" ${limitReached&&verified?'disabled':''}>Create trading account</button><div data-page-message role="status" aria-live="polite"></div></form><button class="copy-wallet" type="button" data-close>Cancel</button>`;
@@ -1768,10 +1765,8 @@ async function submitHandler(e){
  }
  if(f.id==="bb-account-wizard"){
   e.preventDefault();const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector('button[type="submit"]');
-  const mode=String(d.get("account_mode")),type=String(d.get("account_type")),currency=String(d.get("currency")),name=String(d.get("display_name")||"").trim(),leverage=String(d.get("leverage")),swapFree=String(d.get("swap_free"))==="true",password=String(d.get("trading_password")||""),confirmPassword=String(d.get("confirm_trading_password")||"");
+  const mode=String(d.get("account_mode")),type=String(d.get("account_type")),currency=String(d.get("currency")),name=String(d.get("display_name")||"").trim(),leverage=String(d.get("leverage"));
   if(name.length>40){if(out)out.textContent="Nickname must be 40 characters or fewer.";return;}
-  if(password!==confirmPassword){if(out)out.textContent="Trading passwords do not match.";return;}
-  if(password.length<10||password.length>64||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)){if(out)out.textContent="Use 10–64 characters with uppercase, lowercase and a number.";return;}
   button.disabled=true;button.textContent="Creating securely…";
   try{
    const createdAt=new Date().toISOString();
@@ -1781,7 +1776,7 @@ async function submitHandler(e){
    const accountNumberLabel=String(accountNumber);
    window.bbAccountMode=mode;
    await loadClientTradingAccounts();
-   let lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode,server_name,currency,terminal_protocol").eq("user_id",user.id).eq("account_number",accountNumberLabel).eq("account_mode",mode).maybeSingle();
+   let lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode,currency").eq("user_id",user.id).eq("account_number",accountNumberLabel).eq("account_mode",mode).maybeSingle();
    let created=lookup.data||null;
    if(!created){
     lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode").eq("user_id",user.id).eq("account_mode",mode).gte("created_at",createdAt).order("created_at",{ascending:false}).limit(1).maybeSingle();
@@ -1789,7 +1784,7 @@ async function submitHandler(e){
    }
    await loadClientTradingAccounts();
    const tradeButton=created?('<button class="portal-primary" type="button" id="bb-trade-created-account">Trade in BIGBULLS Terminal</button>'):'<div class="notice">Your account creation request was accepted by the secure account service. Refresh My Accounts if it does not appear immediately.</div>';
-   body.innerHTML='<p class="eyebrow">ACCOUNT CREATED · ACTIVE</p><h2>Your '+esc(mode.toUpperCase())+' account is ready</h2><p class="muted">Account #'+esc(accountNumberLabel)+' · '+esc(type)+' · '+esc(currency)+' · '+esc(leverage)+'</p><section class="account-credential-panel" style="margin:16px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-soft,#f8fafc);text-align:left"><strong style="display:block;margin-bottom:8px">Trading account login</strong><div style="font-size:13px;line-height:1.7">Account number: <b>'+esc(accountNumberLabel)+'</b><br>Server: <b>'+esc(created?.server_name||"Assigned by BIGBULLS")+'</b><br>Trading password: <b>Set securely by you</b></div><p class="muted" style="font-size:12px;margin:8px 0 0">Your password is stored as a secure hash and cannot be viewed again. Your account is ready for the BIGBULLS built-in terminal.</p></section>'+tradeButton+'<button class="copy-wallet" type="button" data-close>Done</button>';
+   body.innerHTML='<p class="eyebrow">ACCOUNT CREATED · ACTIVE</p><h2>Your '+esc(mode.toUpperCase())+' account is ready</h2><p class="muted">Account #'+esc(accountNumberLabel)+' · '+esc(type)+' · '+esc(currency)+' · '+esc(leverage)+'</p><section class="account-credential-panel" style="margin:16px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-soft,#f8fafc);text-align:left"><strong style="display:block;margin-bottom:8px">BIGBULLS Trading Account</strong><div style="font-size:13px;line-height:1.7">Account number: <b>'+esc(accountNumberLabel)+'</b><br>Platform: <b>BIGBULLS Terminal</b></div><p class="muted" style="font-size:12px;margin:8px 0 0">Use the built-in BIGBULLS terminal to place and manage trades.</p></section>'+tradeButton+'<button class="copy-wallet" type="button" data-close>Done</button>';
    if(created)document.getElementById("bb-trade-created-account")?.addEventListener("click",()=>{window.__bbTerminalLaunchAccountId=created.id;navigateClientPage("terminal");});
   }catch(err){if(out)out.textContent=err.message||"Account creation failed.";button.disabled=false;button.textContent="Create account instantly";}
   return;
