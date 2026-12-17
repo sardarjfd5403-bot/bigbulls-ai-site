@@ -1439,9 +1439,9 @@ async function openAccountWizard(){
  <label>Account environment<select name="account_mode"><option value="demo" ${initial==="demo"||!verified?"selected":""}>Demo · Practice (no KYC)</option><option value="real" ${initial==="real"&&verified&&!limitReached?"selected":""} ${!verified||limitReached?"disabled":""}>Real · Live account</option></select></label>
  ${!verified?'<div class="notice">Real accounts require verified/approved KYC. Demo accounts remain available. <button type="button" class="copy-wallet" data-page="verification">Complete KYC</button></div>':""}
  ${limitReached?'<div class="notice">You have reached the limit of 50 active Real accounts. Archive or delete an existing account to create another.</div>':""}
- <label>Account type<select name="account_type"><option value="Standard">Standard</option><option value="Pro">Pro</option><option value="Cent">Cent</option></select></label>
- <label>Leverage request<select name="leverage"><option>1:100</option><option>1:200</option><option>1:500</option><option>1:1000</option><option>1:2000</option><option>Unlimited</option></select></label>
- <label>Account currency<select name="currency"><option value="USD">USD · US Dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · British Pound</option><option value="JPY">JPY · Japanese Yen</option><option value="CHF">CHF · Swiss Franc</option><option value="AUD">AUD · Australian Dollar</option><option value="CAD">CAD · Canadian Dollar</option><option value="NZD">NZD · New Zealand Dollar</option><option value="SGD">SGD · Singapore Dollar</option><option value="AED">AED · UAE Dirham</option><option value="PKR">PKR · Pakistani Rupee</option></select></label>
+ <label>Account type<select name="account_type"><option value="Pro">Pro</option><option value="Zero">Zero</option><option value="Speed">Speed</option><option value="Cent">Cent</option></select></label>
+ <label>Leverage request<select name="leverage"><option>1:100</option><option>1:200</option><option>1:500</option><option>1:1000</option><option>1:2000</option></select></label>
+ <label>Account currency<select name="currency"><option value="USD">USD · US Dollar</option></select></label>
  <label>Account nickname (optional)<input name="display_name" maxlength="40" placeholder="e.g. Gold Scalping"></label>
  <p class="muted" style="font-size:12px">Your account will trade directly through the BIGBULLS built-in terminal. No MT5 connection is required.</p>
  <button class="portal-primary" type="submit" ${limitReached&&verified?'disabled':''}>Create trading account</button><div data-page-message role="status" aria-live="polite"></div></form><button class="copy-wallet" type="button" data-close>Cancel</button>`;
@@ -1770,7 +1770,7 @@ async function submitHandler(e){
   button.disabled=true;button.textContent="Creating securely…";
   try{
    const createdAt=new Date().toISOString();
-   const {data:accountNumber,error}=await sb.rpc("create_client_trading_account",{p_account_mode:mode,p_account_type:type,p_currency:currency,p_display_name:name,p_platform:"BIGBULLS Terminal",p_leverage:leverage});
+   const {data:accountNumber,error}=await sb.rpc("create_client_trading_account",{p_account_mode:mode,p_account_type:type,p_currency:currency,p_display_name:(name||(mode==="real"?"Real Account":"Demo Account")),p_platform:"BIGBULLS",p_leverage:leverage});
    if(error)throw error;
    if(accountNumber===null||accountNumber===undefined||String(accountNumber).trim()==="")throw new Error("The account service did not return an account number. No success was assumed.");
    const accountNumberLabel=String(accountNumber);
