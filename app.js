@@ -1781,14 +1781,14 @@ async function submitHandler(e){
    const accountNumberLabel=String(accountNumber);
    window.bbAccountMode=mode;
    await loadClientTradingAccounts();
-   let lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode,server_name,currency").eq("user_id",user.id).eq("account_number",accountNumberLabel).eq("account_mode",mode).maybeSingle();
+   let lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode,server_name,currency,terminal_protocol").eq("user_id",user.id).eq("account_number",accountNumberLabel).eq("account_mode",mode).maybeSingle();
    let created=lookup.data||null;
    if(!created){
     lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode").eq("user_id",user.id).eq("account_mode",mode).gte("created_at",createdAt).order("created_at",{ascending:false}).limit(1).maybeSingle();
     created=lookup.data||null;
    }
    await loadClientTradingAccounts();
-   const tradeButton=created?'<button class="portal-primary" type="button" id="bb-trade-created-account">Trade in Terminal</button>':'<div class="notice">Your account creation request was accepted by the secure account service. Refresh My Accounts if it does not appear immediately.</div>';
+   const tradeButton=created?(created.terminal_protocol==="BIGBULLS_MT5_COMPAT"?'<div class="notice">Your MT5-ready login is saved. Trading will activate after the BIGBULLS MT5 execution backend is connected.</div>':'<button class="portal-primary" type="button" id="bb-trade-created-account">Trade in Terminal</button>'):'<div class="notice">Your account creation request was accepted by the secure account service. Refresh My Accounts if it does not appear immediately.</div>';
    body.innerHTML='<p class="eyebrow">ACCOUNT CREATED · ACTIVE</p><h2>Your '+esc(mode.toUpperCase())+' account is ready</h2><p class="muted">Account #'+esc(accountNumberLabel)+' · '+esc(type)+' · '+esc(currency)+' · '+esc(leverage)+'</p><section class="account-credential-panel" style="margin:16px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-soft,#f8fafc);text-align:left"><strong style="display:block;margin-bottom:8px">Trading account login</strong><div style="font-size:13px;line-height:1.7">Account number: <b>'+esc(accountNumberLabel)+'</b><br>Server: <b>'+esc(created?.server_name||"Assigned by BIGBULLS")+'</b><br>Trading password: <b>Set securely by you</b></div><p class="muted" style="font-size:12px;margin:8px 0 0">Your password is stored as a secure hash and cannot be viewed again. Use these credentials in the future BIGBULLS MT5 Terminal after its backend is connected.</p></section>'+tradeButton+'<button class="copy-wallet" type="button" data-close>Done</button>';
    if(created)document.getElementById("bb-trade-created-account")?.addEventListener("click",()=>{window.__bbTerminalLaunchAccountId=created.id;navigateClientPage("terminal");});
   }catch(err){if(out)out.textContent=err.message||"Account creation failed.";button.disabled=false;button.textContent="Create account instantly";}
