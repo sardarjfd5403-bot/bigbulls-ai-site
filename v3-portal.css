@@ -710,3 +710,25 @@ body.bb-v3-active .bb-deposit-success h2{margin:0;font-size:23px}
 body.bb-v3-active .bb-deposit-success p{margin:0;color:#64748b;font-size:13px;line-height:1.6}
 body.bb-v3-active .bb-deposit-success dl{padding:14px;border:1px solid #e5edf7;border-radius:11px;background:#f8fbff;text-align:left}
 @media(max-width:600px){body.bb-v3-active .bb-deposit-modal-head h2{font-size:21px}body.bb-v3-active .bb-deposit-method-card{grid-template-columns:46px minmax(0,1fr) 16px;padding:12px;gap:10px}body.bb-v3-active .bb-deposit-method-icon{width:44px;height:44px;font-size:23px}body.bb-v3-active .bb-deposit-form-actions{align-items:stretch;flex-direction:column-reverse}body.bb-v3-active .bb-deposit-form-actions>*{width:100%}}
+
+
+/* Deposit modal visual refresh only; existing payment handlers and data remain unchanged */
+#portal-modal #portal-body.bb-deposit-visual{gap:15px;padding:6px 2px 2px}
+#portal-modal #portal-body.bb-deposit-visual>.eyebrow{display:inline-flex;align-items:center;width:max-content;padding:6px 10px;border:1px solid #d9e8ff;border-radius:7px;background:#f2f7ff;color:#075fe5;font-size:10px;letter-spacing:.1em}
+#portal-modal #portal-body.bb-deposit-visual>h2{font-size:26px;font-weight:800;letter-spacing:-.035em;color:#142a49}
+#portal-modal #portal-body.bb-deposit-visual>.client-form{gap:14px;padding:17px;border:1px solid #e2eaf5;border-radius:15px;background:#fff;box-shadow:0 5px 20px rgba(22,62,112,.045)}
+#portal-modal #portal-body.bb-deposit-visual .client-form label{display:grid;gap:7px;color:#304660;font-size:12px;font-weight:750}
+#portal-modal #portal-body.bb-deposit-visual .client-form input:not([type=file]),#portal-modal #portal-body.bb-deposit-visual .client-form select{min-height:46px;margin:0;padding:11px 13px;border:1px solid #d8e3f1;border-radius:10px;background:#fbfdff;color:#172b48;font-size:14px}
+#portal-modal #portal-body.bb-deposit-visual .client-form input:focus,#portal-modal #portal-body.bb-deposit-visual .client-form select:focus{outline:0;border-color:#4c91ff;box-shadow:0 0 0 3px rgba(0,102,255,.1)}
+#portal-modal #portal-body.bb-deposit-visual .wallet-address-card{display:grid;gap:12px;padding:16px;border:1px solid #d8e7ff;border-radius:13px;background:linear-gradient(145deg,#f7faff,#eef5ff)}
+#portal-modal #portal-body.bb-deposit-visual .wallet-address-card>small{color:#1765df;font-size:10px;font-weight:850;letter-spacing:.09em}
+#portal-modal #portal-body.bb-deposit-visual .wallet-address-card code{display:block;padding:12px;border:1px solid #dce6f3;border-radius:9px;background:#fff;color:#18385f;font-size:12px;overflow-wrap:anywhere;white-space:normal}
+#portal-modal #portal-body.bb-deposit-visual .deposit-qr{display:grid;place-items:center;min-height:150px;padding:10px;border-radius:10px;background:#fff}
+#portal-modal #portal-body.bb-deposit-visual .deposit-qr canvas,#portal-modal #portal-body.bb-deposit-visual .deposit-qr img{max-width:160px;height:auto}
+#portal-modal #portal-body.bb-deposit-visual [data-copy-address]{min-height:38px;padding:8px 13px;border:0;border-radius:8px;background:#e2edff;color:#075fe5;font-size:12px;font-weight:800;cursor:pointer}
+#portal-modal #portal-body.bb-deposit-visual .client-form input[type=file]{min-height:48px;padding:11px;border:1px dashed #8db5f4;border-radius:10px;background:#f7faff;color:#52647d;font-size:12px}
+#portal-modal #portal-body.bb-deposit-visual .client-form small{color:#718096;font-size:11px}
+#portal-modal #portal-body.bb-deposit-visual .client-form .portal-primary{min-height:47px;border-radius:10px;background:#0066ff;box-shadow:0 6px 14px rgba(0,102,255,.17);font-size:13px}
+#portal-modal #portal-body.bb-deposit-visual .fine{padding:11px 13px;border:1px solid #e2ebf7;border-radius:10px;background:#f8fbff;color:#63758c;font-size:11px}
+#portal-modal #portal-body.bb-deposit-visual [data-page-message]{font-size:12px;color:#b42318}
+@media(max-width:600px){#portal-modal.modal-backdrop{padding:10px}#portal-modal .modal{width:100%;max-height:calc(100dvh - 20px);padding:20px 16px;border-radius:17px}#portal-modal #portal-body.bb-deposit-visual>h2{font-size:23px}#portal-modal #portal-body.bb-deposit-visual>.client-form{padding:13px}}
