@@ -199,3 +199,22 @@ Last updated: 2026-12-13
 - Full audit of all 11 requested areas is incomplete: the available GitHub interface exposes individual file retrieval and repository search but not a checked-out working tree or executable shell/test environment in this run. The repository has no `package.json` at its root, and workflow file paths could not be enumerated from the available API.
 - Event/form/API/state behavior outside the retrieved source ranges, routing and RBAC across all modules, server endpoints/RLS, financial/business calculations, data-view correctness, responsive visual behavior, and the complete migration set were not exhaustively verified.
 - Build, lint, type-check, unit/integration/browser tests, console inspection, and visual-regression checks were not run. No speculative fixes, dependency changes, migrations, or production changes were made.
+
+
+## Client interaction and submission audit — 2026-12-18
+
+### Checked
+- Reviewed the live public entry page navigation and auth modal triggers, plus the client portal page registry, hash/history navigation, delegated click/change/submit handlers, menu/drawer controls, and modal dismissal.
+- Reviewed the client account switcher and account action wiring, wallet deposit/withdrawal forms, KYC document upload/submission, support-ticket submission, account creation and account transfers.
+- Reviewed the enhanced configured-deposit method selector and submission, top-up card redemption, client portal realtime workflow handlers, and the V3 navigation enhancement.
+- Reviewed the active script loading order on the public entry page and confirmed the primary client portal loads `app.js`, `client-deposit-methods.js`, `v3-portal.js`, `market-feed.js`, `market-data-feed.js`, `portal-live-workflows.js`, and `client-app-shell.js`.
+
+### Fixed
+- `app.js`: wrapped both account-to-account and internal wallet/account transfer RPC submissions in error handling with a `finally` reset. On rejected RPC/network calls, the submit button is re-enabled and its original label restored; failed requests now show an inline failure message instead of leaving the form stuck.
+- Preserved the original transfer RPC source/destination type arguments and existing idempotency key behavior.
+
+### Left untouched
+- A complete click-through of every page, every generated/dynamic button, and every authenticated submission was not possible in this static GitHub-source review; no live client/admin credentials or browser execution environment were available.
+- Terminal, admin, KYC, deposits, withdrawals, support, partner, and other server-side actions still require authenticated end-to-end tests against the live Supabase project to verify RLS, RPC/function outcomes, storage permissions, email/OTP delivery, and actual database state transitions.
+- The OTP verification handler in `portal-live-workflows.js` and several other asynchronous UI actions have additional paths that warrant live failure-injection testing; left unchanged rather than altering workflows without runtime reproduction.
+- Build, lint, type-check, automated tests, console/network inspection, and visual regression remain unverified; GitHub Actions workflow dispatch is not available through the current connected GitHub interface.
