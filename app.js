@@ -1054,7 +1054,7 @@ if(activePage==="admin"&&isAdmin()){
     }
    }
    const pq=document.getElementById("admin-partner-queue");
-  if(pq)pq.innerHTML=partners.error?"Partner queue unavailable: "+esc(partners.error.message):(partners.data||[]).map(x=>'<div class="admin-transaction"><b>'+esc(x.partner_type)+' · '+esc(x.business_name||"No business name")+'</b><small>'+esc(x.website_or_social||"No website")+' · Audience '+esc(x.audience_size??"—")+'</small><span>Client '+esc(x.user_id)+' · '+esc(x.experience||"")+'</span><button data-partner-review="'+esc(x.id)+'" data-status="approved">Approve partner</button><button data-partner-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>').join("")||"No pending partner applications.";
+   if(pq)pq.innerHTML=partners.error?"Partner queue unavailable: "+esc(partners.error.message):(partners.data||[]).map(x=>{const applicant=(profiles.data||[]).find(p=>p.id===x.user_id)||{};return '<div class="admin-transaction"><b>'+esc(x.partner_type)+' · '+esc(x.business_name||"No business name")+'</b><small>'+esc(applicant.email||"Email unavailable")+'</small><small>'+esc(x.website_or_social||"No website")+' · Audience '+esc(x.audience_size??"—")+'</small><span>Client '+esc(x.user_id)+' · '+esc(x.experience||"")+'</span><button data-partner-review="'+esc(x.id)+'" data-status="approved">Approve partner</button><button data-partner-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>';}).join("")||"No pending partner applications.";
   const supportBox=document.getElementById("admin-support-queue");
   if(supportBox){
    if(supportTickets.error)supportBox.innerHTML='<div class="notice error">'+esc(supportTickets.error.message)+'</div>';
@@ -1087,14 +1087,16 @@ if(activePage==="admin"&&isAdmin()){
     ibPartnerBox.innerHTML="<h4>Partner performance · "+sorted.length+" registered partners</h4>";
     for(const partner of sorted){
      const profile=profileMap.get(partner.user_id)||{},wallet=walletMap.get(partner.user_id)||{},status=partner.status||"pending";
-     const masked=profile.email?String(profile.email).replace(/^(.{2}).*(@.*)$/,"$1***$2"):(profile.full_name||"Partner");
+      const partnerEmail=profile.email||profile.full_name||"Partner email unavailable";
      const active=(allAccounts.data||[]).filter(x=>x.user_id===partner.user_id&&x.account_mode==="real"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at).length;
      const row=document.createElement("div");row.className="admin-transaction ib-partner-row";row.dataset.ibCurrentStatus=status;
-     const title=document.createElement("b");title.textContent=masked+" · "+status.toUpperCase()+" · "+String(partner.ib_role||"normal").toUpperCase()+" IB · "+String(partner.tier||"bronze").toUpperCase();
+     const title=document.createElement("b");title.textContent=partnerEmail+" · "+status.toUpperCase()+" · "+String(partner.ib_role||"normal").toUpperCase()+" IB · "+String(partner.tier||"bronze").toUpperCase();
      const id=document.createElement("small");id.textContent=partner.user_id;
      const info=document.createElement("small");info.textContent="Code "+(partner.referral_code||"Not assigned")+" · "+(referralMap.get(partner.user_id)||0)+" referrals · "+active+" active Real accounts";
      const totals=document.createElement("small");totals.textContent="Earned $"+Number(wallet.total_earned||earnedMap.get(partner.user_id)||0).toFixed(2)+" · Available $"+Number(wallet.available_balance||0).toFixed(2)+" · "+Number(lotMap.get(partner.user_id)||0).toFixed(2)+" B-Book lots";
-     row.append(title,id,info,totals);
+      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>(profileMap.get(ref.referred_user_id)||{}).email).filter(Boolean);
+      const clientEmails=document.createElement("small");clientEmails.textContent="Referred client emails: "+(referredClientEmails.length?referredClientEmails.join(", "):"None recorded");
+     row.append(title,id,info,clientEmails,totals);
      const actions=document.createElement("div");actions.className="partner-action-row";
      const tier=document.createElement("select");tier.dataset.ibTierSelect=partner.user_id;
      for(const name of ["bronze","silver","gold","diamond"]){const option=document.createElement("option");option.value=name;option.textContent=name.toUpperCase();option.selected=(partner.tier||"bronze")===name;tier.appendChild(option);}
