@@ -454,7 +454,7 @@ function renderInstitutionalClientPortal(name){
   downloads:"Your available platform downloads",
   admin:"Secure BIGBULLS back-office, liquidity pool and dealing controls"
  };
- const nav=groups.map(g=>'<div class="nav-group-label">'+g.label+'</div>'+g.items.map(item=>'<button type="button" class="nav-btn portal-nav-button '+(activePage===item[0]?"active":"")+'" data-page="'+item[0]+'"><span class="nav-left"><span class="portal-nav-icon">'+item[2]+'</span><span>'+item[1]+'</span></span></button>').join("")).join("");
+  const nav=groups.map((g,i)=>'<section class="bb-nav-group" data-nav-group><button type="button" class="nav-group-label bb-nav-group-toggle" data-nav-group-toggle aria-expanded="true" aria-controls="bb-nav-group-items-'+i+'"><span>'+g.label+'</span><span class="bb-nav-chevron" aria-hidden="true">⌄</span></button><div class="bb-nav-group-items" id="bb-nav-group-items-'+i+'" data-nav-group-items>'+g.items.map(item=>'<button type="button" class="nav-btn portal-nav-button '+(activePage===item[0]?"active":"")+'" data-page="'+item[0]+'"><span class="nav-left"><span class="portal-nav-icon">'+item[2]+'</span><span>'+item[1]+'</span></span></button>').join("")+'</div></section>').join("")+'<style id="bb-nav-accordion-style">.bb-institutional-portal .bb-nav-group{margin:0 0 7px}.bb-institutional-portal .bb-nav-group-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:0;background:transparent;cursor:pointer;text-align:left;font:inherit;font-size:9px;font-weight:800;letter-spacing:.11em;color:#8492a6}.bb-institutional-portal .bb-nav-group-toggle:hover{color:#1765df;background:#f5f8fd;border-radius:8px}.bb-institutional-portal .bb-nav-chevron{font-size:16px;line-height:1;transition:transform .18s ease;color:#8b9bb0}.bb-institutional-portal .bb-nav-group-toggle[aria-expanded="false"] .bb-nav-chevron{transform:rotate(-90deg)}.bb-institutional-portal .bb-nav-group-items{display:grid;gap:2px}.bb-institutional-portal .bb-nav-group-items[hidden]{display:none}</style>';
  const initial=esc((name||"C").slice(0,1).toUpperCase());
  const email=esc(user?.email||"");
  const pageTitle=esc(title(activePage));
@@ -477,6 +477,7 @@ function renderInstitutionalClientPortal(name){
   root.dataset.bbPortalShellEvents="1";
   root.addEventListener("click",e=>{
    const target=e.target instanceof Element?e.target:null;if(!target)return;
+    const groupToggle=target.closest("[data-nav-group-toggle]");if(groupToggle){const expanded=groupToggle.getAttribute("aria-expanded")==="true";groupToggle.setAttribute("aria-expanded",String(!expanded));const items=groupToggle.parentElement?.querySelector("[data-nav-group-items]");if(items)items.hidden=expanded;return;}
    if(target.closest("[data-sidebar-toggle]")){
     const side=root.querySelector("#sidebar"),overlay=root.querySelector("[data-sidebar-overlay]");
     const open=!side?.classList.contains("open");side?.classList.toggle("open",open);overlay?.classList.toggle("hidden",!open);overlay?.setAttribute("aria-hidden",String(!open));return;
