@@ -1505,16 +1505,17 @@ async function renderClientPreferences(box){
  if(notifications.error||daily.error){box.innerHTML='<h3>Notification preferences</h3><p class="notice error">Preferences could not be loaded: '+esc(notifications.error?.message||daily.error?.message)+'</p>';return;}
  const n=notifications.data||{},d=daily.data||{};
  const check=(name,label,checked,description)=>'<label class="bb-preference-row"><span><b>'+label+'</b><small>'+description+'</small></span><input type="checkbox" name="'+name+'" '+(checked?'checked':'')+'></label>';
-  box.innerHTML='<h3>Notification preferences</h3><p class="muted">Choose which account events can notify you. Changes apply to this signed-in account.</p><form id="client-preferences-form" class="client-form"><section class="bb-preference-group"><h4>● PUSH NOTIFICATIONS</h4>'+
- check("deposits_withdrawals","Deposits & withdrawals",n.deposits_withdrawals!==false,"Payment submissions, approvals and payout status.")+
- check("kyc_updates","KYC updates",n.kyc_updates!==false,"Verification requests, approval and rejection updates.")+
- check("trade_updates","Trading updates",n.trade_updates!==false,"Order execution, position and account trading updates.")+
- check("marketing_updates","Platform announcements",n.marketing_updates===true,"Optional product and platform announcements.")+
- '<h4>Email preferences</h4>'+
- check("daily_statement_enabled","Daily account statement",d.daily_statement_enabled!==false,"Daily email summary of account activity.")+
- check("kyc_reminder_enabled","KYC reminders",d.kyc_reminder_enabled!==false,"Reminders when verification is incomplete.")+
- check("ib_marketing_enabled","IB marketing emails",d.ib_marketing_enabled===true,"Optional partner and Introducing Broker marketing emails.")+
- '<button class="portal-primary" type="submit">Save notification preferences</button><div data-page-message role="status" aria-live="polite"></div></form>';
+  box.innerHTML='<h3>Notification preferences</h3><p class="muted">Choose which account events can notify you. Changes apply to this signed-in account.</p><form id="client-preferences-form" class="client-form"><section class="bb-preference-group"><h4>PUSH NOTIFICATIONS</h4>'+
+  check("push_enabled","Push notifications",n.push_enabled!==false,"Master switch for device push alerts. Device permission is still required.")+
+  check("deposits_withdrawals","Deposits & withdrawals",n.deposits_withdrawals!==false,"Payment submissions, approvals and payout status.")+
+  check("kyc_updates","KYC updates",n.kyc_updates!==false,"Verification requests, approval and rejection updates.")+
+  check("trade_updates","Trading updates",n.trade_updates!==false,"Order execution, position and account trading updates.")+
+  check("marketing_updates","Platform announcements",n.marketing_updates===true,"Optional product and platform announcements.")+
+  '</section><section class="bb-preference-group"><h4>EMAIL PREFERENCES</h4>'+
+  check("daily_statement_enabled","Daily account statement",d.daily_statement_enabled!==false,"Daily email summary of account activity.")+
+  check("kyc_reminder_enabled","KYC reminders",d.kyc_reminder_enabled!==false,"Reminders when verification is incomplete.")+
+  check("ib_marketing_enabled","IB marketing emails",d.ib_marketing_enabled===true,"Optional partner and Introducing Broker marketing emails.")+
+  '</section><button class="portal-primary" type="submit">Save preferences</button><div data-page-message role="status" aria-live="polite"></div></form>';
 }
 async function loadWalletHistory(){
  const box=document.getElementById('wallet-history-list');if(!box||!sb||!user)return;
