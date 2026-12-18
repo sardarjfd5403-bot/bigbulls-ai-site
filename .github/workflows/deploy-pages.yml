@@ -77,6 +77,9 @@ jobs:
             --exclude='supabase/' \
             --exclude='node_modules/' \
             ./ /tmp/bigbulls-site/
+          cat > /tmp/bigbulls-site/build-info.js <<EOF
+          window.BB_BUILD_INFO={name:"CASHIER-V10",sha:"${GITHUB_SHA}",shortSha:"${GITHUB_SHA:0:7}",run:"${GITHUB_RUN_NUMBER}"};
+          EOF
           touch /tmp/bigbulls-site/.nojekyll
 
       - name: Configure GitHub Pages
