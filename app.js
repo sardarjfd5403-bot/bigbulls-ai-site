@@ -844,7 +844,7 @@ async function loadPageData(){
   if(picker){
    const {data:registry,error}=await sb.from("cashier_methods").select("id,method_key,display_name,category,asset,network,admin_deposit_address,admin_iban_or_handle,qr_payload,logo_url,fallback_icon,instructions,min_amount_usd,max_amount_usd,is_enabled,coming_soon,sort_order").order("sort_order").order("display_name");
    if(error){picker.textContent="Cashier registry unavailable: "+error.message;return;}
-   const methods=registry||[];
+   const methods=(registry||[]).filter(m=>m.category!=="crypto"||!!String(m.admin_deposit_address||"").trim());
    picker.innerHTML='<div>'+cashierBuildMarker()+'<h3>Deposit to Main Wallet</h3><div id="bb-main-wallet-method-picker"></div><div id="bb-main-wallet-deposit-detail"></div></div>';
    mountCashierRegistryPicker(picker.querySelector("#bb-main-wallet-method-picker"),methods,m=>{
     const detail=picker.querySelector("#bb-main-wallet-deposit-detail"),address=String(m.admin_deposit_address||m.admin_iban_or_handle||"").trim(),qrPayload=String(m.qr_payload||address).trim();
