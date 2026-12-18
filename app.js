@@ -1099,7 +1099,12 @@ if(activePage==="admin"&&isAdmin()){
      const tier=document.createElement("select");tier.dataset.ibTierSelect=partner.user_id;
      for(const name of ["bronze","silver","gold","diamond"]){const option=document.createElement("option");option.value=name;option.textContent=name.toUpperCase();option.selected=(partner.tier||"bronze")===name;tier.appendChild(option);}
      actions.appendChild(tier);
-     if(status==="approved"||status==="disabled"){const saveTier=document.createElement("button");saveTier.type="button";saveTier.dataset.ibPartnerTierSave=partner.user_id;saveTier.textContent="Save tier";actions.appendChild(saveTier);
+     if(status==="approved"||status==="disabled"){
+      const role=document.createElement("select");role.dataset.ibPartnerRoleSelect=partner.user_id;
+      for(const value of ["normal","master"]){const option=document.createElement("option");option.value=value;option.textContent=value==="master"?"MASTER IB":"NORMAL IB";option.selected=(partner.ib_role||"normal")===value;role.appendChild(option);}
+      actions.appendChild(role);
+      const saveRole=document.createElement("button");saveRole.type="button";saveRole.dataset.ibPartnerRoleSave=partner.user_id;saveRole.textContent="Apply IB role";actions.appendChild(saveRole);
+      const saveTier=document.createElement("button");saveTier.type="button";saveTier.dataset.ibPartnerTierSave=partner.user_id;saveTier.textContent="Save tier";actions.appendChild(saveTier);
       const button=document.createElement("button");button.type="button";button.dataset.ibPartnerStatus=partner.user_id;
       button.dataset.status=status==="approved"?"disabled":"approved";button.textContent=status==="approved"?"Disable IB":"Enable IB";actions.appendChild(button);
      }else{
@@ -1947,6 +1952,17 @@ async function clickHandler(e){
  if(partnerCodeCopy){const code=window.__bbPartnerReferralCode||"";if(!code){message("Your referral code becomes available after partner approval.",true);return;}try{await navigator.clipboard.writeText(code);message("Referral code copied: "+code);}catch(_){await bbPrompt("Copy your BIGBULLS referral code:",code);}return;}
  const ibRateSave=el.closest("[data-ib-rate-save]");
  if(ibRateSave&&isAdmin()){const row=ibRateSave.closest("[data-ib-rate-row]"),rate=Number(row?.querySelector("[data-ib-rate-value]")?.value),enabled=!!row?.querySelector("[data-ib-rate-enabled]")?.checked,tier=ibRateSave.dataset.ibRateSave;if(!Number.isFinite(rate)||rate<0||rate>1000){message("Commission rate must be between $0 and $1,000 per lot.",true);return;}ibRateSave.disabled=true;const {error}=await sb.rpc("admin_update_partner_commission_rate",{p_tier:tier,p_commission_per_lot:rate,p_enabled:enabled});ibRateSave.disabled=false;if(error)message("Rate update failed: "+error.message,true);else{message(tier.toUpperCase()+" commission rate saved.");await loadPageData();}return;}
+ const ibRoleSave=el.closest("[data-ib-partner-role-save]");
+ if(ibRoleSave&&isAdmin()){
+  const row=ibRoleSave.closest(".ib-partner-row"),partnerId=ibRoleSave.dataset.ibPartnerRoleSave,role=String(row?.querySelector("[data-ib-partner-role-select]")?.value||"normal");
+  if(!["normal","master"].includes(role)){message("Choose a valid IB role.",true);return;}
+  if(role==="master"&&!await bbConfirm("Promote this approved IB to Master IB immediately? The new Master IB will become the root of its own four-level network."))return;
+  ibRoleSave.disabled=true;ibRoleSave.textContent="Applying…";
+  const {error}=await sb.rpc("admin_set_partner_ib_role",{p_partner_user_id:partnerId,p_ib_role:role});
+  if(error){ibRoleSave.disabled=false;ibRoleSave.textContent="Apply IB role";message("IB role update failed: "+error.message,true);}
+  else{message("IB role changed to "+role.toUpperCase()+" immediately.");await loadPageData();}
+  return;
+ }
  const ibTierSave=el.closest("[data-ib-partner-tier-save]");
  if(ibTierSave&&isAdmin()){const row=ibTierSave.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),partnerId=ibTierSave.dataset.ibPartnerTierSave;ibTierSave.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:partnerId,p_status:String(row?.dataset.ibCurrentStatus||"approved"),p_tier:tier});ibTierSave.disabled=false;if(error)message("Tier update failed: "+error.message,true);else{message("Partner tier updated to "+tier.toUpperCase()+".");await loadPageData();}return;}
  const ibStatus=el.closest("[data-ib-partner-status]");
