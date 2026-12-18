@@ -33,7 +33,7 @@ function attachCashierFilters(host,methods,keyName,attrName){
  if(!tabs||!search)return;
  const categories=["all",...Array.from(new Set(methods.map(m=>String(m.category||"other").toLowerCase())))];
  let active="all";
- const label=x=>x==="all"?"All methods":x.replace(/[_-]+/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+ const label=x=>x==="all"?"All methods":x.replace(/[_-]+/g," ").replace(/(^|\\s)\\w/g,c=>c.toUpperCase());
  tabs.innerHTML=categories.map((x,i)=>'<button type="button" data-cashier-category="'+esc(x)+'" aria-pressed="'+(i===0?'true':'false')+'" style="flex:0 0 auto;border:1px solid '+(i===0?'#0066ff':'#dbe5f2')+';background:'+(i===0?'#eef5ff':'#fff')+';color:'+(i===0?'#0057df':'#334155')+';border-radius:999px;padding:7px 11px;font-size:12px;font-weight:700">'+esc(label(x))+'</button>').join("");
  const update=()=>{const q=String(search.value||"").trim().toLowerCase();host.querySelectorAll("["+attrName+"]").forEach(btn=>{const key=btn.getAttribute(attrName),m=methods.find(x=>String(x[keyName])===String(key));const cat=String(m?.category||"other").toLowerCase(),hay=[m?.display_name,m?.method_key,m?.asset,m?.network,m?.category].join(" ").toLowerCase();btn.hidden=(active!=="all"&&cat!==active)||(q&&!hay.includes(q));});};
  tabs.querySelectorAll("[data-cashier-category]").forEach(btn=>btn.addEventListener("click",()=>{active=btn.dataset.cashierCategory||"all";tabs.querySelectorAll("[data-cashier-category]").forEach(x=>{const on=x===btn;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#eef5ff":"#fff";x.style.borderColor=on?"#0066ff":"#dbe5f2";x.style.color=on?"#0057df":"#334155";});update();}));
