@@ -556,3 +556,61 @@ body.bb-v3-active .bb-v3-drawer .bb-admin-group .bb-nav-main{background:#e6effb!
  body.bb-v3-active .bb-v3-drawer .bb-nav-main>.bb-nav-title{font-size:11.5px!important;}
  body.bb-v3-active .bb-v3-drawer .bb-sub-link{min-height:45px!important;}
 }
+
+/* BIGBULLS responsive account centre for web and Android WebView */
+.bb-accounts-page{width:100%;max-width:1480px;margin:0 auto;color:#142d4f}
+.bb-accounts-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:clamp(17px,2.4vw,28px);margin:0 0 18px;border:1px solid #dce9fa;border-radius:22px;background:#fff;box-shadow:0 8px 26px rgba(22,70,130,.055)}
+.bb-accounts-heading h2{margin:5px 0 6px;color:#102d52;font-size:clamp(24px,3vw,34px);font-weight:850;letter-spacing:-.035em}
+.bb-accounts-heading p{margin:0;color:#6d809a;font-size:13px;line-height:1.55}
+.bb-accounts-eyebrow{color:#2874d8;font-size:9px;font-weight:900;letter-spacing:.13em}
+.bb-accounts-new-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:48px;padding:0 20px;border:1px solid #0057dc;border-radius:13px;background:#0066ff;color:#fff;font:800 12px Inter,system-ui,sans-serif;box-shadow:0 7px 17px rgba(0,102,255,.2);cursor:pointer}
+.bb-accounts-new-btn:hover{background:#0055dc}
+.bb-accounts-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:0 0 18px}
+.bb-accounts-summary article{display:grid;gap:7px;min-width:0;padding:17px 19px;border:1px solid #dce9fa;border-radius:17px;background:#fff;box-shadow:0 5px 18px rgba(22,70,130,.04)}
+.bb-accounts-summary article small{color:#7890ad;font-size:9px;font-weight:850;letter-spacing:.09em}
+.bb-accounts-summary article b{color:#12365f;font-size:clamp(20px,2.4vw,27px);font-weight:850}
+.bb-accounts-summary article span{color:#7b8da4;font-size:11px}
+.bb-account-tabs{display:flex;gap:8px;padding:6px;margin:0 0 20px;border:1px solid #e1ebf8;border-radius:14px;background:#f3f7fd}
+.bb-account-tabs button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;flex:1;padding:8px 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:#617895;font:800 11px Inter,system-ui,sans-serif;cursor:pointer}
+.bb-account-tabs button.active{border-color:#c9ddfb;background:#fff;color:#0066ff;box-shadow:0 2px 8px rgba(25,76,145,.07)}
+.bb-account-tabs button span{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 5px;border-radius:99px;background:#eaf2ff;color:#2768bd;font-size:10px}
+.bb-accounts-list-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 2px 12px}
+.bb-accounts-list-head h3{margin:4px 0 0;color:#16365d;font-size:18px;font-weight:850}
+.bb-accounts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.bb-account-card{min-width:0;overflow:hidden;padding:0;border:1px solid #dce8f7;border-radius:19px;background:#fff;box-shadow:0 7px 23px rgba(25,67,122,.055)}
+.bb-account-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;background:linear-gradient(115deg,#f5f9ff,#fff 76%);border-bottom:1px solid #edf2f9}
+.bb-account-card-title{min-width:0}.bb-account-card-tags{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.bb-account-type{display:inline-flex;align-items:center;min-height:23px;padding:4px 9px;border-radius:7px;font-size:9px;font-weight:900}
+.bb-account-type.real{background:#e7f0ff;color:#075bd7}.bb-account-type.demo{background:#e9f7f1;color:#16845a}
+.bb-account-card-title h3{margin:9px 0 4px;color:#142f53;font-size:17px;font-weight:850}
+.bb-account-card-title>small,.bb-account-platform,.bb-account-status{color:#7b8ea7;font-size:10px}
+.bb-account-idbox{display:grid;justify-items:end;gap:5px;flex:0 0 auto;text-align:right}
+.bb-account-idbox small{color:#8799b0;font-size:8px;font-weight:850}.bb-account-idbox b{color:#24466e;font-size:12px;font-weight:850}
+.bb-account-idbox button{padding:3px 0;border:0;background:none;color:#0066ff;font-size:10px;font-weight:800}
+.bb-account-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px 18px 13px}
+.bb-account-metrics>div{display:grid;gap:5px;min-width:0;padding:12px 9px 10px 0;border-bottom:1px solid #edf2f8}
+.bb-account-metrics>div:nth-child(even){padding-left:12px;border-left:1px solid #edf2f8}
+.bb-account-metrics small{color:#8a9bb0;font-size:8px;font-weight:850;letter-spacing:.09em}
+.bb-account-metrics b{color:#183b65;font-size:clamp(15px,1.8vw,19px);font-weight:850;overflow-wrap:anywhere}
+.bb-account-metrics em{font-size:9px;font-style:normal;font-weight:750}.bb-account-metrics em.positive{color:#159665}.bb-account-metrics em.negative{color:#d34d5b}
+.bb-account-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:13px 16px 16px;border-top:1px solid #edf2f8;background:#fbfdff}
+.bb-account-card-actions .bb-accounts-btn{display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:0 13px;border:1px solid #d8e5f5;border-radius:10px;background:#fff;color:#426080;font:750 10px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.bb-account-card-actions .bb-accounts-btn.primary,.bb-account-card-actions .bb-accounts-btn.terminal{border-color:#0060ed;background:#0066ff;color:#fff;box-shadow:0 3px 8px rgba(0,102,255,.13)}
+.bb-account-card-actions .bb-accounts-btn.primary:hover,.bb-account-card-actions .bb-accounts-btn.terminal:hover{background:#0055dc}
+.bb-account-card-actions .bb-accounts-btn.ghost{background:#fff;color:#2863a6;border-color:#d8e5f5}
+.bb-account-card-actions .bb-accounts-btn.terminal{margin-left:auto}
+.bb-accounts-empty,.bb-accounts-loading{grid-column:1/-1;padding:34px 18px;border:1px dashed #cbdcf1;border-radius:17px;background:#fff;text-align:center;color:#7186a1}
+@media(max-width:850px){.bb-accounts-grid{grid-template-columns:1fr}.bb-account-card-actions .bb-accounts-btn.terminal{margin-left:0}}
+@media(max-width:560px){
+ .bb-accounts-heading{align-items:stretch;flex-direction:column;gap:14px;padding:16px;border-radius:17px}
+ .bb-accounts-heading h2{font-size:25px}.bb-accounts-new-btn{width:100%;min-height:48px}
+ .bb-accounts-summary{gap:9px}.bb-accounts-summary article{padding:13px 12px;border-radius:14px}
+ .bb-accounts-summary article b{font-size:19px}.bb-accounts-summary article span{font-size:9px;line-height:1.4}
+ .bb-account-tabs{gap:4px;padding:4px}.bb-account-tabs button{min-height:39px;padding:7px 5px;font-size:10px;gap:5px}
+ .bb-account-card{border-radius:16px}.bb-account-card-head{padding:15px 13px 12px;gap:8px}
+ .bb-account-card-title h3{font-size:15px}.bb-account-idbox b{font-size:10px}
+ .bb-account-metrics{padding:3px 13px 10px}.bb-account-metrics>div{padding-top:10px;padding-bottom:9px}
+ .bb-account-card-actions{gap:7px;padding:11px 12px 13px}
+ .bb-account-card-actions .bb-accounts-btn{flex:1 1 calc(50% - 7px);min-height:40px;padding:0 8px;font-size:10px}
+ .bb-account-card-actions .bb-accounts-btn.terminal{flex-basis:100%;margin:0}
+}
