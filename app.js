@@ -1485,21 +1485,9 @@ async function showAccountTool(id,action){
   if(!choices.length)body.querySelector("[data-page-message]").textContent="No other active Real USD account is available as a destination.";
   return;
  }
- if(action==="deposit"){
-  const [configured,wallets]=await Promise.all([sb.from("deposit_method_settings").select("id,method_type,display_name,asset,network,crypto_wallet_id,account_title,account_number,destination_details,instructions,min_amount_usd,max_amount_usd").eq("active_web",true).order("sort_order").order("display_name"),sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset")]);
-  if(configured.error&&wallets.error){showTool("ACCOUNT FUNDING",'<p>Payment methods unavailable: '+esc(configured.error.message||wallets.error.message)+'</p>');return;}
-  const adminRows=Array.from(new Map((configured.data||[]).map(m=>{const row={...m,settings_id:m.id,id:m.crypto_wallet_id||m.id,asset:m.asset||"USD",network:m.network||m.display_name,label:m.display_name,address:m.destination_details};return [String(row.asset).toUpperCase()+"|"+String(row.network).toLowerCase()+"|"+String(row.address||"").trim().toLowerCase(),row];})).values());
-  const cryptoRows=(wallets.data||[]).map(w=>({...w,method_type:"crypto",display_name:w.label||w.asset+" · "+w.network,destination_details:w.address}));
-  openAccountFinancialModal(id,action,adminRows.length?adminRows:cryptoRows);return;
- }
- const {data:configuredMethods,error:configuredError}=await sb.from("deposit_method_settings").select("id,method_type,display_name,asset,network,account_title,account_number,destination_details,instructions,min_amount_usd,max_amount_usd").eq("active_web",true).order("sort_order").order("display_name");
- if(configuredError){showTool("WITHDRAWAL METHODS",'<p>Configured payment methods unavailable: '+esc(configuredError.message)+'</p>');return;}
- let list=(configuredMethods||[]).map(m=>({...m,label:m.display_name,address:m.destination_details}));
- if(!list.length){
-  const fallback=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
-  if(fallback.error){showTool("WITHDRAWAL METHODS",'<p>Payment methods unavailable: '+esc(fallback.error.message)+'</p>');return;}
-  list=fallback.data||[];
- }
+ const {data:registry,error:registryError}=await sb.from("cashier_methods").select("id,method_key,display_name,category,asset,network,admin_deposit_address,admin_account_title,admin_iban_or_handle,qr_payload,logo_url,fallback_icon,instructions,min_amount_usd,max_amount_usd,fee_type,fee_value,is_enabled,coming_soon,sort_order").order("sort_order").order("display_name");
+ if(registryError){showTool(action==="deposit"?"ACCOUNT FUNDING":"WITHDRAWAL METHODS",'<p>Cashier registry unavailable: '+esc(registryError.message)+'</p>');return;}
+ const list=(registry||[]).map(m=>({...m,method_type:m.category==="crypto"?"crypto":m.category==="card"?"card":"fiat",label:m.display_name,address:m.admin_deposit_address||m.admin_iban_or_handle||"",destination_details:m.admin_deposit_address||m.admin_iban_or_handle||"",active_app:!!m.is_enabled&&!m.coming_soon}));
  openAccountFinancialModal(id,action,list);return;
 }
 
