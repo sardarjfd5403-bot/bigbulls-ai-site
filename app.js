@@ -1252,13 +1252,31 @@ if(activePage==="admin"&&isAdmin()){
   }
   const refs=snapshot?.referrals||[],comm=snapshot?.commissions||[];
   const rb=document.getElementById("partner-referrals"),cb=document.getElementById("partner-commissions");
-  if(rb)rb.innerHTML=snapshotError?'<div class="notice error">'+esc(snapshotError.message)+'</div>':refs.map(x=>'<div class="admin-row"><span><b>'+esc(x.masked_email||"Client")+'</b><small>Joined '+new Date(x.joined_at).toLocaleDateString()+' · '+(x.active?"Active Real client":"Not active")+' · '+esc(x.ib_role||"client")+'</small><small>Deposit 
+  if(rb){
+    const referralRows=refs.map(x=>{
+      const promote=x.can_promote_sub_ib?'<button type="button" data-partner-promote-subib="'+esc(x.user_id)+'">Promote to Sub-IB</button>':'';
+      return '<div class="admin-row"><span><b>'+esc(x.masked_email||"Client")+'</b><small>Joined '+new Date(x.joined_at).toLocaleDateString()+' · '+(x.active?"Active Real client":"Not active")+' · '+esc(x.ib_role||"client")+'</small><small>Deposit '+Number(x.deposit_usd||0).toFixed(2)+' USD · '+Number(x.total_lots||0).toFixed(2)+' lots · '+Number(x.commission_usd||0).toFixed(2)+' USD earned</small></span>'+promote+'</div>';
+    }).join("");
+    rb.innerHTML=snapshotError?'<div class="notice error">'+esc(snapshotError.message)+'</div>':referralRows||"No referred clients recorded yet.";
+  }
   if(cb)cb.innerHTML=snapshotError?'<div class="notice error">'+esc(snapshotError.message)+'</div>':comm.map(x=>'<div class="admin-row"><span><b>$'+Number(x.commission_usd||0).toFixed(2)+' · '+esc(x.symbol||"B-Book trade")+'</b><small>'+esc(x.client_ref||"Client")+' · '+esc(x.masked_email||"")+'</small><small>'+esc(x.masked_account||"Account ••••")+' · '+Number(x.lots||0).toFixed(2)+' lots · '+esc(x.status||"credited")+'</small><small>'+new Date(x.created_at).toLocaleString()+'</small></span></div>').join("")||"No Real B-Book commission records yet.";
 
   const networkSummaryBox=document.getElementById("partner-network-summary"),networkIbBox=document.getElementById("partner-network-ibs"),networkClientBox=document.getElementById("partner-network-clients"),networkRole=document.getElementById("partner-network-role");
   const networkEnabled=["master","sub"].includes(String(partner?.ib_role||application?.ib_role||"normal"));
   if(networkRole)networkRole.textContent=networkEnabled?(partner.ib_role==="master"?"MASTER IB":"SUB-IB"):"NORMAL IB";
-  if(networkSummaryBox)networkSummaryBox.innerHTML=networkEnabled?'<div class="partner-network-metric"><small>SUB-IBs</small><b>'+Number(networkSummary.sub_ib_count||0)+'</b></div><div class="partner-network-metric"><small>NETWORK CLIENTS</small><b>'+Number(networkSummary.client_count||0)+'</b></div><div class="partner-network-metric"><small>VERIFIED DEPOSITS</small><b>
+  if(networkSummaryBox){
+    networkSummaryBox.innerHTML=networkEnabled
+      ? '<div class="partner-network-metric"><small>SUB-IBs</small><b>'+Number(networkSummary.sub_ib_count||0)+'</b></div><div class="partner-network-metric"><small>NETWORK CLIENTS</small><b>'+Number(networkSummary.client_count||0)+'</b></div><div class="partner-network-metric"><small>VERIFIED DEPOSITS</small><b>'+Number(networkSummary.deposits_usd||0).toFixed(2)+' USD</b></div><div class="partner-network-metric"><small>REAL CLOSED LOTS</small><b>'+Number(networkSummary.trading_lots||0).toFixed(2)+'</b></div><div class="partner-network-metric"><small>YOUR NETWORK COMMISSION</small><b>'+Number(networkSummary.commission_usd||0).toFixed(2)+' USD</b></div>'
+      : '<div class="notice">Normal IB access is active. A Master IB or Sub-IB role is required to build a four-level network.</div>';
+  }
+  if(networkIbBox){
+    const ibRows=network.map(x=>'<div class="partner-network-row"><div><b>'+esc(x.masked_email||x.ib_ref)+'</b><small>Level '+Number(x.level||0)+' · '+esc(x.ib_ref)+' · Parent '+esc(x.parent_ib_ref||"—")+'</small></div><div><small>'+Number(x.clients||0)+' clients · '+Number(x.child_ib_count||0)+' Sub-IBs</small><b>'+Number(x.deposits_usd||0).toFixed(2)+' USD deposits</b></div><div><small>'+Number(x.trading_lots||0).toFixed(2)+' REAL lots</small><b>'+Number(x.my_commission_usd||0).toFixed(2)+' USD to you</b></div></div>').join("");
+    networkIbBox.innerHTML=!networkEnabled?'<div class="notice">No Sub-IB hierarchy is assigned to this account.</div>':ibRows||'<div class="notice">No Sub-IBs yet. Promote an approved direct referral below.</div>';
+  }
+  if(networkClientBox){
+    const clientRows=networkClients.map(x=>'<div class="partner-network-row"><div><b>'+esc(x.client_ref||"Client")+'</b><small>Referred by '+esc(x.ib_ref||"Sub-IB")+' · Level '+Number(x.level||0)+'</small></div><div><small>Verified deposits</small><b>'+Number(x.deposits_usd||0).toFixed(2)+' USD</b></div><div><small>REAL lots</small><b>'+Number(x.trading_lots||0).toFixed(2)+'</b></div><div><small>Your commission</small><b>'+Number(x.my_commission_usd||0).toFixed(2)+' USD</b></div></div>').join("");
+    networkClientBox.innerHTML=!networkEnabled?'<div class="notice">Network client analytics become available after Master IB activation.</div>':clientRows||'<div class="notice">No Sub-IB client activity yet.</div>';
+  }
   if(transferSelect){
    const {data:realAccounts,error:realAccountsError}=await sb.from("trading_accounts").select("id,account_number,display_name,balance,currency").eq("user_id",user.id).eq("account_mode","real").eq("status","approved").is("archived_at",null).is("deleted_at",null).eq("currency","USD").order("created_at",{ascending:false});
    transferSelect.innerHTML=realAccountsError?'<option value="">Accounts unavailable</option>':'<option value="">Select a Real USD account</option>'+(realAccounts||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||"Real account")+' · #'+esc(x.account_number||"—")+' · $'+Number(x.balance||0).toFixed(2)+'</option>').join("");
