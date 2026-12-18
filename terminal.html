@@ -2394,7 +2394,7 @@ async function accounts(preferredBackendId=null){
  const d=await call('trading-gateway',{action:'accounts'});
  const rows=(d.accounts||[]).filter(a=>['demo','real'].includes(String(a.account_mode||'').toLowerCase())&&!a.archived_at&&!a.deleted_at).map(a=>({
   id:String(a.account_number||a.id),accountNumber:a.account_number,backendId:String(a.id),nickname:a.display_name||a.account_type||String(a.account_mode).toUpperCase(),
-  type:String(a.account_mode).toLowerCase()==='real'?'Real':'Demo',platform:a.platform||(a.account_mode==='real'?'BigBulls B-Book':'BigBulls Paper'),
+  type:String(a.account_mode).toLowerCase()==='real'?'Real':'Demo',platform:a.platform||(a.account_mode==='real'?'BIGBULLS':'BigBulls Paper'),
   accountClass:a.account_type||'Standard',balance:Number(a.account_mode==='demo'?(a.virtual_balance??a.balance):(a.balance||0)),creditBonus:Number(a.credit_bonus||0),equity:Number(a.equity??a.balance??0),floatingPL:Number(a.floating_pnl||0),leverage:a.requested_leverage||'1:100',
   server:a.server_name||'BigBulls',archived:false,status:String(a.status||'pending').toLowerCase(),currency:a.currency||'USD'
  }));
@@ -2650,7 +2650,7 @@ async function closePosition(id,silent=false,reason='Closed manually'){
   if(real&&Number.isFinite(Number(result.account_balance)))a.balance=Number(result.account_balance);
   updateLiveDOMElements();renderApp();
   notify('Position closed',o.symbol+' '+o.side+' '+o.lots.toFixed(2)+' lots · '+(realized>=0?'+':'')+formatMoney(realized)+' USD','success');
-  void refresh(true).then(ok=>{if(!ok){state.openOrders=state.openOrders.filter(x=>String(x.backendTradeId||x.id)!==lock);state.closedOrders=[closed,...state.closedOrders.filter(x=>String(x.backendTradeId||x.id)!==lock)];updateLiveDOMElements();renderApp();notify('Closed order saved; history sync retrying','The B-Book confirmed settlement. The local history record is retained while the ledger reconnects.','info');}});
+  void refresh(true).then(ok=>{if(!ok){state.openOrders=state.openOrders.filter(x=>String(x.backendTradeId||x.id)!==lock);state.closedOrders=[closed,...state.closedOrders.filter(x=>String(x.backendTradeId||x.id)!==lock)];updateLiveDOMElements();renderApp();notify('Closed order saved; history sync retrying','BIGBULLS confirmed settlement. The local history record is retained while the ledger reconnects.','info');}});
   return true;
  }catch(e){notify('Close failed',e.message||'The position could not be closed.','error');return false;}
  finally{closingPositions.delete(lock);}
