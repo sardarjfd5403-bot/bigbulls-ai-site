@@ -40,7 +40,340 @@ async function refresh(){
    const device=meta.device_model||meta.device||meta.user_agent||"Not captured";
    const clientLabel=[profile?.full_name,profile?.email,profile?.phone,profile?.country].filter(Boolean).join(" · ")||"Profile details unavailable";
    const accountLabel=x.account_id?(account?("Trading Account #"+(account.account_number||"—")+" · "+(account.display_name||account.account_type||account.account_mode||"Real/Demo")+" · "+(account.platform||account.server_name||"BIGBULLS")):("Trading Account · "+x.account_id)):"Main Wallet";
-   const amount='Requested amount: payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
+   const amount='Requested amount: 
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Client IP: '+esc(ip)+'</small><small>Device / Browser: '+esc(device)+'</small><small>KYC: '+esc(kyc?.status||"No KYC record")+(kyc?.reviewed_at?" · Reviewed "+esc(new Date(kyc.reviewed_at).toLocaleString()):"")+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small><details><summary>Client transaction history (latest 6)</summary>'+historyMarkup+'</details>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(x.amount_usd||0).toFixed(2)+' · Crypto payout: '+esc(x.amount_crypto||"—")+' '+esc(x.asset||"")+' · '+(x.created_at?new Date(x.created_at).toLocaleString():"");
+   const historyResult=await client.from("wallet_transactions").select("kind,amount_usd,status,created_at,asset,network").eq("user_id",x.user_id).order("created_at",{ascending:false}).limit(6);
+   const historyMarkup=historyResult.error?'<small>Client history unavailable: '+esc(historyResult.error.message)+'</small>':(historyResult.data||[]).map(h=>'<small>'+esc(String(h.kind||"").toUpperCase())+' · payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(h.amount_usd||0).toFixed(2)+' · '+esc(h.status)+' · '+esc(new Date(h.created_at).toLocaleString())+' · '+esc(h.asset||"")+'/'+esc(h.network||"")+'</small>').join("");
+   const destinationCard=payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(x.amount_usd||0).toFixed(2)+' · Crypto payout: '+esc(x.amount_crypto||"—")+' '+esc(x.asset||"")+' · '+(x.created_at?new Date(x.created_at).toLocaleString():"");
+   const historyResult=await client.from("wallet_transactions").select("kind,amount_usd,status,created_at,asset,network").eq("user_id",x.user_id).order("created_at",{ascending:false}).limit(6);
+   const historyMarkup=historyResult.error?'<small>Client history unavailable: '+esc(historyResult.error.message)+'</small>':(historyResult.data||[]).map(h=>'<small>'+esc(String(h.kind||"").toUpperCase())+' · 
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Client IP: '+esc(ip)+'</small><small>Device / Browser: '+esc(device)+'</small><small>KYC: '+esc(kyc?.status||"No KYC record")+(kyc?.reviewed_at?" · Reviewed "+esc(new Date(kyc.reviewed_at).toLocaleString()):"")+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small><details><summary>Client transaction history (latest 6)</summary>'+historyMarkup+'</details>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(x.amount_usd||0).toFixed(2)+' · Crypto payout: '+esc(x.amount_crypto||"—")+' '+esc(x.asset||"")+' · '+(x.created_at?new Date(x.created_at).toLocaleString():"");
+   const historyResult=await client.from("wallet_transactions").select("kind,amount_usd,status,created_at,asset,network").eq("user_id",x.user_id).order("created_at",{ascending:false}).limit(6);
+   const historyMarkup=historyResult.error?'<small>Client history unavailable: '+esc(historyResult.error.message)+'</small>':(historyResult.data||[]).map(h=>'<small>'+esc(String(h.kind||"").toUpperCase())+' · payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(h.amount_usd||0).toFixed(2)+' · '+esc(h.status)+' · '+esc(new Date(h.created_at).toLocaleString())+' · '+esc(h.asset||"")+'/'+esc(h.network||"")+'</small>').join("");
+   const destinationCard=payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
+   const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
+   const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
+   return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
+  }));
+  host.innerHTML='<div class="bb-finance-queue-head"><b>Live wallet requests · '+rows.length+'</b><button type="button" data-bb-finance-refresh>Refresh queue</button></div>'+(rows.join("")||note("No pending deposits or withdrawals."));
+ }catch(e){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance Desk refresh failed: "+(e?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>'}
+ finally{busy=false}
+}
+function start(){
+ client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!channel&&client.channel){channel=client.channel("bb-admin-finance-queue").on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>{if($("#admin-transactions"))refresh()}).subscribe()}
+}
+document.addEventListener("click",e=>{
+ const t=e.target instanceof Element?e.target:null;if(!t)return;
+ if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
+ if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh()}
+ const copy=t.closest("[data-copy-payout]");
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
+});
+document.addEventListener("click",async e=>{
+ const target=e.target instanceof Element?e.target:null;if(!target)return;
+ const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]");
+ const button=review||complete;if(!button||button.disabled)return;
+ e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
+ let status=null,noteText="",payoutReference="";
+ if(review){
+  status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;
+  const noteAnswer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");
+  if(noteAnswer===null)return;noteText=String(noteAnswer);
+  if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}
+ }else{
+  const payoutAnswer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");
+  if(payoutAnswer===null)return;payoutReference=String(payoutAnswer);
+  if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}
+ }
+ button.disabled=true;
+ try{
+  const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
+  const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  if(result.error)throw result.error;
+  const host=$("#admin-transactions");
+  if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
+  await refresh();
+ }catch(err){
+  const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';
+ }finally{button.disabled=false;}
+});
+document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700)});
+const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh()}});
+observer.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{if($("#admin-transactions")&&document.querySelector("#app-shell:not([hidden])"))refresh()},30000);
+})();+Number(h.amount_usd||0).toFixed(2)+' · '+esc(h.status)+' · '+esc(new Date(h.created_at).toLocaleString())+' · '+esc(h.asset||"")+'/'+esc(h.network||"")+'</small>').join("");
+   const destinationCard=payout?'<section class="bb-payout-destination"><strong>CLIENT PAYOUT DESTINATION</strong><span>Method: '+esc(x.withdrawal_method_label||x.withdrawal_method||"Legacy / unspecified")+' · Asset: '+esc(x.asset||"—")+' · Network: '+esc(x.network||"—")+'</span>'+(detailMarkup?'<div class="bb-payout-details">'+detailMarkup+'</div>':'')+'<span>Legacy destination field</span><code>'+esc(destination||"Not provided in legacy field")+'</code>'+(destination?'<button type="button" data-copy-payout="'+esc(x.id)+'">Copy legacy address</button>':'')+'</section>':'<small>Deposit TXID: '+esc(x.tx_hash||"—")+'</small>';
    const proofLink=proof?'<a href="'+esc(proof)+'" target="_blank" rel="noopener">View payment proof</a>':(x.proof_path?'<small>Payment proof unavailable</small>':"");
    const actions=otp?'<small>Awaiting client email OTP verification.</small><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':processing?'<button type="button" data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button type="button" data-review="'+esc(x.id)+'" data-status="approved" '+(payout&&!destination?'disabled':'')+'>Approve / process</button><button type="button" data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>';
    return '<article class="admin-transaction bb-finance-request"><b>'+esc(String(x.kind||"").toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(String(x.status||"").toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+'</small><small>Client: '+esc(clientLabel)+' · ID '+esc(x.user_id)+'</small><small>Client IP: '+esc(ip)+'</small><small>Device / Browser: '+esc(device)+'</small><small>KYC: '+esc(kyc?.status||"No KYC record")+(kyc?.reviewed_at?" · Reviewed "+esc(new Date(kyc.reviewed_at).toLocaleString()):"")+'</small><small>Withdrawal source: '+esc(accountLabel)+'</small><small>'+amount+'</small><details><summary>Client transaction history (latest 6)</summary>'+historyMarkup+'</details>'+destinationCard+proofLink+actions+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':"")+'</article>';
