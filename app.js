@@ -925,7 +925,7 @@ if(activePage==="admin"&&isAdmin()){
   const [ibAppsResult,ibWalletsResult,ibRefsResult,ibRatesResult,ibPayoutsResult]=await Promise.all([
    sb.from("partner_applications").select("user_id,partner_type,status,referral_code,tier,ib_role,created_at,reviewed_at").order("created_at",{ascending:false}),
    sb.from("partner_wallet_accounts").select("partner_user_id,available_balance,total_earned,total_paid,total_transferred"),
-   sb.from("partner_referrals").select("partner_user_id,referred_user_id,created_at"),
+   sb.rpc("admin_list_partner_referrals"),
    sb.from("partner_commission_rates").select("tier,commission_per_lot,enabled,updated_at").order("tier"),
    sb.from("partner_payout_requests").select("*").order("created_at",{ascending:false}).limit(100)
   ]);
@@ -1098,7 +1098,7 @@ if(activePage==="admin"&&isAdmin()){
      const id=document.createElement("small");id.textContent=partner.user_id;
      const info=document.createElement("small");info.textContent="Code "+(partner.referral_code||"Not assigned")+" · "+(referralMap.get(partner.user_id)||0)+" referrals · "+active+" active Real accounts";
      const totals=document.createElement("small");totals.textContent="Earned $"+Number(wallet.total_earned||earnedMap.get(partner.user_id)||0).toFixed(2)+" · Available $"+Number(wallet.available_balance||0).toFixed(2)+" · "+Number(lotMap.get(partner.user_id)||0).toFixed(2)+" B-Book lots";
-      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>adminEmailMap.get(ref.referred_user_id)).filter(Boolean);
+      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>String(ref.referred_email||adminEmailMap.get(ref.referred_user_id)||"").trim()).filter(Boolean);
       const clientEmails=document.createElement("small");clientEmails.textContent="Referred client emails: "+(referredClientEmails.length?referredClientEmails.join(", "):"None recorded");
      row.append(title,id,info,clientEmails,totals);
      const actions=document.createElement("div");actions.className="partner-action-row";
