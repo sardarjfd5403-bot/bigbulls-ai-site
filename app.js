@@ -1508,13 +1508,14 @@ async function openAccountFinancialModal(accountId,action,providedMethods){
  const methods=providedMethods||[];window.bbFinancialContext={accountId,action,methods};
  if(action==="deposit"){
   body.classList.add("bb-deposit-visual");
-  body.innerHTML='<div class="bb-deposit-modal"><div class="bb-deposit-modal-head"><div><span class="bb-deposit-kicker">ACCOUNT DEPOSIT · #'+esc(account.account_number)+'</span><h2>Deposit funds</h2><p>Choose your preferred deposit method</p></div><button class="bb-deposit-close" type="button" data-close aria-label="Close">×</button></div><div class="bb-deposit-method-list"><button class="bb-deposit-method-card" type="button" data-deposit-kind="card"><span class="bb-deposit-method-icon">▣</span><span><b>BIGBULLS Card Top-up</b><small>Visa, Mastercard and Amex, when an Admin gateway is configured</small></span><strong>›</strong></button><button class="bb-deposit-method-card" type="button" data-deposit-kind="crypto"><span class="bb-deposit-method-icon">₿</span><span><b>Crypto Deposit</b><small>Admin-controlled wallet address with QR code</small></span><strong>›</strong></button><button class="bb-deposit-method-card" type="button" data-deposit-kind="local"><span class="bb-deposit-method-icon">⌂</span><span><b>Local Banks, Wallets &amp; Wire Transfer</b><small>Admin-configured bank and wallet instructions</small></span><strong>›</strong></button></div><div class="bb-deposit-note">Funds are credited only after payment verification and Admin approval.</div><div id="bb-deposit-step"></div></div>';
+  body.innerHTML='<div class="bb-deposit-modal"><div class="bb-deposit-modal-head"><div><span class="bb-deposit-kicker">ACCOUNT DEPOSIT · #'+esc(account.account_number)+'</span><h2>Deposit funds</h2><p>Choose your preferred deposit method</p></div><button class="bb-deposit-close" type="button" data-close aria-label="Close">×</button></div><div class="bb-deposit-method-list" id="bb-deposit-method-list"><button class="bb-deposit-method-card" type="button" data-deposit-kind="card"><span class="bb-deposit-method-icon">▣</span><span><b>BIGBULLS Card Top-up</b><small>Visa, Mastercard and Amex, when an Admin gateway is configured</small></span><strong>›</strong></button><button class="bb-deposit-method-card" type="button" data-deposit-kind="crypto"><span class="bb-deposit-method-icon">₿</span><span><b>Crypto Deposit</b><small>Admin-controlled wallet address with QR code</small></span><strong>›</strong></button><button class="bb-deposit-method-card" type="button" data-deposit-kind="local"><span class="bb-deposit-method-icon">⌂</span><span><b>Local Banks, Wallets &amp; Wire Transfer</b><small>Admin-configured bank and wallet instructions</small></span><strong>›</strong></button></div><div class="bb-deposit-note" id="bb-deposit-note">Funds are credited only after payment verification and Admin approval.</div><div id="bb-deposit-step"></div></div>';
   const slot=document.getElementById("bb-deposit-step");
   const details=m=>{
    const address=String(m.address||m.destination_details||"").trim();
    return '<div class="bb-deposit-instructions"><b>'+esc(m.display_name||m.label||"Payment instructions")+'</b>'+(address?'<div class="bb-deposit-qr-wrap"><div class="deposit-qr" data-wallet-qr></div><code class="bb-deposit-address">'+esc(address)+'</code><button type="button" class="bb-deposit-copy" data-copy-address="'+esc(address)+'">Copy deposit address</button></div>':'<p class="bb-deposit-unavailable">Admin has not provided a receiving address for this method yet.</p>')+'<dl>'+(m.asset?'<dt>Asset</dt><dd>'+esc(m.asset)+'</dd>':'')+(m.network?'<dt>Network</dt><dd>'+esc(m.network)+'</dd>':'')+(m.min_amount_usd!=null?'<dt>Minimum (USD)</dt><dd>'+esc(m.min_amount_usd)+'</dd>':'')+(m.max_amount_usd!=null?'<dt>Maximum (USD)</dt><dd>'+esc(m.max_amount_usd)+'</dd>':'')+(m.instructions?'<dt>Instructions</dt><dd>'+esc(m.instructions)+'</dd>':'')+'</dl></div>';
   };
   const renderStep=kind=>{
+   document.getElementById("bb-deposit-method-list").hidden=true;document.getElementById("bb-deposit-note").hidden=true;
    const rows=methods.filter(m=>kind==="crypto"?m.method_type==="crypto":kind==="local"?m.method_type==="fiat":m.method_type==="card");
    if(kind==="card"||!rows.length){slot.innerHTML='<div class="bb-deposit-empty">'+(kind==="card"?"Card top-up is not configured by Admin yet. No card payment will be simulated.":'No active '+(kind==="crypto"?"crypto":"local bank or wallet")+' methods are configured.')+'</div><button type="button" class="bb-deposit-back" data-deposit-back>← Back to methods</button>';return;}
    if(kind==="local"){
@@ -1533,7 +1534,7 @@ async function openAccountFinancialModal(accountId,action,providedMethods){
    select.addEventListener("change",refresh);refresh();
   };
   body.querySelectorAll("[data-deposit-kind]").forEach(btn=>btn.addEventListener("click",()=>renderStep(btn.dataset.depositKind)));
-  slot.addEventListener("click",ev=>{if(ev.target.closest("[data-deposit-back]"))slot.innerHTML="";});
+  slot.addEventListener("click",ev=>{if(ev.target.closest("[data-deposit-back]")){slot.innerHTML="";document.getElementById("bb-deposit-method-list").hidden=false;document.getElementById("bb-deposit-note").hidden=false;}});
   showModal();return;
  }
  body.classList.remove("bb-deposit-visual");
@@ -1623,8 +1624,39 @@ async function loadWalletHistory(){
  box.innerHTML='';if(!items.length){box.textContent='No wallet activity yet.';return;}
  items.forEach(x=>{const row=document.createElement('div');row.className='admin-row';const info=document.createElement('span');const heading=document.createElement('b');heading.textContent=x.kindLabel;const detail=document.createElement('small');detail.textContent=new Date(x.created_at).toLocaleString()+(x.detail?' · '+x.detail:'');info.append(heading,detail);const amount=document.createElement('b');amount.textContent='$'+Number(x.amountValue||0).toFixed(2);const status=document.createElement('em');status.className='status-'+x.status;status.textContent=x.status;row.append(info,amount,status);box.append(row);});
 }
-function loadQrLibrary(url){return new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=url;script.async=true;script.onload=()=>window.QRCode?resolve():reject(new Error("QR library unavailable"));script.onerror=()=>reject(new Error("QR library failed"));document.head.appendChild(script);});}
-async function renderDepositQr(node,address){if(!node)return;node.innerHTML="";node.setAttribute("aria-label","QR code for the selected deposit address");try{if(!window.QRCode){try{await loadQrLibrary("https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js");}catch(_){await loadQrLibrary("https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js");}}if(!node.isConnected)return;new window.QRCode(node,{text:address,width:192,height:192,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});}catch(error){node.textContent="QR could not load. Use the Copy address button.";node.classList.add("qr-unavailable");console.error("Deposit QR generation failed:",error);}}
+let bbQrLibraryPromise=null;
+function loadQrLibrary(url){
+ if(window.QRCode)return Promise.resolve();
+ if(bbQrLibraryPromise)return bbQrLibraryPromise;
+ bbQrLibraryPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src=url;script.async=true;
+  script.onload=()=>window.QRCode?resolve():reject(new Error("QR library unavailable"));
+  script.onerror=()=>reject(new Error("QR library failed"));document.head.appendChild(script);
+ }).catch(error=>{bbQrLibraryPromise=null;throw error;});
+ return bbQrLibraryPromise;
+}
+async function renderDepositQr(node,address){
+ if(!node||!address)return;
+ const normalized=String(address).trim();if(!normalized)return;
+ if(node.dataset.qrAddress===normalized&&node.querySelector("canvas, img, table"))return;
+ node.dataset.qrAddress=normalized;node.setAttribute("aria-label","QR code for the selected Admin deposit address");
+ node.classList.remove("qr-unavailable");
+ if(!node.querySelector(".qr-loading"))node.innerHTML='<span class="qr-loading">Preparing secure QR…</span>';
+ try{
+  if(!window.QRCode){
+   try{await loadQrLibrary("https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js");}
+   catch(_){await loadQrLibrary("https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js");}
+  }
+  if(!node.isConnected||node.dataset.qrAddress!==normalized)return;
+  node.replaceChildren();
+  new window.QRCode(node,{text:normalized,width:192,height:192,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
+  node.dataset.qrReady="true";
+ }catch(error){
+  if(!node.isConnected||node.dataset.qrAddress!==normalized)return;
+  node.textContent="QR unavailable right now. Copy the Admin address below.";
+  node.classList.add("qr-unavailable");console.error("Deposit QR generation failed:",error);
+ }
+}
 function showSelectedWallet(wallets){const id=document.getElementById("deposit-asset")?.value,w=wallets.find(x=>String(x.id)===String(id)),box=document.getElementById("selected-wallet");if(!box||!w)return;box.innerHTML='<div class="wallet-address-card"><small>ADMIN CONTROLLED · '+esc(w.asset)+' / '+esc(w.network)+'</small><div class="deposit-qr" id="deposit-wallet-qr" aria-label="Deposit wallet QR code"></div><code>'+esc(w.address)+'</code><button type="button" data-copy-address="'+esc(w.address)+'">Copy address</button><p>'+esc(w.label||"Official deposit wallet")+'</p></div><form class="client-form" id="wallet-form"><input type="hidden" name="kind" value="deposit"><label>Amount (USD equivalent)<input name="amount_usd" type="number" min="1" step=".01" required></label><label>Amount in crypto<input name="amount_crypto" required></label><label>Blockchain TXID<input name="tx_hash" required></label><button class="portal-primary">Submit for verification</button></form><div data-page-message></div><div class="notice">Only send the selected asset on the exact network. Admin must verify the blockchain transaction before approval.</div>';renderDepositQr(document.getElementById("deposit-wallet-qr"),w.address);}
 async function submitHandler(e){
  const f=e.target;if(!(f instanceof HTMLFormElement))return;
