@@ -741,3 +741,11 @@ body.bb-v3-active .deposit-qr img,body.bb-v3-active .deposit-qr canvas{display:b
 body.bb-v3-active .bb-deposit-address{display:block;width:100%;padding:10px;border-radius:8px;background:#f5f8fc;color:#172b48;text-align:center;overflow-wrap:anywhere;white-space:normal}
 body.bb-v3-active .bb-deposit-unavailable{color:#a14b37;font-size:11px}
 @media(max-width:560px){body.bb-v3-active .bb-deposit-qr-wrap{padding:10px}body.bb-v3-active .deposit-qr{width:196px;min-height:196px}}
+
+/* Deposit method step visibility and stable QR placeholder */
+body.bb-v3-active .bb-deposit-method-list[hidden],
+body.bb-v3-active .bb-deposit-note[hidden]{display:none!important}
+body.bb-v3-active .bb-deposit-qr-wrap .deposit-qr{min-height:208px;min-width:208px;display:grid;place-items:center;overflow:hidden}
+body.bb-v3-active .deposit-qr .qr-loading{font-size:11px;color:#718096;text-align:center}
+body.bb-v3-active .deposit-qr.qr-unavailable{font-size:11px;color:#9a4b3a;text-align:center;padding:14px}
+body.bb-v3-active #bb-deposit-step{min-width:0;max-height:min(68vh,680px);overflow-y:auto;overscroll-behavior:contain}
