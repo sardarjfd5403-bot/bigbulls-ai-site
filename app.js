@@ -689,15 +689,15 @@ function pageContent(p,name){
 
 async function renderMainWalletWithdrawal(){
  const box=document.getElementById("wallet-content");if(!box||!sb||!user)return;
- box.innerHTML='<span class="free-tag">MAIN WALLET · PAYOUT</span><h3>Withdraw from Main Wallet</h3><p>Verified withdrawals are reserved against your wallet and the BIGBULLS internal pool. Admin records the payout reference before funds are marked completed.</p><div class="notice" id="bb-main-wallet-withdraw-balance">Loading available balance…</div><div id="bb-main-wallet-withdraw-form-state">Loading payout networks…</div>';
- const [wallet,methods,holds]=await Promise.all([sb.rpc("ensure_client_wallet"),sb.from("crypto_wallets").select("asset,network").eq("active",true).order("asset"),sb.from("wallet_transactions").select("amount_usd").eq("user_id",user.id).is("account_id",null).eq("kind","withdrawal").in("status",["pending","otp_pending","processing"])]);
+ box.innerHTML='<span class="free-tag">MAIN WALLET · PAYOUT</span><h3>Withdraw from Main Wallet</h3><p>Requests are verified by email OTP and paid manually by Admin after review.</p>'+cashierBuildMarker()+'<div class="notice" id="bb-main-wallet-withdraw-balance">Loading available balance…</div><div id="bb-main-wallet-withdraw-form-state">Loading payment methods…</div>';
+ const [wallet,rails,holds]=await Promise.all([sb.rpc("ensure_client_wallet"),sb.from("cashier_methods").select("id,method_key,display_name,category,asset,network,logo_url,fallback_icon,is_enabled,coming_soon,sort_order").order("sort_order").order("display_name"),sb.from("wallet_transactions").select("amount_usd").eq("user_id",user.id).is("account_id",null).eq("kind","withdrawal").in("status",["pending","otp_pending","processing"])]);
  const status=document.getElementById("bb-main-wallet-withdraw-form-state");if(!status)return;
- if(wallet.error||methods.error||holds.error){status.innerHTML='<div class="notice">Wallet withdrawal setup unavailable: '+esc(wallet.error?.message||methods.error?.message||holds.error?.message||"Please retry.")+'</div>';return;}
+ if(wallet.error||rails.error||holds.error){status.innerHTML='<div class="notice">Wallet withdrawal setup unavailable: '+esc(wallet.error?.message||rails.error?.message||holds.error?.message||"Please retry.")+'</div>';return;}
  const available=Math.max(0,Number(wallet.data||0)-(holds.data||[]).reduce((n,x)=>n+Number(x.amount_usd||0),0));
  const balance=document.getElementById("bb-main-wallet-withdraw-balance");if(balance)balance.textContent="Available Main Wallet balance: $"+available.toFixed(2);
- const options=[...new Map((methods.data||[]).map(x=>[x.asset+"|"+x.network,x])).values()];
- if(!options.length){status.innerHTML='<div class="notice">No payout network is configured by Admin yet.</div>';return;}
- status.innerHTML='<form id="bb-main-wallet-withdrawal-form" class="client-form"><label>Asset & network<select name="asset_network" required>'+options.map(x=>'<option value="'+esc(x.asset+"|"+x.network)+'">'+esc(x.asset+" · "+x.network)+'</option>').join("")+'</select></label><label>Withdrawal amount (USD)<input name="amount_usd" type="number" min="1" max="'+available.toFixed(2)+'" step=".01" required></label><label>Amount in crypto<input name="amount_crypto" type="number" min="0.00000001" step="0.00000001" required></label><label>Receiving address<input name="destination_address" minlength="11" maxlength="220" required></label><button class="portal-primary" type="submit">Submit Main Wallet withdrawal</button><div data-page-message role="status" aria-live="polite"></div></form>';
+ mountCashierRegistryPicker(status,rails.data||[],m=>{
+  status.innerHTML='<div class="bb-main-wallet-selected-method" style="border:1px solid #dbe5f2;border-radius:14px;padding:14px;background:#fff"><p><b>'+esc(m.display_name)+'</b> · '+esc(m.asset||"USD")+' / '+esc(m.network||m.category)+'</p><form id="bb-main-wallet-withdrawal-form" class="client-form"><input type="hidden" name="method_id" value="'+esc(m.id)+'"><label>Withdrawal amount (USD)<input name="amount_usd" type="number" min="1" max="'+available.toFixed(2)+'" step=".01" required></label><label>Amount in '+esc(m.asset||"crypto")+'<input name="amount_crypto" type="number" min="0.00000001" step="any" required></label><label>Receiving address / account details<input name="destination_address" minlength="5" maxlength="220" required></label><button class="portal-primary" type="submit">Continue to email OTP</button><div data-page-message role="status" aria-live="polite"></div></form></div>';
+ });
 }
 async function renderWalletTransfer(){
  const box=document.getElementById("wallet-content");if(!box||!sb||!user)return;
@@ -842,11 +842,16 @@ async function loadPageData(){
  if(activePage==="wallet"){
   const picker=document.getElementById("crypto-wallet-picker");
   if(picker){
-   const {data,error}=await sb.from("crypto_wallets").select("id,asset,network,label,address").eq("active",true).order("asset");
-   if(error){picker.textContent="Wallet database setup required. Please contact admin.";return;}
-   const wallets=data||[];
-   picker.innerHTML=wallets.length?'<label>Choose crypto / network<select id="deposit-asset">'+wallets.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.display_name||w.label||w.asset)+' · '+esc(w.network)+'</option>').join("")+'</select></label><div id="selected-wallet"></div>':'No deposit wallet is currently enabled by admin.';
-   const sel=document.getElementById("deposit-asset");if(sel){sel.addEventListener("change",()=>showSelectedWallet(wallets));showSelectedWallet(wallets);}
+   const {data:registry,error}=await sb.from("cashier_methods").select("id,method_key,display_name,category,asset,network,admin_deposit_address,admin_account_title,admin_iban_or_handle,qr_payload,logo_url,fallback_icon,instructions,min_amount_usd,max_amount_usd,is_enabled,coming_soon,sort_order").order("sort_order").order("display_name");
+   if(error){picker.textContent="Cashier registry unavailable: "+error.message;return;}
+   const methods=(registry||[]).map(m=>({...m,address:m.admin_deposit_address||m.admin_iban_or_handle||"",label:m.display_name,method_type:m.category==="crypto"?"crypto":m.category==="card"?"card":"fiat"}));
+   window.__bbMainWalletCashierMethods=methods;
+   picker.innerHTML='<div>'+cashierBuildMarker()+'<h3>Deposit to Main Wallet</h3><div id="bb-main-wallet-method-picker"></div><div id="bb-main-wallet-deposit-detail"></div></div>';
+   mountCashierRegistryPicker(picker.querySelector("#bb-main-wallet-method-picker"),methods,m=>{
+    const detail=picker.querySelector("#bb-main-wallet-deposit-detail"),address=String(m.address||"").trim(),qrPayload=String(m.qr_payload||address).trim();
+    detail.innerHTML='<section style="border:1px solid #dbe5f2;border-radius:14px;padding:14px;background:#fff"><div style="display:flex;align-items:center;gap:10px"><img src="'+esc(m.logo_url||m.fallback_icon||"/icons/payment-generic.svg")+'" alt="" style="width:36px;height:36px;object-fit:contain" onerror="this.onerror=null;this.src=\'/icons/payment-generic.svg\'"><b>'+esc(m.display_name)+'</b><span style="margin-left:auto;color:#08784e;font-weight:800;font-size:10px">LIVE</span></div>'+(address?'<div style="display:flex;gap:12px;align-items:center;margin:12px 0"><div class="deposit-qr" data-main-wallet-qr></div><code style="overflow-wrap:anywhere">'+esc(address)+'</code><button type="button" data-copy-address="'+esc(address)+'">Copy</button></div>':'<p class="notice">Admin receiving address is not configured.</p>')+(m.instructions?'<p>'+esc(m.instructions)+'</p>':'')+'<form id="wallet-form" class="client-form"><input type="hidden" name="kind" value="deposit"><input type="hidden" name="wallet_id" value="'+esc(m.id)+'"><label>Amount (USD)<input name="amount_usd" type="number" min="'+esc(m.min_amount_usd||1)+'" '+(m.max_amount_usd!=null?'max="'+esc(m.max_amount_usd)+'"':'')+' step=".01" required></label><label>Amount in '+esc(m.asset||"crypto")+'<input name="amount_crypto" type="number" min=".00000001" step="any" required></label><label>Blockchain TXID<input name="tx_hash" minlength="11" required></label><button class="portal-primary" type="submit">Submit deposit for Admin verification</button><div data-page-message role="status" aria-live="polite"></div></form></section>';
+    const qr=detail.querySelector("[data-main-wallet-qr]");if(qr&&qrPayload)renderDepositQr(qr,qrPayload);
+   });
   }
   const {data:mainWalletBalance,error:walletBalanceError}=await sb.rpc("ensure_client_wallet");
   if(walletBalanceError)console.error("Main wallet balance query failed:",walletBalanceError);
@@ -855,7 +860,1311 @@ async function loadPageData(){
   const headerBalance=document.getElementById("header-wallet-balance");if(headerBalance)headerBalance.textContent="$"+walletTotal.toFixed(2);
   const {data:history}=await sb.from("wallet_transactions").select("id,kind,asset,network,amount_usd,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(8);
   const content=document.getElementById("wallet-content");
-  if(content&&history){let box=content.querySelector(".wallet-history");if(box)box.remove();box=document.createElement("div");box.className="wallet-history";box.innerHTML="<h3>Recent wallet activity</h3>"+(history.length?history.map(x=>'<div class="admin-row"><span>'+esc(x.kind)+' · '+esc(x.asset)+' / '+esc(x.network)+'</span><b>$'+Number(x.amount_usd||0).toFixed(2)+'</b><em class="status-'+esc(x.status)+'">'+esc(x.status)+'</em></div>').join(""):"<p>No wallet requests yet.</p>");content.append(box);}
+  if(content&&history){let box=content.querySelector(".wallet-history");if(box)box.remove();box=document.createElement("div");box.className="wallet-history";box.innerHTML="<h3>Recent wallet activity</h3>"+(history.length?history.map(x=>'<div class="admin-row"><span>'+esc(x.kind)+' · '+esc(x.asset)+' / '+esc(x.network)+'</span><b>
+ 
+async function loadSeoAdminPanel(){
+ const root=document.getElementById("bb-seo-admin-panel");if(!root||!sb||!user||!isAdmin())return;
+ const invoke=async(action,payload)=>{const r=await sb.functions.invoke("seo-admin",{body:Object.assign({action},payload||{})});if(r.error)throw r.error;if(r.data&&r.data.error)throw new Error(r.data.error);return r.data;};
+ const status=root.querySelector("#bb-seo-status");
+ try{
+  const d=await invoke("dashboard"),seo=d.seo||{},settings=seo.settings||{},traffic=d.traffic||{},clients=d.clients||{},finance=d.finance||{},trading=d.trading||{};
+  status.textContent="Verified database snapshot · "+new Date(d.generated_at).toLocaleString()+" · "+d.note;
+  const metrics=[["Page views · 24h",traffic.page_views_24h],["Page views · 7d",traffic.page_views_7d],["Page views · 30d",traffic.page_views_30d],["Unique sessions · 30d",traffic.unique_sessions_30d],["Clicks · 30d",traffic.clicks_30d],["New clients · 24h",clients.registrations_24h],["Deposits · 24h",finance.deposit_requests_24h],["Withdrawals · 24h",finance.withdrawal_requests_24h],["Pending orders · 24h",trading.pending_orders_24h],["Filled orders · 24h",trading.filled_orders_24h],["Open positions",trading.active_positions]];
+  root.querySelector("#bb-seo-metrics").innerHTML=metrics.map(x=>'<div class="bb-seo-metric"><small>'+esc(x[0])+'</small><b>'+Number(x[1]||0).toLocaleString()+'</b></div>').join("");
+  root.querySelector("#bb-seo-top-pages").innerHTML=(traffic.top_pages_30d||[]).map(p=>'<div class="admin-row"><span>'+esc(p.path)+'</span><b>'+Number(p.views||0).toLocaleString()+' views</b></div>').join("")||'<p class="fine">No page-view events recorded yet. Tracking starts when this site branch is deployed.</p>';
+  const healthChart=root.querySelector("#bb-seo-health-chart");if(healthChart){const rows=(seo.pages||[]).slice().sort((a,b)=>Number(b.seo_score||0)-Number(a.seo_score||0));healthChart.innerHTML=rows.length?rows.map(p=>'<div class="bb-seo-bar-row"><span title="'+esc(p.path)+'">'+esc(p.path)+'</span><div class="bb-seo-bar-track"><i style="width:'+Math.max(0,Math.min(100,Number(p.seo_score||0)))+'%"></i></div><b>'+Number(p.seo_score||0)+'/100</b></div>').join(""):'<p class="fine">Run the first 5-minute audit to populate page scores.</p>';}
+  const integrations=d.integrations||{};
+  const gsc=d.search_console||{};
+  root.querySelector("#bb-gsc-summary").innerHTML=[
+   ["Clicks · 28 days",gsc.clicks_28d||0],
+   ["Impressions · 28 days",gsc.impressions_28d||0],
+   ["CTR · 28 days",(Number(gsc.ctr_28d||0)*100).toFixed(2)+"%"],
+   ["Average position",gsc.average_position_28d==null?"—":Number(gsc.average_position_28d).toFixed(1)]
+  ].map(x=>'<div class="bb-seo-metric"><small>'+esc(x[0])+'</small><b>'+esc(x[1])+'</b></div>').join("");
+  root.querySelector("#bb-gsc-queries").innerHTML=(gsc.top_queries||[]).slice(0,8).map(q=>'<div class="admin-row"><span>'+esc(q.dimension_value)+'</span><b>'+Number(q.clicks||0).toLocaleString()+' clicks · '+Number(q.impressions||0).toLocaleString()+' impressions · pos '+Number(q.average_position||0).toFixed(1)+'</b></div>').join("")||'<p class="fine">No Google search data stored yet. Add the service-account secret, grant property access, then sync.</p>';
+  const chart=root.querySelector("#bb-gsc-chart");if(chart){const rows=(gsc.top_queries||[]).slice(0,6),max=Math.max(1,...rows.map(x=>Number(x.impressions||0)));chart.innerHTML=rows.length?rows.map(x=>'<div class="bb-seo-bar-row"><span title="'+esc(x.dimension_value)+'">'+esc(String(x.dimension_value).slice(0,22))+'</span><div class="bb-seo-bar-track"><i style="width:'+Math.max(2,Number(x.impressions||0)/max*100)+'%"></i></div><b>'+Number(x.clicks||0).toLocaleString()+' clicks</b></div>').join(""):'<p class="fine">No Search Console query data yet. Sync Google Search Console.</p>';}
+  status.textContent+=" · AI provider: "+(integrations.gemini_model_configured?"Gemini key configured":"Gemini key missing")+" · Search Console property: "+(integrations.search_console_connected?"marked connected":"not connected")+" · GSC service account: "+(integrations.google_service_account_configured?"configured":"missing")+" · Monitor: 5 min · Gemini research: quota-aware 90 min";
+  root.querySelector("#bb-seo-ai-enabled").checked=settings.ai_enabled===true;
+  root.querySelector("#bb-seo-ai-enabled").disabled=!integrations.gemini_model_configured;
+  root.querySelector("#bb-seo-publishing-enabled").checked=settings.publishing_enabled===true;
+  root.querySelector("#bb-seo-auto-publish").checked=settings.auto_publish_enabled===true;
+  root.querySelector("#bb-seo-auto-publish").disabled=!integrations.gemini_model_configured;
+  root.querySelector("#bb-growth-monitoring").checked=settings.growth_monitoring_enabled===true;
+  root.querySelector("#bb-growth-monitoring").disabled=!integrations.gemini_model_configured;
+  root.querySelector("#bb-social-drafts").checked=settings.social_drafts_enabled!==false;
+  root.querySelector("#bb-social-drafts").disabled=!integrations.gemini_model_configured;
+  root.querySelector("#bb-seo-max-posts").value=Number(settings.max_daily_posts||3);
+  root.querySelector("#bb-seo-keywords").innerHTML=(seo.keywords||[]).map(k=>'<div class="admin-row"><span><b>'+esc(k.keyword)+'</b><small>'+esc(k.intent)+' · '+esc(k.target_path||"/")+'</small></span><em>'+esc(k.status)+'</em></div>').join("")||'<p class="fine">No tracked keywords yet. Search volume and ranking remain blank until Search Console/provider data is connected.</p>';
+  root.querySelector("#bb-seo-cards").innerHTML=(seo.cards||[]).map(c=>'<div class="admin-row"><span><b>'+esc(c.title)+'</b><small>'+esc(c.slug)+' · '+esc(c.focus_keyword||"No focus keyword")+' · '+esc(c.status)+'</small></span>'+(c.status==="draft"?'<button type="button" data-seo-publish="'+esc(c.id)+'">Publish</button>':"")+'</div>').join("")||'<p class="fine">No SEO cards created yet.</p>';
+  root.querySelector("#bb-seo-pages").innerHTML=(seo.pages||[]).map(p=>'<div class="admin-row"><span><b>'+esc(p.path)+'</b><small>'+esc(p.page_title||"Untitled")+' · '+esc(p.focus_keyword||"No keyword")+'</small></span><b>'+Number(p.seo_score||0)+'/100</b></div>').join("")||'<p class="fine">No page audit records yet.</p>';
+  root.querySelector("#bb-seo-save-settings").onclick=async()=>{const b=root.querySelector("#bb-seo-save-settings");b.disabled=true;try{await invoke("save_settings",{ai_enabled:root.querySelector("#bb-seo-ai-enabled").checked,publishing_enabled:root.querySelector("#bb-seo-publishing-enabled").checked,auto_publish_enabled:root.querySelector("#bb-seo-auto-publish").checked,growth_monitoring_enabled:root.querySelector("#bb-growth-monitoring").checked,growth_interval_minutes:5,social_drafts_enabled:root.querySelector("#bb-social-drafts").checked,max_daily_posts:Number(root.querySelector("#bb-seo-max-posts").value||1)});status.textContent="SEO and growth settings saved.";await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-keyword-form").onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,b=f.querySelector("button");b.disabled=true;try{await invoke("save_keyword",Object.fromEntries(new FormData(f)));f.reset();await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-generate-content").onclick=async()=>{const f=root.querySelector("#bb-seo-card-form"),b=root.querySelector("#bb-seo-generate-content");const title=f.elements.title.value.trim(),keyword=f.elements.focus_keyword.value.trim();if(!title||!keyword){status.textContent="Enter an article title and focus keyword first.";return;}b.disabled=true;status.textContent="Gemini is researching and drafting SEO content…";try{const r=await invoke("generate_seo_draft",{title,focus_keyword:keyword,page_path:f.elements.page_path.value});f.elements.slug.value=r.card.slug;f.elements.excerpt.value=r.card.excerpt;f.elements.content.value=r.card.content;status.textContent="Gemini draft created and saved. Review facts and wording before publishing.";}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-card-form").onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,b=f.querySelector("button");b.disabled=true;try{await invoke("save_card",Object.fromEntries(new FormData(f)));f.reset();await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-page-form").onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,b=f.querySelector("button");b.disabled=true;try{const data=Object.fromEntries(new FormData(f));data.seo_score=Number(data.seo_score||0);await invoke("save_page",data);await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelectorAll("[data-seo-publish]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await invoke("publish_card",{id:b.dataset.seoPublish});await loadSeoAdminPanel();}catch(e){status.textContent=e.message;b.disabled=false;}});
+  const growthStatus=root.querySelector("#bb-growth-status");
+  const refreshGrowth=async()=>{
+   const response=await sb.functions.invoke("growth-engine",{body:{action:"dashboard"}});
+   if(response.error)throw response.error;
+   const data=response.data||{};
+   const runs=data.runs||[],posts=data.posts||[];
+   growthStatus.textContent=(data.settings?.growth_monitoring_enabled?"5-minute SEO checks ENABLED":"SEO checks PAUSED")+" · Last run: "+(data.settings?.last_growth_run_at?new Date(data.settings.last_growth_run_at).toLocaleString():"not run yet")+" · Latest cycle: "+(runs[0]?.status||"none");
+   root.querySelector("#bb-growth-runs").innerHTML=runs.map(x=>'<div class="admin-row"><span><b>'+esc(x.status.toUpperCase())+'</b><small>'+new Date(x.started_at).toLocaleString()+' · '+esc(x.error||x.summary||"No strategy returned")+'</small></span></div>').join("")||'<p class="fine">No growth cycles recorded yet.</p>';
+   root.querySelector("#bb-growth-posts").innerHTML=posts.map(x=>'<article class="admin-transaction">'+(x.banner_url?'<a href="'+esc(x.banner_url)+'" target="_blank" rel="noopener"><img src="'+esc(x.banner_url)+'" alt="Generated BIGBULLS banner" style="width:100%;max-width:520px;border-radius:12px"></a>':"")+'<b>'+esc(x.title)+'</b><p>'+esc(x.caption)+'</p><p>'+esc((x.hashtags||[]).join(" "))+'</p><small>'+esc(x.status)+' · '+new Date(x.created_at).toLocaleString()+'</small>'+(x.target_url?'<p><a href="'+esc(x.target_url)+'" target="_blank" rel="noopener">Open related article</a></p>':"")+'</article>').join("")||'<p class="fine">No AI social creatives generated yet.</p>';
+  };
+  try{await refreshGrowth();}catch(e){growthStatus.textContent="Growth engine unavailable: "+(e.message||String(e));}
+  root.querySelector("#bb-growth-run-now").onclick=async()=>{const b=root.querySelector("#bb-growth-run-now");b.disabled=true;growthStatus.textContent="AI is checking traffic, keywords and SEO opportunities…";try{const r=await sb.functions.invoke("growth-engine",{body:{action:"run"}});if(r.error)throw r.error;if(r.data?.error)throw new Error(r.data.error);growthStatus.textContent=r.data?.skipped?"Cycle skipped: "+r.data.reason:"Growth cycle completed · "+(r.data?.strategy||"Strategy saved");await refreshGrowth();await loadSeoAdminPanel();}catch(e){growthStatus.textContent="Growth cycle failed: "+(e.message||String(e));}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-refresh").onclick=()=>loadSeoAdminPanel();
+  root.querySelector("#bb-gsc-sync").onclick=async()=>{const b=root.querySelector("#bb-gsc-sync");b.disabled=true;status.textContent="Connecting to Google Search Console and importing the latest available 28-day data…";try{const r=await invoke("sync_search_console");status.textContent="Search Console sync successful · "+r.page_rows+" pages · "+r.query_rows+" queries · "+r.start_date+" to "+r.end_date;await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-run-audit").onclick=async()=>{const b=root.querySelector("#bb-seo-run-audit");b.disabled=true;status.textContent="Auditing live website pages…";try{const r=await invoke("audit_pages");status.textContent="SEO audit completed for "+r.results.length+" pages. Average score: "+Math.round(r.results.reduce((n,p)=>n+p.seo_score,0)/r.results.length)+"/100.";await loadSeoAdminPanel();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};
+  root.querySelector("#bb-seo-assistant-form").onsubmit=async ev=>{ev.preventDefault();const f=ev.currentTarget,b=f.querySelector("button"),out=root.querySelector("#bb-seo-assistant-answer");b.disabled=true;out.textContent="Checking recorded database facts…";try{const r=await invoke("assistant",{question:new FormData(f).get("question")});out.textContent=r.answer+(r.ai_model?"":" AI provider key is not configured; live factual snapshot is shown in the dashboard.");}catch(e){out.textContent=e.message;}finally{b.disabled=false;}};
+ }catch(e){status.textContent="SEO dashboard unavailable: "+(e.message||String(e));}
+}
+
+if(activePage==="admin"&&isAdmin()){
+  loadSeoAdminPanel();
+  const [profiles,allAccounts,adminUsersResult]=await Promise.all([
+   sb.from("profiles").select("id,full_name,email,country,phone,created_at").order("full_name"),
+   sb.from("trading_accounts").select("id,user_id,account_mode,account_number,display_name,account_type,currency,balance,status,archived_at,deleted_at").is("deleted_at",null).order("created_at",{ascending:false}),
+   sb.rpc("admin_list_users")
+  ]);
+  // Use the authenticated admin directory (auth.users) for unmasked addresses.
+  // profiles.email may be privacy-masked for partner-facing dashboard compatibility.
+  const adminEmailMap=new Map((adminUsersResult.data||[]).map(x=>[x.user_id,String(x.email||"").trim()]).filter(x=>x[1]));
+  const {data:adminDemoLedgers,error:adminDemoLedgerError}=await sb.from("bb_paper_execution_accounts").select("account_id,user_id,virtual_balance").eq("account_mode","demo");
+  const adminDemoBalanceByAccount=new Map((adminDemoLedgers||[]).map(x=>[x.account_id,Number(x.virtual_balance||0)]));
+  const {data:paperAccounts,error:paperAccountsError}=await sb.from("bb_paper_accounts").select("user_id,account_state,updated_at").order("updated_at",{ascending:false});
+  const {data:mt5DemoRows,error:mt5DemoError}=await sb.from("bb_mt5_demo_accounts").select("account_id,user_id,account_state,updated_at").order("updated_at",{ascending:false});
+  const {data:commissionRows,error:commissionRowsError}=await sb.from("partner_commission_ledger").select("*").order("created_at",{ascending:false}).limit(100);
+  const [ibAppsResult,ibWalletsResult,ibRefsResult,ibRatesResult,ibPayoutsResult]=await Promise.all([
+   sb.from("partner_applications").select("user_id,partner_type,status,referral_code,tier,ib_role,created_at,reviewed_at").order("created_at",{ascending:false}),
+   sb.from("partner_wallet_accounts").select("partner_user_id,available_balance,total_earned,total_paid,total_transferred"),
+   sb.rpc("admin_list_partner_referrals"),
+   sb.from("partner_commission_rates").select("tier,commission_per_lot,enabled,updated_at").order("tier"),
+   sb.from("partner_payout_requests").select("*").order("created_at",{ascending:false}).limit(100)
+  ]);
+  const ibApps=ibAppsResult.data||[],ibWallets=ibWalletsResult.data||[],ibRefs=ibRefsResult.data||[],ibRates=ibRatesResult.data||[],ibPayouts=ibPayoutsResult.data||[];
+  const clientBox=document.getElementById("admin-client-accounts");
+  if(clientBox){
+   let dossierPanel=document.getElementById("bb-client-dossier-panel");
+   if(!dossierPanel){dossierPanel=document.createElement("section");dossierPanel.id="bb-client-dossier-panel";dossierPanel.className="admin-client-block";clientBox.parentElement.insertBefore(dossierPanel,clientBox);}
+   dossierPanel.innerHTML='<div class="bb-exec-admin-head"><div><small>PRIVATE CLIENT RECORDS</small><h3>Client Dossier / Digital File</h3><p>Search by Client File ID or Trading Account Number.</p></div><span class="bb-exec-status ready">ADMIN ONLY</span></div><div class="bb-dossier-search"><input id="bb-dossier-lookup" inputmode="numeric" placeholder="Enter Client File ID / Account Number"><button type="button" id="bb-dossier-open" class="bb-exec-halt">Open Client File</button></div><div id="bb-dossier-result">Each registered client receives a separate backend dossier.</div>';
+   const dossierButton=dossierPanel.querySelector("#bb-dossier-open");
+   dossierButton.onclick=async()=>{
+    const lookup=dossierPanel.querySelector("#bb-dossier-lookup").value.trim(),out=dossierPanel.querySelector("#bb-dossier-result");
+    if(!lookup){out.textContent="Enter a Client File ID or Trading Account Number.";return;}
+    dossierButton.disabled=true;out.textContent="Loading secure client file…";
+    const response=await sb.functions.invoke("trading-gateway",{body:{action:"client_dossier",lookup}});
+    dossierButton.disabled=false;
+    const d=response.data;
+    if(response.error||!d?.profile){out.textContent=d?.error||response.error?.message||"Client file unavailable.";return;}
+    const p=d.profile;
+    const section=(heading,items,render)=>'<h4>'+heading+' ('+items.length+')</h4>'+(items.length?items.map(render).join(""):'<p class="fine">No records yet.</p>');
+    const row=(left,right,sub)=>'<div class="admin-row"><span><b>'+left+'</b><small>'+sub+'</small></span><b>'+right+'</b></div>';
+    out.innerHTML='<div class="bb-dossier-profile"><div><small>CLIENT FILE · BB-'+esc(d.dossier?.dossier_number||"—")+'</small><h3>'+esc(p.full_name||"Client")+'</h3><p>'+esc(p.email||"")+' · '+esc(p.phone||"")+' · '+esc(p.country||"")+'</p><p>UUID: '+esc(p.id)+' · '+esc(p.status||"")+'</p></div><span class="bb-exec-status ready">'+esc(d.dossier?.folder_status||"ACTIVE")+'</span></div>'+
+    section("Trading Accounts",d.accounts,x=>row("#"+esc(x.account_number)+" · "+esc((x.account_mode||"").toUpperCase()),esc(x.currency)+" "+Number(x.balance||0).toFixed(2),esc(x.account_type||"")+" · "+esc(x.status||"")))+
+    section("Wallet / Deposit / Withdrawal Ledger",d.wallet_transactions,x=>row(esc(x.kind)+" · "+esc(x.asset)+" · "+esc(x.status),"$"+Number(x.amount_usd||0).toFixed(2),esc(x.tx_hash||"No TX hash")+" · "+new Date(x.created_at).toLocaleString()))+
+    section("Payment Submissions",d.payment_submissions,x=>row(esc(x.status),esc(x.txid||""),new Date(x.submitted_at).toLocaleString()))+
+    section("Orders",d.orders,x=>row(esc(x.symbol)+" · "+esc(x.side)+" · "+esc(x.order_type),esc(x.quantity)+" @ "+esc(x.requested_price??"Market"),esc(x.status)+" · "+new Date(x.created_at).toLocaleString()))+
+    section("Positions",d.positions,x=>{const pipSize=/^(XAUUSD|XAU\/USD|GOLD)$/i.test(String(x.symbol||"").replaceAll("_",""))?0.1:null,entry=Number(x.entry_price),mark=Number(x.mark_price),side=String(x.side||"").toUpperCase(),pips=pipSize&&Number.isFinite(entry)&&Number.isFinite(mark)?((side==="BUY"||side==="LONG")?mark-entry:entry-mark)/pipSize:null;return row(esc(x.symbol)+" · "+esc(x.side)+" · "+esc(x.status),esc(x.quantity)+" · P/L "+Number(x.unrealized_pnl||x.realized_pnl||0).toFixed(2), "Opened "+new Date(x.opened_at).toLocaleString()+(pips===null?"":" · "+(pips>=0?"+":"")+pips.toFixed(0)+" pips"));})+
+    section("Fills / Executions",d.fills,x=>row(esc(x.symbol)+" · "+esc(x.side),esc(x.quantity)+" @ "+esc(x.fill_price),new Date(x.filled_at).toLocaleString()))+
+    section("Audit Trail",d.audit_events,x=>row(esc(x.event_type),esc(x.account_mode||""),esc(x.entity_type||"")+" · "+new Date(x.created_at).toLocaleString()));
+   };
+  }
+  if(clientBox){
+   let executionPanel=document.getElementById("bb-execution-admin-status");
+   if(!executionPanel){executionPanel=document.createElement("section");executionPanel.id="bb-execution-admin-status";executionPanel.className="admin-client-block";clientBox.parentElement.insertBefore(executionPanel,clientBox);}
+   const {data:executionData,error:executionError}=await sb.functions.invoke("trading-gateway",{body:{action:"admin_status"}});
+   if(executionError||!executionData?.execution){executionPanel.innerHTML='<b>Execution controls unavailable</b><p>'+esc(executionError?.message||"Trading gateway is unavailable.")+'</p>';}
+   else{
+    const ex=executionData.execution,limits=ex.risk_limits||{},checks=Object.entries(ex.readiness||{}).map(([k,v])=>'<div class="bb-exec-check"><span>'+esc(k.replaceAll("_"," "))+'</span><b class="'+(v?"ready":"blocked")+'">'+(v?"VERIFIED":"NOT VERIFIED")+'</b></div>').join("");
+    executionPanel.innerHTML='<div class="bb-exec-admin-head"><div><small>BIGBULLS SERVER CONTROL</small><h3>Execution & Risk Control</h3></div><span class="bb-exec-status '+(ex.global_halt?"blocked":"ready")+'">'+(ex.global_halt?"GLOBAL HALT ACTIVE":"SERVER ONLINE")+'</span></div><div class="bb-exec-admin-grid"><div><small>Demo engine</small><b>'+(ex.demo_enabled?"AVAILABLE":"HALTED")+'</b></div><div><small>Live execution</small><b class="blocked">'+(ex.live_effective?"ENABLED":"LOCKED")+'</b></div><div><small>Trading accounts</small><b>'+Number(executionData.totals?.accounts||0)+'</b></div><div><small>Open positions</small><b>'+Number(executionData.totals?.open_positions||0)+'</b></div><div><small>Recorded orders</small><b>'+Number(executionData.totals?.orders||0)+'</b></div></div><h4>Global risk limits</h4><div class="bb-exec-admin-grid"><div><small>Risk / trade</small><b>'+Number(limits.max_risk_per_trade_pct||1).toFixed(2)+'%</b></div><div><small>Daily loss cap</small><b>'+Number(limits.max_daily_loss_pct||3).toFixed(2)+'%</b></div><div><small>Aggregate risk</small><b>'+Number(limits.max_aggregate_risk_pct||3).toFixed(2)+'%</b></div><div><small>Max open positions</small><b>'+Number(limits.max_open_positions||5)+'</b></div><div><small>Max leverage</small><b>1:'+Number(limits.max_leverage||100)+'</b></div></div><button type="button" id="bb-exec-risk-config" class="bb-exec-halt">Configure global risk limits</button><h4>Live execution readiness</h4><div class="bb-exec-checks">'+checks+'<div class="bb-exec-check"><span>Execution adapter configured</span><b class="'+(ex.adapter_ready?"ready":"blocked")+'">'+(ex.adapter_ready?"READY":"NOT CONFIGURED")+'</b></div></div><p class="bb-exec-warning">Live execution stays locked until every verification and a real execution adapter are configured. A BIGBULLS server alone does not create external liquidity, settlement or regulatory authorization.</p><button type="button" id="bb-exec-halt-toggle" class="bb-exec-halt">'+(ex.global_halt?"Resume Demo engine":"Emergency halt all execution")+'</button>';
+    const riskButton=executionPanel.querySelector("#bb-exec-risk-config");
+     if(riskButton)riskButton.onclick=async()=>{
+      const fields=[
+       ["max_risk_per_trade_pct","Maximum risk per trade (%)",limits.max_risk_per_trade_pct||1],
+       ["max_daily_loss_pct","Maximum daily loss (%)",limits.max_daily_loss_pct||3],
+       ["max_aggregate_risk_pct","Maximum aggregate open risk (%)",limits.max_aggregate_risk_pct||3],
+       ["max_open_positions","Maximum open positions",limits.max_open_positions||5],
+       ["max_leverage","Maximum leverage (e.g. 100 for 1:100)",limits.max_leverage||100]
+      ];
+      const next={};
+      for(const [key,label,value] of fields){const raw=await bbPrompt(label,String(value),{title:"Global risk limits"});if(raw===null)return;const parsed=Number(raw);if(!Number.isFinite(parsed)){await bbAlert("Enter a valid number for "+label+".");return;}next[key]=parsed;}
+      riskButton.disabled=true;
+      const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_risk",...next}});
+      if(result.error){riskButton.disabled=false;await bbAlert(result.error.message);return;}
+      await loadPageData();
+     };
+    const haltButton=executionPanel.querySelector("#bb-exec-halt-toggle");
+    if(haltButton)haltButton.onclick=async()=>{const enabled=!ex.global_halt;const reason=enabled?(await bbPrompt("Reason for emergency halt","Administrator emergency stop")||"Administrator emergency stop"):"Administrator resumed Demo execution";if(enabled&&!reason)return;haltButton.disabled=true;const result=await sb.functions.invoke("trading-gateway",{body:{action:"set_global_halt",enabled,reason}});if(result.error){haltButton.disabled=false;await bbAlert(result.error.message);return;}await loadPageData();};
+   }
+  }
+  if(clientBox){
+   if(profiles.error||allAccounts.error||adminDemoLedgerError)clientBox.textContent="Client list unavailable: "+(profiles.error||allAccounts.error||adminDemoLedgerError).message;
+   else{
+    const accs=allAccounts.data||[];
+    clientBox.innerHTML=(profiles.data||[]).map((p,index)=>{
+     const owned=accs.filter(a=>a.user_id===p.id);
+     const realAccounts=owned.filter(a=>String(a.account_mode||"").toLowerCase()==="real");
+     const demoAccounts=owned.filter(a=>String(a.account_mode||"").toLowerCase()==="demo");
+     const accountLine=(a,isDemo)=>{
+      const bal=isDemo?(adminDemoBalanceByAccount.get(a.id)??Number(a.balance||0)):Number(a.balance||0);
+      const archived=!!a.archived_at;
+      const status=(a.status||"").toUpperCase()+(archived?" · ARCHIVED":"");
+      return '<div class="bb-admin-account-line"><div class="bb-admin-account-meta"><b>#'+esc(a.account_number||"—")+'</b><span class="bb-admin-account-mode '+(isDemo?'demo':'real')+'">'+(isDemo?'DEMO':'REAL')+'</span><small>'+esc(a.account_type||"Standard")+' · '+esc(status)+'</small></div><div class="bb-admin-account-balance"><b>'+esc(a.currency||"USD")+' '+bal.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+'</b><button type="button" class="'+(isDemo?'bb-admin-demo-adjust':'bb-admin-real-adjust')+'" '+(isDemo?'data-admin-demo-balance="'+esc(a.id)+'" data-user-id="'+esc(p.id)+'"':'data-admin-adjust="'+esc(a.id)+'"')+'>'+(isDemo?'Set / Top-up':'Adjust balance')+'</button></div></div>';
+     };
+     const realHtml=realAccounts.length?realAccounts.map(a=>accountLine(a,false)).join(""):'<span class="bb-admin-no-account">No Real account</span>';
+     const demoHtml=demoAccounts.length?'<div class="bb-admin-demo-list"><small>DEMO ACCOUNTS</small>'+demoAccounts.map(a=>accountLine(a,true)).join("")+'</div>':'';
+     return '<tr><td class="bb-admin-serial">'+String(index+1).padStart(2,"0")+'</td><td><div class="bb-admin-client-name">'+esc(p.full_name||"Client")+'</div><small class="bb-admin-client-country">'+esc([p.country,p.phone].filter(Boolean).join(" · "))+'</small></td><td><a class="bb-admin-client-email" href="mailto:'+esc(p.email||"")+'">'+esc(p.email||"Email unavailable")+'</a></td><td><div class="bb-admin-real-list">'+realHtml+'</div>'+demoHtml+'</td></tr>';
+    }).join("");
+    if(!(profiles.data||[]).length)clientBox.innerHTML='<div class="bb-admin-empty">No registered clients found.</div>';
+    else clientBox.innerHTML='<div class="bb-admin-client-table-wrap"><table class="bb-admin-client-table"><thead><tr><th>Serial No.</th><th>Client Name</th><th>Client Email</th><th>Real Trading Accounts &amp; Balance Adjustment</th></tr></thead><tbody>'+clientBox.innerHTML+'</tbody></table></div>';
+   }
+  }
+  const [w,t,ac,tr,kyc,partners,productOrders,supportTickets]=await Promise.all([
+   sb.from("crypto_wallets").select("*").order("asset"),
+   sb.from("wallet_transactions").select("*").in("status",["pending","otp_pending","processing"]).order("created_at"),
+   sb.from("trading_accounts").select("*").eq("status","pending").order("created_at"),
+   sb.from("account_transfers").select("*").eq("status","pending").order("created_at"),
+   sb.from("kyc_submissions").select("*").order("created_at",{ascending:false}).limit(100),
+   sb.from("partner_applications").select("*").eq("status","pending").order("created_at"),
+   sb.from("product_orders").select("*").eq("status","pending").order("created_at"),
+   sb.from("support_tickets").select("*").order("created_at",{ascending:false}).limit(100)
+  ]);
+  const wl=document.getElementById("admin-wallet-list");
+  if(wl)wl.innerHTML=w.error?"Wallet table not ready. Run the SQL setup first.":(w.data||[]).map(x=>'<div class="admin-row"><span><b>'+esc(x.asset)+' · '+esc(x.network)+'</b><small>'+esc(x.address)+'</small></span><button data-wallet-toggle="'+esc(x.id)+'" data-active="'+String(x.active)+'">'+(x.active?"Disable":"Enable")+'</button></div>').join("")||"No wallets configured.";
+  const tl=document.getElementById("admin-transactions");
+  if(tl){
+   if(t.error)tl.textContent="Transaction table not ready: "+t.error.message;
+   else {
+    const rows=await Promise.all((t.data||[]).map(async x=>{
+     const proof=x.proof_path?await sb.storage.from("payment-proofs").createSignedUrl(x.proof_path,300):null;
+     const processing=x.status==="processing",otpPending=x.status==="otp_pending";
+     return '<div class="admin-transaction"><b>'+esc(x.kind.toUpperCase())+' · '+esc(x.asset)+' / '+esc(x.network)+' · '+esc(x.status.toUpperCase())+'</b><small>Invoice '+esc(x.invoice_id||x.id)+' · Client '+esc(x.user_id)+' · Account '+esc(x.account_id||"—")+'</small><small>Amount $'+Number(x.amount_usd||0).toFixed(2)+' · '+esc(x.amount_crypto||"")+' · '+new Date(x.created_at).toLocaleString()+'</small><small>'+(x.kind==="withdrawal"?'Receiving address / Binance ID: ':'Deposit TXID: ')+esc(x.kind==="withdrawal"?x.destination_address:x.tx_hash||"")+'</small>'+(proof?.data?.signedUrl?'<a href="'+esc(proof.data.signedUrl)+'" target="_blank" rel="noopener">View payment proof</a>':'')+(otpPending?'<small>Awaiting client email OTP verification. Admin may reject this request while it remains unverified.</small><button data-review="'+esc(x.id)+'" data-status="rejected">Reject unverified request</button>':(processing?'<button data-complete-withdrawal="'+esc(x.id)+'">Confirm payout sent</button>':'<button data-review="'+esc(x.id)+'" data-status="approved">Approve / process</button>')+(processing?'':'<button data-review="'+esc(x.id)+'" data-status="rejected">Reject</button>'))+(x.rejection_reason?'<small>Rejection: '+esc(x.rejection_reason)+'</small>':'')+'</div>';
+    }));
+    tl.innerHTML=rows.join("")||"No pending wallet requests.";
+   }
+  }
+  const po=document.getElementById("admin-product-orders");
+  if(po)po.innerHTML=productOrders.error?'<div class="notice error">'+esc(productOrders.error.message)+'</div>':(productOrders.data||[]).map(o=>'<div class="admin-transaction"><b>'+esc(o.product_code)+' · $'+Number(o.amount_usd||0).toFixed(2)+'</b><small>Client '+esc(o.user_id)+' · '+new Date(o.created_at).toLocaleString()+'</small><small>Payment '+esc(o.payment_method||"")+' · TXID '+esc(o.payment_reference||"Missing")+'</small><button data-product-order-review="'+esc(o.id)+'" data-status="paid">Verify payment & issue license</button><button data-product-order-review="'+esc(o.id)+'" data-status="rejected">Reject order</button></div>').join("")||"No pending Echo System orders.";
+  const kq=document.getElementById("admin-kyc-queue");
+   if(kq){
+    if(kyc.error)kq.innerHTML='<div class="notice error">KYC queue unavailable: '+esc(kyc.error.message)+'</div>';
+    else if(!kyc.data?.length)kq.textContent="No KYC submissions have been received yet.";
+    else{
+     const latestByClient=new Map();
+     (kyc.data||[]).forEach(function(x){if(!latestByClient.has(x.user_id))latestByClient.set(x.user_id,x);});
+     const clientRows=Array.from(latestByClient.values());
+     const profileById=new Map((profiles.data||[]).map(function(p){return [p.id,p];}));
+     const dateText=function(value){return value?new Date(value).toLocaleString():"—";};
+     const rows=await Promise.all(clientRows.map(async function(x,index){
+      const profile=profileById.get(x.user_id)||{};
+      const front=x.document_front_path?await sb.storage.from("kyc-documents").createSignedUrl(x.document_front_path,300):null;
+      const back=x.document_back_path?await sb.storage.from("kyc-documents").createSignedUrl(x.document_back_path,300):null;
+      const pending=x.status==="pending";
+      const name=x.legal_name||[x.first_name,x.last_name].filter(Boolean).join(" ")||profile.full_name||"Client";
+      const frontLink=front?.data?.signedUrl?'<a target="_blank" rel="noopener noreferrer" href="'+esc(front.data.signedUrl)+'">View front</a>':'<span class="bb-kyc-doc-missing">Unavailable</span>';
+      const backLink=back?.data?.signedUrl?'<a target="_blank" rel="noopener noreferrer" href="'+esc(back.data.signedUrl)+'">View back</a>':(x.document_back_path?'<span class="bb-kyc-doc-missing">Unavailable</span>':'<span class="bb-kyc-doc-missing">Not supplied</span>');
+      const review=pending?'<div class="bb-kyc-review-controls"><label>Rejection reasons<select multiple data-kyc-reasons><option value="document_blurry">Blurry / unreadable document</option><option value="expired_document">Expired document</option><option value="name_mismatch">Name mismatch</option><option value="photo_mismatch">Photo mismatch</option><option value="missing_back">Missing back side</option><option value="address_incomplete">Incomplete address</option><option value="dob_mismatch">Date of birth mismatch</option><option value="unsupported_document">Unsupported document</option><option value="document_tampering">Altered / damaged document</option><option value="other">Other</option></select></label><label>Admin response<textarea data-kyc-admin-note rows="2" maxlength="1000" placeholder="Optional guidance for client"></textarea></label><button data-kyc-review="'+esc(x.id)+'" data-status="approved">Approve KYC</button><button data-kyc-review="'+esc(x.id)+'" data-status="rejected">Reject KYC</button></div>':'<span class="bb-kyc-status">'+esc(String(x.status||"unknown").toUpperCase())+'</span><small class="bb-kyc-reviewed">Completed: '+(x.status==="approved"?dateText(x.reviewed_at):"—")+'</small>'+(x.admin_note?'<small>Admin: '+esc(x.admin_note)+'</small>':"");
+      return '<tr><td>'+(index+1)+'</td><td><b>'+esc(name)+'</b><small>'+esc(profile.email||"")+'</small><small class="bb-kyc-id">Client ID: '+esc(x.user_id)+'</small></td><td>'+dateText(profile.created_at)+'</td><td>'+esc(x.document_type||"—")+'<small>'+esc(x.document_number||"")+'</small></td><td>'+dateText(x.created_at)+'</td><td>'+frontLink+'</td><td>'+backLink+'</td><td>'+review+'</td></tr>';
+     }));
+     kq.innerHTML='<style>#admin-kyc-queue .bb-kyc-table-wrap{width:100%;overflow-x:auto;border:1px solid #dce5f0;border-radius:12px;background:#fff}#admin-kyc-queue table{width:100%;min-width:1050px;border-collapse:collapse;font-size:12px}#admin-kyc-queue th{background:#edf3fb;color:#24364d;text-align:left;font-weight:700;white-space:nowrap;padding:11px 10px;border-bottom:1px solid #dce5f0}#admin-kyc-queue td{padding:12px 10px;vertical-align:top;border-bottom:1px solid #e8edf4;color:#26364a}#admin-kyc-queue tbody tr:last-child td{border-bottom:0}#admin-kyc-queue td small{display:block;color:#718096;margin-top:4px;overflow-wrap:anywhere}#admin-kyc-queue a{color:#1769d2;font-weight:700;text-decoration:underline;white-space:nowrap}#admin-kyc-queue .bb-kyc-id{max-width:180px;font-size:10px}#admin-kyc-queue .bb-kyc-doc-missing{color:#8793a3}#admin-kyc-queue .bb-kyc-status{display:inline-block;padding:3px 8px;border-radius:20px;background:#eaf1fb;font-weight:700;font-size:10px}#admin-kyc-queue .bb-kyc-review-controls{min-width:190px;display:grid;gap:7px}#admin-kyc-queue .bb-kyc-review-controls label{display:grid;gap:4px;font-size:11px;color:#53647a}#admin-kyc-queue .bb-kyc-review-controls select,#admin-kyc-queue .bb-kyc-review-controls textarea{width:100%;border:1px solid #d5deea;border-radius:7px;padding:6px;background:#fff;color:#24364d}#admin-kyc-queue .bb-kyc-review-controls button{border:0;border-radius:7px;padding:7px 9px;background:#1769d2;color:#fff;font-weight:700}#admin-kyc-queue .bb-kyc-review-controls button[data-status="rejected"]{background:#b93843}</style><div class="bb-kyc-table-wrap"><table><thead><tr><th>Serial No.</th><th>Client Name</th><th>Registration Date</th><th>KYC Document</th><th>KYC Submitted</th><th>Front Document</th><th>Back Document</th><th>Review / Completion</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
+    }
+   }
+   const pq=document.getElementById("admin-partner-queue");
+   if(pq)pq.innerHTML=partners.error?"Partner queue unavailable: "+esc(partners.error.message):(partners.data||[]).map(x=>{const applicant=(profiles.data||[]).find(p=>p.id===x.user_id)||{};return '<div class="admin-transaction"><b>'+esc(x.partner_type)+' · '+esc(x.business_name||"No business name")+'</b><small>'+esc(applicant.email||"Email unavailable")+'</small><small>'+esc(x.website_or_social||"No website")+' · Audience '+esc(x.audience_size??"—")+'</small><span>Client '+esc(x.user_id)+' · '+esc(x.experience||"")+'</span><button data-partner-review="'+esc(x.id)+'" data-status="approved">Approve partner</button><button data-partner-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>';}).join("")||"No pending partner applications.";
+  const supportBox=document.getElementById("admin-support-queue");
+  if(supportBox){
+   if(supportTickets.error)supportBox.innerHTML='<div class="notice error">'+esc(supportTickets.error.message)+'</div>';
+   else{
+    const cards=await Promise.all((supportTickets.data||[]).map(async ticket=>{
+     const {data:messages,error:messageError}=await sb.from("support_ticket_messages").select("id,author_role,body,created_at").eq("ticket_id",ticket.id).order("created_at",{ascending:true});
+     const thread=messageError?'<div class="notice error">Conversation load failed: '+esc(messageError.message)+'</div>':(messages||[]).map(m=>'<div class="notice"><b>'+(m.author_role==="admin"?"Admin":"Client")+'</b><small>'+new Date(m.created_at).toLocaleString()+'</small><p>'+esc(m.body)+'</p></div>').join("");
+     return '<article class="admin-transaction"><b>'+esc(ticket.subject)+' · '+esc(String(ticket.status).toUpperCase())+'</b><small>'+esc(ticket.category)+' · Client '+esc(ticket.user_id)+' · '+new Date(ticket.created_at).toLocaleString()+'</small><p>'+esc(ticket.message)+'</p><div class="bb-support-thread">'+thread+'</div><form class="client-form" data-admin-support-message-form="'+esc(ticket.id)+'"><label>Message client<textarea name="body" rows="3" minlength="2" maxlength="5000" required placeholder="Write a helpful response to this client…"></textarea></label><button class="portal-primary" type="submit">Send message to client</button><div data-page-message role="status" aria-live="polite"></div></form><div class="bb-support-review-actions"><button type="button" data-support-review="'+esc(ticket.id)+'" data-status="open">Reopen</button><button type="button" data-support-review="'+esc(ticket.id)+'" data-status="in_progress">In progress</button><button type="button" data-support-review="'+esc(ticket.id)+'" data-status="resolved">Resolve</button><button type="button" data-support-review="'+esc(ticket.id)+'" data-status="closed">Close</button></div></article>';
+    }));
+    supportBox.innerHTML=cards.join("")||'<div class="empty-state">No support tickets have been submitted.</div>';
+   }
+  }
+  const commissionBox=document.getElementById("admin-commission-ledger");
+  if(commissionBox)commissionBox.innerHTML=commissionRowsError?'<div class="notice error">'+esc(commissionRowsError.message)+'</div>':(commissionRows||[]).map(x=>'<div class="admin-transaction"><b>'+esc(x.partner_user_id)+' · $'+Number(x.commission_usd||0).toFixed(2)+' · '+esc(String(x.status).toUpperCase())+'</b><small>'+Number(x.verified_lots||0).toFixed(2)+' lots · '+esc(x.source_reference||"")+(x.referred_user_id?' · Client '+esc(x.referred_user_id):"")+'</small><small>'+esc(x.admin_note||"No admin note")+'</small>'+(x.status==="pending"?'<button data-commission-status="'+esc(x.id)+'" data-status="approved">Approve commission</button>':"")+(x.status==="approved"?'<button data-commission-status="'+esc(x.id)+'" data-status="paid">Mark as paid</button>':"")+(x.status!=="paid"&&x.status!=="rejected"?'<button data-commission-status="'+esc(x.id)+'" data-status="rejected">Reject</button>':"")+(x.paid_at?'<small>Paid '+new Date(x.paid_at).toLocaleString()+'</small>':"")+'</div>').join("")||"No commission records yet.";
+  const ibRatesBox=document.getElementById("admin-ib-rates");
+  if(ibRatesBox){
+   if(ibRatesResult.error)ibRatesBox.innerHTML='<div class="notice error">'+esc(ibRatesResult.error.message)+'</div>';
+   else ibRatesBox.innerHTML='<h4>Commission rates · USD per closed Real lot</h4>'+ibRates.map(rate=>'<div class="admin-row ib-rate-row" data-ib-rate-row="'+esc(rate.tier)+'"><span><b>'+esc(rate.tier.toUpperCase())+'</b><small>Tier commission configuration</small></span><label>USD / lot <input type="number" min="0" max="1000" step="0.01" data-ib-rate-value value="'+Number(rate.commission_per_lot||0).toFixed(2)+'"></label><label><input type="checkbox" data-ib-rate-enabled '+(rate.enabled?'checked':'')+'> Enabled</label><button type="button" data-ib-rate-save="'+esc(rate.tier)+'">Save rate</button></div>').join("");
+  }
+  const ibPartnerBox=document.getElementById("admin-ib-partners");
+  if(ibPartnerBox){
+   if(ibAppsResult.error||ibWalletsResult.error||ibRefsResult.error)ibPartnerBox.innerHTML='<div class="notice error">'+esc((ibAppsResult.error||ibWalletsResult.error||ibRefsResult.error).message)+'</div>';
+   else{
+    const profileMap=new Map((profiles.data||[]).map(x=>[x.id,x]));
+    const walletMap=new Map(ibWallets.map(x=>[x.partner_user_id,x]));
+    const referralMap=new Map(),lotMap=new Map(),earnedMap=new Map();
+    for(const ref of ibRefs)referralMap.set(ref.partner_user_id,(referralMap.get(ref.partner_user_id)||0)+1);
+    for(const c of commissionRows||[]){if(!String(c.entry_source||"").startsWith("bbook_trade_close"))continue;lotMap.set(c.partner_user_id,(lotMap.get(c.partner_user_id)||0)+Number(c.verified_lots||0));earnedMap.set(c.partner_user_id,(earnedMap.get(c.partner_user_id)||0)+Number(c.commission_usd||0));}
+    const sorted=[...ibApps].sort((x,y)=>Number(walletMap.get(y.user_id)?.total_earned||0)-Number(walletMap.get(x.user_id)?.total_earned||0));
+    ibPartnerBox.innerHTML="<h4>Partner performance · "+sorted.length+" registered partners</h4>";
+    for(const partner of sorted){
+     const profile=profileMap.get(partner.user_id)||{},wallet=walletMap.get(partner.user_id)||{},status=partner.status||"pending";
+      const partnerEmail=adminEmailMap.get(partner.user_id)||profile.full_name||"Partner email unavailable";
+     const active=(allAccounts.data||[]).filter(x=>x.user_id===partner.user_id&&x.account_mode==="real"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at).length;
+     const row=document.createElement("div");row.className="admin-transaction ib-partner-row";row.dataset.ibCurrentStatus=status;
+     const title=document.createElement("b");title.textContent=partnerEmail+" · "+status.toUpperCase()+" · "+String(partner.ib_role||"normal").toUpperCase()+" IB · "+String(partner.tier||"bronze").toUpperCase();
+     const id=document.createElement("small");id.textContent=partner.user_id;
+     const info=document.createElement("small");info.textContent="Code "+(partner.referral_code||"Not assigned")+" · "+(referralMap.get(partner.user_id)||0)+" referrals · "+active+" active Real accounts";
+     const totals=document.createElement("small");totals.textContent="Earned $"+Number(wallet.total_earned||earnedMap.get(partner.user_id)||0).toFixed(2)+" · Available $"+Number(wallet.available_balance||0).toFixed(2)+" · "+Number(lotMap.get(partner.user_id)||0).toFixed(2)+" B-Book lots";
+      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>String(ref.referred_email||adminEmailMap.get(ref.referred_user_id)||"").trim()).filter(Boolean);
+      const clientEmails=document.createElement("small");clientEmails.textContent="Referred client emails: "+(referredClientEmails.length?referredClientEmails.join(", "):"None recorded");
+     row.append(title,id,info,clientEmails,totals);
+     const actions=document.createElement("div");actions.className="partner-action-row";
+     const tier=document.createElement("select");tier.dataset.ibTierSelect=partner.user_id;
+     for(const name of ["bronze","silver","gold","diamond"]){const option=document.createElement("option");option.value=name;option.textContent=name.toUpperCase();option.selected=(partner.tier||"bronze")===name;tier.appendChild(option);}
+     actions.appendChild(tier);
+     if(status==="approved"||status==="disabled"){
+      const role=document.createElement("select");role.dataset.ibPartnerRoleSelect=partner.user_id;
+      for(const value of ["normal","master"]){const option=document.createElement("option");option.value=value;option.textContent=value==="master"?"MASTER IB":"NORMAL IB";option.selected=(partner.ib_role||"normal")===value;role.appendChild(option);}
+      actions.appendChild(role);
+      const saveRole=document.createElement("button");saveRole.type="button";saveRole.dataset.ibPartnerRoleSave=partner.user_id;saveRole.textContent="Apply IB role";actions.appendChild(saveRole);
+      const saveTier=document.createElement("button");saveTier.type="button";saveTier.dataset.ibPartnerTierSave=partner.user_id;saveTier.textContent="Save tier";actions.appendChild(saveTier);
+      const button=document.createElement("button");button.type="button";button.dataset.ibPartnerStatus=partner.user_id;
+      button.dataset.status=status==="approved"?"disabled":"approved";button.textContent=status==="approved"?"Disable IB":"Enable IB";actions.appendChild(button);
+     }else{
+      const note=document.createElement("small");note.textContent="Review this application in the Partner application queue.";actions.appendChild(note);
+     }
+     row.appendChild(actions);ibPartnerBox.appendChild(row);
+    }
+    if(!sorted.length)ibPartnerBox.innerHTML+="No IB partners registered.";
+   }
+  }
+  const ibPayoutBox=document.getElementById("admin-ib-payouts");
+  if(ibPayoutBox){
+   if(ibPayoutsResult.error)ibPayoutBox.innerHTML='<div class="notice error">'+esc(ibPayoutsResult.error.message)+'</div>';
+   else ibPayoutBox.innerHTML=ibPayouts.filter(x=>x.status==="pending").map(x=>'<div class="admin-transaction"><b>$'+Number(x.amount||0).toFixed(2)+' · '+esc(x.payout_method.toUpperCase())+' · PENDING</b><small>Partner '+esc(x.partner_user_id)+' · '+new Date(x.created_at).toLocaleString()+'</small><small>Destination: '+esc(x.destination)+'</small><button type="button" data-ib-payout-review="'+esc(x.id)+'" data-status="paid">Confirm payout sent</button><button type="button" data-ib-payout-review="'+esc(x.id)+'" data-status="rejected">Reject & return funds</button></div>').join("")||"No pending IB payouts.";
+  }
+  const demoBox=document.getElementById("admin-demo-accounts");
+  if(demoBox){
+   if(paperAccountsError||mt5DemoError)demoBox.innerHTML='<div class="notice error">'+esc((paperAccountsError||mt5DemoError).message)+'</div>';
+   else{
+    const profilesById=new Map((profiles.data||[]).map(p=>[p.id,p]));
+    const accountsById=new Map((allAccounts.data||[]).map(x=>[x.id,x]));
+    const rows=[...(mt5DemoRows||[]).map(x=>({...x,source:"LEGACY DEMO"})),...(paperAccounts||[]).map(x=>({...x,source:"LEGACY DEMO"}))];
+    demoBox.innerHTML=rows.map(row=>{
+     const st=row.account_state||{},profile=profilesById.get(row.user_id)||{},account=accountsById.get(row.account_id)||{};
+     const positions=Array.isArray(st.positions)?st.positions:[],pending=Array.isArray(st.pendingOrders)?st.pendingOrders:[],history=Array.isArray(st.history)?st.history:[],quotes=st.lastQuotes||{};
+     const floating=positions.reduce((sum,x)=>{const key=String(x.symbol||"").replaceAll("/","").toUpperCase(),price=Number(quotes[key]);if(!Number.isFinite(price))return sum;const mult=x.symbol==="XAU/USD"?100:(["EUR/USD","GBP/USD","USD/JPY"].includes(x.symbol)?100000:1);let value=(x.side==="BUY"?price-Number(x.entry):Number(x.entry)-price)*Number(x.quantity||0)*mult;if(x.symbol==="USD/JPY"&&price>0)value/=price;return sum+value;},0);
+     const equity=Number(st.balance||0)+floating;
+     const recent=history.filter(x=>{const ts=Date.parse(x.closedAt||x.openedAt);return Number.isFinite(ts)&&Date.now()-ts<=180*86400000;});
+     return '<article class="bb-admin-demo-account"><div class="bb-admin-demo-head"><div><b>'+esc(profile.full_name||"Client")+' · '+esc(account.display_name||("Account #"+(account.account_number||"—")))+'</b><small>'+esc(profile.email||row.user_id)+'</small><small>'+esc(row.source)+' · Last cloud sync: '+new Date(row.updated_at).toLocaleString()+'</small></div><span class="free-tag">DEMO · SIMULATED</span></div><div class="bb-admin-demo-stats"><div><small>Balance</small><b>$'+Number(st.balance||0).toFixed(2)+'</b></div><div><small>Equity snapshot</small><b>$'+equity.toFixed(2)+'</b></div><div><small>Floating P/L snapshot</small><b>'+(floating>=0?"+":"")+'$'+floating.toFixed(2)+'</b></div><div><small>Realized P/L</small><b>'+(Number(st.balance||0)-10000>=0?"+":"")+'$'+(Number(st.balance||0)-10000).toFixed(2)+'</b></div><div><small>Pending orders</small><b>'+pending.length+'</b></div><div><small>Closed trades</small><b>'+history.length+'</b></div></div><details><summary>Open positions ('+positions.length+') · Pending orders ('+pending.length+') · Trade history ('+history.length+')</summary><div class="bb-admin-demo-trades"><h4>Pending orders</h4>'+(pending.map(x=>'<p><b>'+esc(x.symbol)+' '+esc(x.orderType)+'</b> · '+esc(x.quantity)+' · Entry '+esc(x.entryPrice)+' · SL '+esc(x.sl)+' · TP '+esc(x.tp)+' · '+esc(x.status||"PENDING")+'</p>').join("")||"<p>No pending orders.</p>")+'<h4>Open positions</h4>'+(positions.map(x=>{const q=Number(quotes[String(x.symbol||"").replaceAll("/","").toUpperCase()]),mult=x.symbol==="XAU/USD"?100:(["EUR/USD","GBP/USD","USD/JPY"].includes(x.symbol)?100000:1),mark=Number.isFinite(q)?q:Number(x.entry),pl=Number.isFinite(q)?(x.side==="BUY"?q-Number(x.entry):Number(x.entry)-q)*Number(x.quantity||0)*mult:0;return '<p><b>'+esc(x.symbol)+' '+esc(x.side)+'</b> · '+esc(x.quantity)+' lots · Entry '+esc(x.entry)+' · Mark '+esc(mark)+' · Floating P/L $'+pl.toFixed(2)+' · SL '+esc(x.sl)+' · TP '+esc(x.tp)+'</p>';}).join("")||"<p>No open positions.</p>")+'<h4>Closed history · Last 6 months</h4>'+(recent.slice(0,250).map(x=>'<p>'+esc(x.symbol)+' '+esc(x.side)+' · '+new Date(x.closedAt||x.openedAt).toLocaleString()+' · P/L $'+Number(x.pnl||0).toFixed(2)+' · '+esc(x.reason||"")+'</p>').join("")||"<p>No closed trades in last 6 months.</p>")+'</div></details></article>';
+    }).join("")||"No demo trading accounts have synced yet.";
+   }
+  }
+  const ar=document.getElementById("admin-account-requests");
+  if(ar)ar.innerHTML=(ac.error?'<div class="notice error">Trading accounts: '+esc(ac.error.message)+'</div>':'')+(tr.error?'<div class="notice error">Transfers: '+esc(tr.error.message)+'</div>':'')+'<h4>Trading account requests</h4>'+((ac.error?[]:ac.data||[]).map(x=>'<div class="admin-transaction"><b>'+esc(x.platform)+' · '+esc(x.account_type)+' · '+esc(x.currency)+' · '+esc(x.requested_leverage||"1:100")+'</b><small>Portal account request · Client '+esc(x.user_id)+'</small><button data-account-review="'+esc(x.id)+'" data-status="approved">Approve portal account</button><button data-account-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>').join("")||"No pending account requests.")+'<h4>Internal transfer requests</h4>'+((tr.error?[]:tr.data||[]).map(x=>'<div class="admin-transaction"><b>Transfer · $'+Number(x.amount_usd||0).toFixed(2)+'</b><small>'+esc(x.from_account)+' → '+esc(x.to_account)+' · Client '+esc(x.user_id)+'</small><button data-transfer-review="'+esc(x.id)+'" data-status="approved">Approve</button><button data-transfer-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>').join("")||"No pending transfer requests.");
+ }
+ if(activePage==="support"){
+  const box=document.getElementById("client-support-tickets");
+  if(box){
+   const {data,error}=await sb.from("support_tickets").select("id,subject,category,message,status,admin_reply,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);
+   if(error)box.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';
+   else{
+    const cards=await Promise.all((data||[]).map(async t=>{
+     const {data:messages,error:messageError}=await sb.from("support_ticket_messages").select("id,author_role,body,created_at").eq("ticket_id",t.id).order("created_at",{ascending:true});
+     const thread=messageError?'<div class="notice error">Conversation could not be loaded: '+esc(messageError.message)+'</div>':(messages||[]).map(m=>'<div class="notice"><b>'+(m.author_role==="admin"?"BIGBULLS Support":"You")+'</b><small>'+new Date(m.created_at).toLocaleString()+'</small><p>'+esc(m.body)+'</p></div>').join("");
+     return '<article class="admin-row"><span><b>'+esc(t.subject)+'</b><small>'+esc(t.category)+' · '+new Date(t.created_at).toLocaleString()+'</small><small>'+esc(t.message)+'</small>'+(t.admin_reply?'<small><b>Latest BIGBULLS reply:</b> '+esc(t.admin_reply)+'</small>':'')+'<div class="bb-support-thread">'+thread+'</div>'+(t.status!=="closed"?'<form class="client-form" data-support-message-form="'+esc(t.id)+'"><label>Reply to support<textarea name="body" rows="2" minlength="2" maxlength="5000" required placeholder="Write a message to BIGBULLS support…"></textarea></label><button class="portal-secondary" type="submit">Send message</button><div data-page-message role="status" aria-live="polite"></div></form>':'<small>This ticket is closed. Submit a new ticket if you need more help.</small>')+'</span><em class="status-'+esc(t.status)+'">'+esc(t.status.toUpperCase())+'</em></article>';
+    }));
+    box.innerHTML=cards.join("")||'<div class="empty-state">You have not submitted a support ticket yet.</div>';
+   }
+  }
+ }
+ if(activePage==="portfolio"){
+  const [accounts,positions]=await Promise.all([
+   sb.from("trading_accounts").select("id,account_number,account_mode,account_type,currency,balance,status,display_name").eq("user_id",user.id).is("archived_at",null).is("deleted_at",null).order("created_at",{ascending:false}),
+   sb.from("bb_paper_execution_trades").select("id,symbol,side,quantity,entry_price,mark_price,unrealized_pnl,status,opened_at,execution_mode").eq("user_id",user.id).eq("status","OPEN").order("opened_at",{ascending:false}).limit(100)
+  ]);
+  const approved=(accounts.data||[]).filter(a=>a.status==="approved"),total=approved.reduce((n,a)=>n+Number(a.balance||0),0),open=positions.data||[],floating=open.reduce((n,p)=>n+Number(p.unrealized_pnl||0),0);
+  const stats=document.getElementById("portfolio-stats");
+   if(stats)stats.innerHTML='<div class="client-stat"><small>APPROVED ACCOUNTS</small><b>'+approved.length+'</b><span>Active portal accounts</span></div><div class="client-stat"><small>TOTAL BALANCE</small><b>$'+total.toFixed(2)+'</b><span>Approved account balances</span></div><div class="client-stat"><small>OPEN POSITIONS</small><b>'+open.length+'</b><span>Simulation positions</span></div><div class="client-stat"><small>FLOATING P/L</small><b>'+(floating<0?"-$":"$")+Math.abs(floating).toFixed(2)+'</b><span>Simulation ledger</span></div>';
+  const accountBox=document.getElementById("portfolio-accounts");
+   if(accountBox)accountBox.innerHTML=accounts.error?'<div class="notice error">'+esc(accounts.error.message)+'</div>':(accounts.data||[]).map(a=>'<div class="portfolio-row"><div class="portfolio-row-main"><strong>'+esc(a.display_name||a.account_type)+' · '+esc((a.account_mode||"").toUpperCase())+' #'+esc(a.account_number)+'</strong><small>'+esc(a.currency)+' · '+esc(a.status)+'</small></div><b class="portfolio-row-value">'+esc(a.currency)+' '+Number(a.balance||0).toFixed(2)+'</b></div>').join("")||'<div class="portfolio-empty">No trading accounts yet.</div>';
+  const positionBox=document.getElementById("portfolio-positions");
+   if(positionBox)positionBox.innerHTML=positions.error?'<div class="notice error">'+esc(positions.error.message)+'</div>':open.map(p=>{const pnl=Number(p.unrealized_pnl||0);return '<div class="portfolio-row"><div class="portfolio-row-main"><strong>'+esc(p.symbol)+' · '+esc(p.side)+'</strong><small>'+Number(p.quantity).toLocaleString()+' units · Entry '+Number(p.entry_price).toFixed(5)+' · Mark '+Number(p.mark_price||p.entry_price).toFixed(5)+' · '+esc(p.execution_mode||"PAPER")+'</small></div><b class="portfolio-row-value '+(pnl<0?"negative":"positive")+'">'+(pnl<0?"-$":"$")+Math.abs(pnl).toFixed(2)+'</b></div>';}).join("")||'<div class="portfolio-empty">No open positions right now.</div>';
+ }
+ if(activePage==="orders"){
+  const accountSelect=document.getElementById("mh-account"),fromInput=document.getElementById("mh-from"),toInput=document.getElementById("mh-to");
+  const now=new Date(),toDay=now.toISOString().slice(0,10),fromDate=new Date(now);fromDate.setDate(fromDate.getDate()-6);const fromDay=fromDate.toISOString().slice(0,10);
+  if(fromInput&&!fromInput.value)fromInput.value=fromDay;if(toInput&&!toInput.value)toInput.value=toDay;
+  const [accountsResult,demoLedgerResult]=await Promise.all([
+   sb.from("trading_accounts").select("id,account_number,display_name,account_mode,account_type,currency,balance,status,archived_at,deleted_at,created_at").eq("user_id",user.id).eq("status","approved").is("archived_at",null).is("deleted_at",null).order("created_at",{ascending:false}),
+   sb.from("bb_paper_execution_accounts").select("account_id,virtual_balance").eq("user_id",user.id).eq("account_mode","demo")
+  ]);
+  const accounts=accountsResult.data||[],ledgerMap=new Map((demoLedgerResult.data||[]).map(x=>[x.account_id,Number(x.virtual_balance||0)]));
+  if(accountSelect)accountSelect.innerHTML=accountsResult.error?'<option value="">Accounts unavailable</option>':accounts.length?accounts.map(x=>'<option value="'+esc(x.id)+'">'+(String(x.account_mode).toLowerCase()==="demo"?"DEMO":"REAL")+' · '+esc(x.display_name||x.account_type||"Trading account")+' · #'+esc(x.account_number||"—")+' · '+esc(x.currency||"USD")+'</option>').join(""):'<option value="">No approved trading accounts</option>';
+  if(accountSelect&&!accountSelect.dataset.proPicker){
+   accountSelect.dataset.proPicker="1";
+   accountSelect.style.display="none";
+   const host=document.createElement("div");host.className="mh-account-picker";host.style.cssText="position:relative;min-width:260px;width:min(100%,380px);font-family:inherit";
+   const modeOf=a=>String(a.account_mode||"real").toLowerCase()==="demo"?"DEMO":"REAL";
+   const labelOf=a=>(a.display_name||a.account_type||"Trading account")+" · #"+(a.account_number||"—");
+   const trigger=document.createElement("button");trigger.type="button";trigger.className="mh-account-trigger";trigger.style.cssText="width:100%;display:flex;align-items:center;gap:11px;text-align:left;padding:11px 13px;border:1px solid #dce6f2;border-radius:12px;background:linear-gradient(180deg,#fff,#f8fbff);color:#172943;box-shadow:0 3px 12px rgba(22,55,100,.06);cursor:pointer";
+   const menu=document.createElement("div");menu.className="mh-account-menu";menu.style.cssText="display:none;position:absolute;z-index:9999;top:calc(100% + 7px);left:0;right:0;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #dce6f2;border-radius:14px;background:#fff;box-shadow:0 16px 42px rgba(20,43,77,.18)";
+   const paint=()=>{const a=accounts.find(x=>x.id===accountSelect.value)||accounts[0];if(!a)return;trigger.innerHTML='<span style="width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;background:'+(modeOf(a)==="DEMO"?"#edf4ff":"#eaf8f2")+';color:'+(modeOf(a)==="DEMO"?"#2868c7":"#16845e")+'"><b style="font-size:10px">'+(modeOf(a)==="DEMO"?"D":"R")+'</b></span><span style="min-width:0;flex:1"><small style="display:block;font-size:9px;letter-spacing:.09em;font-weight:800;color:#8291a5">'+modeOf(a)+' ACCOUNT</small><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;margin-top:2px">'+esc(labelOf(a))+'</b></span><span style="color:#6c7e95;font-size:13px">⌄</span>';};
+   accounts.forEach(a=>{const item=document.createElement("button");item.type="button";item.style.cssText="width:100%;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer;color:#1d304b";item.innerHTML='<span style="width:32px;height:32px;flex:0 0 32px;border-radius:9px;display:grid;place-items:center;background:'+(modeOf(a)==="DEMO"?"#edf4ff":"#eaf8f2")+';color:'+(modeOf(a)==="DEMO"?"#2868c7":"#16845e")+';font-size:10px;font-weight:900">'+(modeOf(a)==="DEMO"?"D":"R")+'</span><span style="min-width:0;flex:1"><b style="display:block;font-size:11px">'+esc(modeOf(a)+" · "+(a.display_name||a.account_type||"Trading account"))+'</b><small style="display:block;color:#8291a5;font-size:10px;margin-top:3px">#'+esc(a.account_number||"—")+' · '+esc(a.currency||"USD")+'</small></span><span style="font-size:10px;color:#8a99ac">'+(a.id===accountSelect.value?"✓":"")+'</span>';item.addEventListener("mouseenter",()=>item.style.background="#f2f7ff");item.addEventListener("mouseleave",()=>item.style.background=a.id===accountSelect.value?"#f2f7ff":"transparent");item.addEventListener("click",()=>{accountSelect.value=a.id;menu.style.display="none";paint();accountSelect.dispatchEvent(new Event("change",{bubbles:true}));});menu.appendChild(item);});
+   trigger.addEventListener("click",()=>{menu.style.display=menu.style.display==="block"?"none":"block";});
+   document.addEventListener("click",e=>{if(!host.contains(e.target))menu.style.display="none";});
+   host.append(trigger,menu);accountSelect.parentNode.insertBefore(host,accountSelect.nextSibling);paint();
+  }
+  if(!accounts.length){const t=document.getElementById("mh-trades");if(t)t.innerHTML='<div class="mh-empty">No approved trading accounts found.</div>';return;}
+  const renderHistory=async()=>{
+   const accountId=accountSelect?.value,account=accounts.find(x=>x.id===accountId);
+   if(!account){const t=document.getElementById("mh-trades");if(t)t.innerHTML='<div class="mh-empty">Select a trading account.</div>';return;}
+   const from=fromInput?.value||fromDay,to=toInput?.value||toDay;
+   if(from>to){const n=document.getElementById("mh-trades");if(n)n.innerHTML='<div class="mh-empty">From date must be before To date.</div>';return;}
+   const lo=new Date(from+"T00:00:00").toISOString(),hi=new Date(to+"T23:59:59.999").toISOString(),isDemo=String(account.account_mode).toLowerCase()==="demo";
+   const tradeQuery=isDemo
+    ?sb.from("bb_paper_execution_trades").select("id,account_id,symbol,side,quantity,entry_price,exit_price,status,realized_pnl,close_reason,opened_at,closed_at,execution_mode").eq("user_id",user.id).eq("account_id",accountId).eq("account_mode","demo").gte("opened_at",lo).lte("opened_at",hi).order("opened_at",{ascending:false}).limit(500)
+    :sb.from("bb_bbook_positions").select("id,account_id,symbol,side,quantity,entry_price,mark_price,exit_price,realized_pnl,floating_pnl,status,close_reason,opened_at,closed_at").eq("user_id",user.id).eq("account_id",accountId).gte("opened_at",lo).lte("opened_at",hi).order("opened_at",{ascending:false}).limit(500);
+   const [products,trades,cash,paper]=await Promise.all([
+    sb.from("product_orders").select("*").eq("user_id",user.id).gte("created_at",lo).lte("created_at",hi).order("created_at",{ascending:false}).limit(200),
+    sb.from("bb_trade_orders").select("*").eq("user_id",user.id).gte("created_at",lo).lte("created_at",hi).order("created_at",{ascending:false}).limit(300),
+    sb.from("wallet_transactions").select("*").eq("user_id",user.id).gte("created_at",lo).lte("created_at",hi).order("created_at",{ascending:false}).limit(300),
+    tradeQuery
+   ]);
+   const onlyAccount=rows=>(rows||[]).filter(x=>String(x.account_id||"")===String(accountId));
+   const selectedProducts=onlyAccount(products.data),selectedOrders=onlyAccount(trades.data),cashRows=onlyAccount(cash.data),allTrades=paper.data||[];
+   const closed=allTrades.filter(x=>String(x.status||"").toUpperCase()!=="OPEN"&&x.realized_pnl!=null);
+   const pnl=closed.reduce((n,x)=>n+Number(x.realized_pnl||0),0),isApproved=x=>["approved","completed","success"].includes(String(x.status||"").toLowerCase());
+   const deposits=cashRows.filter(x=>/deposit|top.?up|credit/i.test(String(x.kind||x.transaction_type||""))&&isApproved(x)).reduce((n,x)=>n+Number(x.amount_usd||0),0);
+   const withdrawals=cashRows.filter(x=>/withdraw|payout/i.test(String(x.kind||x.transaction_type||""))&&isApproved(x)).reduce((n,x)=>n+Number(x.amount_usd||0),0);
+   const money=n=>(n<0?"-$":"$")+Math.abs(n).toFixed(2),set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+   set("mh-deposits",money(deposits));set("mh-withdrawals",money(withdrawals));set("mh-pnl",money(pnl));set("mh-count",String(closed.length));
+   const heading=document.querySelector("#bb-mt5-history .mh-head p");if(heading)heading.textContent=(isDemo?"DEMO":"REAL")+" ACCOUNT · #"+(account.account_number||"—")+" · "+(account.display_name||"Trading account")+" · "+from+" to "+to;
+   const tradeNode=document.getElementById("mh-trades");
+   if(tradeNode)tradeNode.innerHTML=paper.error?'<div class="mh-empty">'+esc(paper.error.message)+'</div>':closed.length?'<table><thead><tr><th>SYMBOL</th><th>TYPE</th><th>VOLUME</th><th>OPEN TIME</th><th>CLOSE TIME</th><th>OPEN PRICE</th><th>CLOSE PRICE</th><th>SWAP / COMM.</th><th>PROFIT / LOSS</th></tr></thead><tbody>'+closed.map(x=>'<tr><td><b>'+esc(x.symbol)+'</b></td><td class="'+(String(x.side).toUpperCase()==="BUY"?"mh-buy":"mh-sell")+'">'+esc(String(x.side||"").toUpperCase())+'</td><td>'+Number(x.quantity||0).toLocaleString()+'</td><td>'+new Date(x.opened_at).toLocaleString()+'</td><td>'+(x.closed_at?new Date(x.closed_at).toLocaleString():"—")+'</td><td>'+Number(x.entry_price||0).toFixed(5)+'</td><td>'+(x.exit_price==null?"—":Number(x.exit_price).toFixed(5))+'</td><td>—</td><td class="'+(Number(x.realized_pnl)>=0?"mh-positive":"mh-negative")+'">'+money(Number(x.realized_pnl||0))+'</td></tr>').join("")+'</tbody></table>':'<div class="mh-empty">No closed trades for this account in the selected period.</div>';
+   const tableRows=(rows,kind)=>rows.length?'<table><thead><tr><th>REFERENCE</th><th>DETAIL</th><th>DATE</th><th>AMOUNT</th><th>STATUS</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>#'+esc(String(x.id).slice(0,12))+'</td><td>'+esc(kind==="cash"?(x.kind||x.transaction_type||"Transaction")+" · "+(x.asset||""):(kind==="product"?(x.product_code||"Product"):(x.symbol+" · "+x.side+" · "+x.order_type)))+'</td><td>'+new Date(x.created_at).toLocaleString()+'</td><td>'+(kind==="product"||kind==="cash"?money(Number(x.amount_usd||0)):"—")+'</td><td>'+esc(String(x.status||"pending").toUpperCase())+'</td></tr>').join("")+'</tbody></table>':'<div class="mh-empty">No records for this account in the selected period.</div>';
+   const cashNode=document.getElementById("mh-cash");if(cashNode)cashNode.innerHTML=cash.error?'<div class="mh-empty">'+esc(cash.error.message)+'</div>':tableRows(cashRows,"cash");
+   const productNode=document.getElementById("client-product-orders");if(productNode)productNode.innerHTML=products.error?'<div class="mh-empty">'+esc(products.error.message)+'</div>':tableRows(selectedProducts,"product");
+   const orderNode=document.getElementById("client-trading-orders");if(orderNode)orderNode.innerHTML=trades.error?'<div class="mh-empty">'+esc(trades.error.message)+'</div>':tableRows(selectedOrders,"trade");
+  };
+  const apply=document.getElementById("mh-apply"),week=document.getElementById("mh-week");
+  if(apply&&!apply.dataset.bound){apply.dataset.bound="1";apply.addEventListener("click",renderHistory);}
+  if(week&&!week.dataset.bound){week.dataset.bound="1";week.addEventListener("click",()=>{const t=new Date(),f=new Date(t);f.setDate(f.getDate()-6);if(fromInput)fromInput.value=f.toISOString().slice(0,10);if(toInput)toInput.value=t.toISOString().slice(0,10);renderHistory();});}
+  if(accountSelect&&!accountSelect.dataset.bound){accountSelect.dataset.bound="1";accountSelect.addEventListener("change",renderHistory);}
+  await renderHistory();
+ }
+ if(activePage==="license"){
+  const {data,error}=await sb.from("licenses").select("license_key,status,expires_at,created_at").eq("user_id",user.id).maybeSingle();
+  const box=document.getElementById("client-license-status");
+  if(box)box.innerHTML=error?'<div class="notice error">'+esc(error.message)+'</div>':data?'<span class="lock-label">'+esc(data.status.toUpperCase())+'</span><p>Your BIGBULLS AI Echo System license</p><div class="wallet-address-card"><small>PRIVATE LICENSE KEY</small><code>'+esc(data.license_key)+'</code><button type="button" data-copy-address="'+esc(data.license_key)+'">Copy license key</button></div><p>Expires: '+(data.expires_at?new Date(data.expires_at).toLocaleDateString():"No expiry set")+'</p>':'<span class="lock-label">NOT ACTIVATED</span><p>No active Echo System license is linked to this account yet.</p><button class="portal-primary" data-page="echo-system">View Echo System</button>';
+ }
+ if(activePage==="downloads"){
+  const {data:license,error}=await sb.from("licenses").select("status,download_path").eq("user_id",user.id).maybeSingle();
+  const box=document.getElementById("client-downloads-status");
+  if(box){
+   if(error)box.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';
+   else if(!license||license.status!=="active")box.innerHTML='<div class="empty-state">An active Echo System license is required before downloads unlock.</div>';
+   else if(!license.download_path)box.innerHTML='<div class="notice">Your license is active. The private package has not been uploaded by Admin yet.</div>';
+   else{
+    const {data:link,error:linkError}=await sb.storage.from("product-downloads").createSignedUrl(license.download_path,300);
+    box.innerHTML=linkError?'<div class="notice">Your license is active, but the package file is not published yet.</div>':'<div class="wallet-address-card"><b>BIGBULLS AI Echo System</b><p>Private download link expires in 5 minutes.</p><a class="portal-primary" href="'+esc(link.signedUrl)+'" target="_blank" rel="noopener">Download package</a></div>';
+   }
+  }
+ }
+ if(activePage==="profile"){
+  const {data}=await sb.from("kyc_submissions").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  const badge=document.getElementById("client-kyc-profile-status");if(badge)badge.textContent=data?.status==="approved"?"Verified":data?.status==="pending"?"Under Review":data?.status==="rejected"?"Rejected":"Unverified";
+ }
+ if(activePage==="verification"){
+  const {data,error}=await sb.from("kyc_submissions").select("id,status,admin_note,rejection_reasons,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(5);
+  const status=document.getElementById("kyc-current-status"),history=document.getElementById("kyc-history"),form=document.getElementById("kyc-form");
+  const latest=data?.[0],state=latest?.status||"unverified";
+  if(status)status.textContent=error?"STATUS: UNAVAILABLE":state==="approved"?"STATUS: VERIFIED":state==="pending"?"STATUS: UNDER REVIEW":state==="rejected"?"STATUS: REJECTED":"STATUS: UNVERIFIED";
+   if(state==="approved"&&!error){const panel=form?.closest(".client-panel"),intro=document.querySelector("#main-content .page-intro"),statusRow=document.querySelector("#main-content .kyc-status-row");if(intro)intro.style.display="none";if(statusRow)statusRow.style.display="none";if(panel)panel.innerHTML='<style>#bb-kyc-approved{display:flex;align-items:center;gap:16px;padding:24px 22px;border:1px solid #ccebdc;border-radius:18px;background:linear-gradient(135deg,#f1fbf6,#fff);box-shadow:0 8px 24px rgba(20,80,55,.06);color:#183b2d}#bb-kyc-approved .bb-kyc-check{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:50%;background:#d8f5e5;color:#13834e;font-size:27px;font-weight:800}#bb-kyc-approved h3{margin:0 0 5px;font-size:18px;font-weight:800;color:#155b3b}#bb-kyc-approved p{margin:0;color:#668274;font-size:12px;line-height:1.5}#bb-kyc-approved .bb-kyc-pill{display:inline-flex;margin-top:9px;padding:5px 10px;border-radius:20px;background:#dcf7e8;color:#137747;font-size:9px;font-weight:800;letter-spacing:.08em}</style><div id="bb-kyc-approved"><div class="bb-kyc-check" aria-hidden="true">✓</div><div><h3>Identity Verified</h3><p>Your KYC verification has been successfully completed. Your account is verified with BIGBULLS Global Market.</p><span class="bb-kyc-pill">● VERIFIED</span></div></div>';}else if(form){const lock=state==="pending";Array.from(form.elements).forEach(el=>el.disabled=lock);const btn=form.querySelector("button[type=submit]");if(btn)btn.textContent=state==="pending"?"KYC under review":"Submit KYC securely";}
+  const reasonLabels={document_blurry:"Blurry / unreadable document",expired_document:"Expired document",name_mismatch:"Name mismatch",photo_mismatch:"Photo mismatch",missing_back:"Missing back side",address_incomplete:"Incomplete residential address",dob_mismatch:"Date of birth mismatch",unsupported_document:"Unsupported document",document_tampering:"Altered / damaged document",other:"Other"};
+  if(history)history.innerHTML=error?'<p>'+esc(error.message)+'</p>':(data||[]).map(x=>'<div class="admin-row"><span><b>KYC · '+esc(x.status==="approved"?"VERIFIED":x.status.toUpperCase())+'</b><small>'+new Date(x.created_at).toLocaleString()+(x.rejection_reasons?.length?' · '+x.rejection_reasons.map(k=>reasonLabels[k]||k).join("; "):"")+(x.admin_note?' · Admin: '+esc(x.admin_note):"")+'</small></span></div>').join("")||"No KYC submission history.";
+ }
+ if(activePage==="partner"||activePage==="admin"){
+  if(!window.__bbIbUserRealtime&&user?.id){
+   let channel=sb.channel("bb-ib-user-"+user.id);
+   for(const table of ["partner_wallet_accounts","partner_wallet_ledger","partner_payout_requests","partner_commission_ledger","partner_deposit_commissions","partner_referrals","partner_applications","partner_network_events"]){
+    const filter=table==="partner_referrals"?"partner_user_id=eq."+user.id:table==="partner_applications"?"user_id=eq."+user.id:"partner_user_id=eq."+user.id;
+    channel=channel.on("postgres_changes",{event:"*",schema:"public",table,filter},()=>{if(activePage==="partner")loadPageData();});
+   }
+   window.__bbIbUserRealtime=channel.subscribe();
+  }
+  if(isAdmin()&&!window.__bbIbAdminRealtime){
+   let adminChannel=sb.channel("bb-ib-admin-live");
+   for(const table of ["partner_applications","partner_referrals","partner_commission_ledger","partner_commission_rates","partner_wallet_accounts","partner_payout_requests","partner_wallet_ledger"]){
+    adminChannel=adminChannel.on("postgres_changes",{event:"*",schema:"public",table},()=>{if(activePage==="admin")loadPageData();});
+   }
+   window.__bbIbAdminRealtime=adminChannel.subscribe();
+  }
+ }
+ if(activePage==="partner"){
+  const [{data:application,error:applicationError},{data:snapshot,error:snapshotError}]=await Promise.all([
+   sb.from("partner_applications").select("*").eq("user_id",user.id).maybeSingle(),
+   sb.rpc("partner_dashboard_snapshot")
+  ]);
+  const status=document.getElementById("partner-current-status"),link=document.getElementById("partner-referral-link"),form=document.getElementById("partner-form");
+  const partner=snapshot?.partner||null,wallet=snapshot?.wallet||{},metrics=snapshot?.metrics||{},networkSummary=snapshot?.network_summary||{},network=snapshot?.network||[],networkClients=snapshot?.network_clients||[];
+  const code=partner?.status==="approved"?(partner?.referral_code||application?.referral_code||""):"";
+  const approved=partner?.status==="approved";
+  if(status)status.textContent=applicationError||snapshotError?"● STATUS UNAVAILABLE":application?"● "+String(application.status).toUpperCase()+" · "+String(partner?.ib_role||application.ib_role||"normal").replace("_"," ").toUpperCase()+" IB":"● NOT APPLIED";
+  if(form&&application){if(application.status==="approved"||application.status==="disabled"){form.hidden=true;}else{Array.from(form.elements).forEach(el=>{if(el.name&&application[el.name]!==null&&application[el.name]!==undefined)el.value=application[el.name];});form.querySelector("button").disabled=true;form.querySelector("button").textContent="Application already submitted";}}
+  const referralUrl=code?location.origin+location.pathname+"?ref="+encodeURIComponent(code):"";
+  window.__bbPartnerReferralUrl=referralUrl;window.__bbPartnerReferralCode=code;
+  if(link)link.innerHTML=code?'<div><small>YOUR UNIQUE CODE</small><b>'+esc(code)+'</b></div><code>'+esc(referralUrl)+'</code><button type="button" data-copy-address="'+esc(referralUrl)+'">Copy partner link</button>':application?"Referral code will appear after approval.":"Apply to receive your unique referral code.";
+  const qr=document.getElementById("partner-referral-qr");if(qr&&referralUrl)renderDepositQr(qr,referralUrl);else if(qr)qr.textContent="QR code becomes available after partner approval.";
+  const setText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+  setText("partner-wallet-balance","$"+Number(wallet.available_balance||0).toFixed(2));
+  setText("partner-total-earned","$"+Number(wallet.total_earned||0).toFixed(2));
+  setText("partner-active-clients",String(metrics.active_clients||0));
+  setText("partner-referred-count",String(metrics.total_referred||0)+" total referrals");
+  setText("partner-total-lots",Number(metrics.total_lots||0).toFixed(2));
+  const rateBox=document.getElementById("partner-tier-rate");
+  if(rateBox&&partner?.tier){
+   const {data:rate}=await sb.from("partner_commission_rates").select("commission_per_lot,enabled").eq("tier",partner.tier).maybeSingle();
+   rateBox.textContent=String(partner.tier).toUpperCase()+" tier · "+(rate?.enabled?"$"+Number(rate.commission_per_lot||0).toFixed(2)+" per Real lot":"commission rate currently disabled");
+  }
+  const refs=snapshot?.referrals||[],comm=snapshot?.commissions||[];
+  const rb=document.getElementById("partner-referrals"),cb=document.getElementById("partner-commissions");
+  if(rb){
+   const referralRows=refs.map(x=>{
+    const promote=x.can_promote_sub_ib?'<button type="button" data-partner-promote-subib="'+esc(x.user_id)+'">Promote to Sub-IB</button>':'';
+    return '<div class="admin-row"><span><b>'+esc(x.masked_email||"Client")+'</b><small>Joined '+new Date(x.joined_at).toLocaleDateString()+' · '+(x.active?"Active Real client":"Not active")+' · '+esc(x.ib_role||"client")+'</small><small>Deposit '+Number(x.deposit_usd||0).toFixed(2)+' USD · '+Number(x.total_lots||0).toFixed(2)+' lots · '+Number(x.commission_usd||0).toFixed(2)+' USD earned</small></span>'+promote+'</div>';
+   }).join("");
+   rb.innerHTML=snapshotError?'<div class="notice error">'+esc(snapshotError.message)+'</div>':referralRows||"No referred clients recorded yet.";
+  }
+  if(cb)cb.innerHTML=snapshotError?'<div class="notice error">'+esc(snapshotError.message)+'</div>':comm.map(x=>'<div class="admin-row"><span><b>$'+Number(x.commission_usd||0).toFixed(2)+' · '+esc(x.symbol||"B-Book trade")+'</b><small>'+esc(x.client_ref||"Client")+' · '+esc(x.masked_email||"")+'</small><small>'+esc(x.masked_account||"Account ••••")+' · '+Number(x.lots||0).toFixed(2)+' lots · '+esc(x.status||"credited")+'</small><small>'+new Date(x.created_at).toLocaleString()+'</small></span></div>').join("")||"No Real B-Book commission records yet.";
+  const networkSummaryBox=document.getElementById("partner-network-summary"),networkIbBox=document.getElementById("partner-network-ibs"),networkClientBox=document.getElementById("partner-network-clients"),networkRole=document.getElementById("partner-network-role");
+  const networkEnabled=["master","sub"].includes(String(partner?.ib_role||application?.ib_role||"normal"));
+  if(networkRole)networkRole.textContent=networkEnabled?(partner.ib_role==="master"?"MASTER IB":"SUB-IB"):"NORMAL IB";
+  if(networkSummaryBox){
+   networkSummaryBox.innerHTML=networkEnabled
+    ? '<div class="partner-network-metric"><small>SUB-IBs</small><b>'+Number(networkSummary.sub_ib_count||0)+'</b></div><div class="partner-network-metric"><small>NETWORK CLIENTS</small><b>'+Number(networkSummary.client_count||0)+'</b></div><div class="partner-network-metric"><small>VERIFIED DEPOSITS</small><b>'+Number(networkSummary.deposits_usd||0).toFixed(2)+' USD</b></div><div class="partner-network-metric"><small>REAL CLOSED LOTS</small><b>'+Number(networkSummary.trading_lots||0).toFixed(2)+'</b></div><div class="partner-network-metric"><small>YOUR NETWORK COMMISSION</small><b>'+Number(networkSummary.commission_usd||0).toFixed(2)+' USD</b></div>'
+    : '<div class="notice">Normal IB access is active. A Master IB or Sub-IB role is required to build a four-level network.</div>';
+  }
+  if(networkIbBox){
+   const ibRows=network.map(x=>'<div class="partner-network-row"><div><b>'+esc(x.masked_email||x.ib_ref)+'</b><small>Level '+Number(x.level||0)+' · '+esc(x.ib_ref)+' · Parent '+esc(x.parent_ib_ref||"—")+'</small></div><div><small>'+Number(x.clients||0)+' clients · '+Number(x.child_ib_count||0)+' Sub-IBs</small><b>'+Number(x.deposits_usd||0).toFixed(2)+' USD deposits</b></div><div><small>'+Number(x.trading_lots||0).toFixed(2)+' REAL lots</small><b>'+Number(x.my_commission_usd||0).toFixed(2)+' USD to you</b></div></div>').join("");
+   networkIbBox.innerHTML=!networkEnabled?'<div class="notice">No Sub-IB hierarchy is assigned to this account.</div>':ibRows||'<div class="notice">No Sub-IBs yet. Promote an approved direct referral below.</div>';
+  }
+  if(networkClientBox){
+   const clientRows=networkClients.map(x=>'<div class="partner-network-row"><div><b>'+esc(x.client_ref||"Client")+'</b><small>Referred by '+esc(x.ib_ref||"Sub-IB")+' · Level '+Number(x.level||0)+'</small></div><div><small>Verified deposits</small><b>'+Number(x.deposits_usd||0).toFixed(2)+' USD</b></div><div><small>REAL lots</small><b>'+Number(x.trading_lots||0).toFixed(2)+'</b></div><div><small>Your commission</small><b>'+Number(x.my_commission_usd||0).toFixed(2)+' USD</b></div></div>').join("");
+   networkClientBox.innerHTML=!networkEnabled?'<div class="notice">Network client analytics become available after Master IB activation.</div>':clientRows||'<div class="notice">No Sub-IB client activity yet.</div>';
+  }
+  const transferSelect=document.getElementById("partner-transfer-account");
+  if(transferSelect){
+   const {data:realAccounts,error:realAccountsError}=await sb.from("trading_accounts").select("id,account_number,display_name,balance,currency").eq("user_id",user.id).eq("account_mode","real").eq("status","approved").is("archived_at",null).is("deleted_at",null).eq("currency","USD").order("created_at",{ascending:false});
+   transferSelect.innerHTML=realAccountsError?'<option value="">Accounts unavailable</option>':'<option value="">Select a Real USD account</option>'+(realAccounts||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||"Real account")+' · #'+esc(x.account_number||"—")+' · $'+Number(x.balance||0).toFixed(2)+'</option>').join("");
+  }
+  const payoutBox=document.getElementById("partner-payout-history");
+  if(payoutBox)payoutBox.innerHTML=(snapshot?.payouts||[]).map(x=>'<div class="admin-row"><span><b>$'+Number(x.amount||0).toFixed(2)+' · '+esc(x.status.toUpperCase())+'</b><small>'+esc(x.method)+' · '+new Date(x.created_at).toLocaleString()+(x.admin_note?' · '+esc(x.admin_note):"")+'</small></span></div>').join("")||"No payout requests yet.";
+  for(const id of ["partner-transfer-form","partner-payout-form"]){const el=document.getElementById(id);if(el)el.hidden=!approved;}
+ }if(activePage==="accounts"){ await loadClientTradingAccounts(); }
+ }
+async function loadClientTradingAccounts(){
+ const box=document.getElementById("my-trading-accounts");if(!box||!sb||!user)return;
+ box.innerHTML='<div class="bb-accounts-loading">Loading secure account records…</div>';
+ const {data,error}=await sb.from("trading_accounts").select("id,account_mode,account_number,account_type,currency,balance,credit_bonus,status,display_name,server_name,platform,requested_leverage,leverage_preference,swap_free,archived_at,deleted_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
+ if(error){box.innerHTML='<div class="bb-accounts-error">Trading accounts unavailable: '+esc(error.message)+'</div>';return;}
+ const [{data:demoLedgers,error:demoLedgerError},{data:demoTrades,error:demoTradesError},{data:realPositions,error:realPositionsError}]=await Promise.all([
+  sb.from("bb_paper_execution_accounts").select("account_id,virtual_balance").eq("user_id",user.id).eq("account_mode","demo"),
+  sb.from("bb_paper_execution_trades").select("account_id,unrealized_pnl,status").eq("user_id",user.id).eq("account_mode","demo").eq("status","OPEN"),
+  sb.from("bb_bbook_positions").select("account_id,floating_pnl,margin_used,status").eq("user_id",user.id).eq("account_mode","real").eq("status","OPEN")
+ ]);
+ if(demoLedgerError||demoTradesError||realPositionsError){box.innerHTML='<div class="bb-accounts-error">Account balance / equity ledger unavailable: '+esc((demoLedgerError||demoTradesError||realPositionsError).message)+'</div>';return;}
+ const demoBalanceByAccount=new Map((demoLedgers||[]).map(x=>[x.account_id,Number(x.virtual_balance||0)]));
+ const demoFloatingByAccount=new Map(),realFloatingByAccount=new Map(),realMarginByAccount=new Map();
+ for(const trade of demoTrades||[])demoFloatingByAccount.set(trade.account_id,(demoFloatingByAccount.get(trade.account_id)||0)+Number(trade.unrealized_pnl||0));
+ for(const position of realPositions||[]){realFloatingByAccount.set(position.account_id,(realFloatingByAccount.get(position.account_id)||0)+Number(position.floating_pnl||0));realMarginByAccount.set(position.account_id,(realMarginByAccount.get(position.account_id)||0)+Number(position.margin_used||0));}
+ window.bbClientAccounts=(data||[]).map(x=>{
+  const demo=x.account_mode==="demo",balance=demo?(demoBalanceByAccount.get(x.id)??Number(x.balance||0)):Number(x.balance||0);
+  const floating=(demo?demoFloatingByAccount:realFloatingByAccount).get(x.id)||0;
+  const creditBonus=demo?0:Number(x.credit_bonus||0),marginUsed=demo?null:(realMarginByAccount.get(x.id)||0);
+  return {...x,balance,credit_bonus:creditBonus,floating_pnl:floating,equity:balance+creditBonus+floating,margin_used:marginUsed,free_margin:marginUsed===null?null:balance+creditBonus+floating-marginUsed,margin_level:marginUsed>0?(balance+creditBonus+floating)/marginUsed*100:null};
+ });
+ const all=window.bbClientAccounts,mode=window.bbAccountMode||"real";
+ const realActive=all.filter(x=>x.account_mode==="real"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at);
+ const demoActive=all.filter(x=>x.account_mode==="demo"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at);
+ const money=(n,c="USD")=>esc(c)+" "+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+ put("bb-accounts-real-balance",money(realActive.reduce((s,x)=>s+Number(x.balance||0),0)));
+ put("bb-accounts-active-count",String(realActive.length));
+ put("count-real",String(all.filter(x=>x.account_mode==="real"&&!x.archived_at&&!x.deleted_at).length));
+ put("count-demo",String(all.filter(x=>x.account_mode==="demo"&&!x.archived_at&&!x.deleted_at).length));
+ put("count-archived",String(all.filter(x=>!!x.archived_at||!!x.deleted_at).length));
+ const title=document.getElementById("bb-account-list-title");if(title)title.textContent=mode==="archived"?"Archived Accounts":mode==="real"?"Active Real Accounts":"Demo Trading Accounts";
+ const rows=all.filter(x=>mode==="archived"?(!!x.archived_at||!!x.deleted_at):!x.archived_at&&!x.deleted_at&&x.account_mode===mode);
+ if(!rows.length){box.innerHTML='<div class="bb-accounts-empty"><span>▦</span><h3>No '+esc(mode==="archived"?"archived":mode)+" accounts found</h3><p>Your accounts will appear here when they are created or approved.</p>"+(mode!=="archived"?'<button type="button" class="bb-accounts-btn primary" data-account-wizard>＋ Open New Account</button>':"")+'</div>';}
+ else{
+  box.innerHTML=rows.map(x=>{
+   const isDemo=x.account_mode==="demo",isDeleted=!!x.deleted_at,isArchived=!!x.archived_at,status=isDeleted?"DELETED":isArchived?"ARCHIVED":String(x.status||"PENDING").toUpperCase(),approved=x.status==="approved"&&!isArchived&&!isDeleted;
+   const badge=isDeleted?'<span class="bb-account-type archived">DELETED</span>':isArchived?'<span class="bb-account-type archived">ARCHIVED</span>':isDemo?'<span class="bb-account-type demo">DEMO ACCOUNT</span>':'<span class="bb-account-type real">REAL ACCOUNT</span>';
+   const leverage=esc(x.requested_leverage||x.leverage_preference||"1:100");
+   const actionButtons=approved&&!isDemo?
+    '<div class="bb-account-card-actions"><button type="button" class="bb-accounts-btn primary" data-account-tool="deposit" data-account-id="'+esc(x.id)+'">Deposit</button><button type="button" class="bb-accounts-btn primary" data-account-tool="withdraw" data-account-id="'+esc(x.id)+'">Withdraw</button><button type="button" class="bb-accounts-btn primary" data-account-tool="transfer" data-account-id="'+esc(x.id)+'">Transfer</button><button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button><a class="bb-accounts-btn terminal" href="/terminal.html?v=20261201-margin-multiple-v7&account_id='+encodeURIComponent(x.id)+'">Open Terminal ↗</a></div>':
+    approved&&isDemo?
+    '<div class="bb-account-card-actions"><button type="button" class="bb-accounts-btn primary" data-demo-balance="'+esc(x.id)+'" data-demo-operation="topup">＋ Add Demo Funds</button><button type="button" class="bb-accounts-btn primary" data-demo-balance="'+esc(x.id)+'" data-demo-operation="set">Set Demo Balance</button><button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button><a class="bb-accounts-btn terminal" href="/terminal.html?v=20261201-margin-multiple-v7&account_id='+encodeURIComponent(x.id)+'">Open Terminal ↗</a></div>':
+    '<div class="bb-account-card-actions">'+(isDeleted?'<span class="bb-account-readonly">Deleted record · history only</span>':isArchived?'<button type="button" class="bb-accounts-btn outline" data-account-action="restore" data-account-id="'+esc(x.id)+'">Restore Account</button>':'<span class="bb-account-pending">Awaiting Admin approval</span>')+'<button type="button" class="bb-accounts-btn ghost" data-account-tool="trades" data-account-id="'+esc(x.id)+'">Trading History</button><button type="button" class="bb-accounts-btn ghost" data-account-info="'+esc(x.id)+'">Details</button></div>';
+   return '<article class="bb-account-card '+(isDemo?"is-demo":"is-real")+'"><div class="bb-account-card-head"><div class="bb-account-card-title"><div class="bb-account-card-tags">'+badge+'<span class="bb-account-platform">'+esc(x.platform||"BIGBULLS")+'</span><span class="bb-account-status">'+esc(status)+'</span></div><h3>'+esc(x.display_name||x.account_type||"Trading account")+'</h3><small>'+esc(x.server_name||"BIGBULLS Trading Platform")+' · '+esc(x.account_type||"Standard")+'</small></div><div class="bb-account-idbox"><small>ACCOUNT NUMBER</small><b>#'+esc(x.account_number||"—")+'</b><button type="button" data-account-info="'+esc(x.id)+'" aria-label="Account details">Details ↗</button></div></div><div class="bb-account-metrics"><div><small>'+(isDemo?"VIRTUAL BALANCE":"BALANCE")+'</small><b>'+money(x.balance,x.currency)+'</b></div><div><small>EQUITY</small><b>'+money(x.equity,x.currency)+'</b><em class="'+(Number(x.floating_pnl||0)>=0?"positive":"negative")+'">'+(Number(x.floating_pnl||0)>=0?"+":"")+money(x.floating_pnl,x.currency)+' floating</em></div><div><small>LEVERAGE</small><b>'+leverage+'</b></div><div><small>ACCOUNT STATUS</small><b>'+esc(status)+'</b></div></div>'+actionButtons+'</article>';
+  }).join("");
+ }
+ const actionSelect=document.getElementById("bb-accounts-action-select");
+ if(actionSelect){
+  const previous=actionSelect.value;
+  actionSelect.innerHTML='<option value="">Select a Real account</option>'+realActive.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||"Real account")+' · #'+esc(x.account_number||"—")+' · '+esc(x.currency)+' '+Number(x.balance||0).toFixed(2)+'</option>').join("");
+  const selected=realActive.some(x=>x.id===previous)?previous:(realActive[0]?.id||"");
+  actionSelect.value=selected;
+  const syncQuick=()=>document.querySelectorAll("[data-account-quick]").forEach(button=>{button.dataset.accountId=actionSelect.value;button.disabled=!actionSelect.value;});
+  actionSelect.onchange=syncQuick;syncQuick();
+ }
+ const tools=document.getElementById("bb-account-tools");if(tools){tools.hidden=true;tools.innerHTML="";}
+}
+function openAccountInfoModal(id){
+ const account=(window.bbClientAccounts||[]).find(x=>String(x.id)===String(id));
+ if(!account){message("Account information is unavailable. Refresh your account list and try again.",true);return;}
+ const status=account.deleted_at?"DELETED":account.archived_at?"ARCHIVED":account.status==="approved"?"ACTIVE":String(account.status||"PENDING").toUpperCase();
+ const rows=[
+  ["Account type",account.account_type||"—"],
+  ["Platform",account.platform||"—"],
+  ["Leverage applied",account.requested_leverage||"1:100"],
+  ["Leverage choice",account.leverage_preference||account.requested_leverage||"1:100"],
+  ["Swap-free",account.swap_free?"ON":"OFF"],
+  ["Currency",account.currency||"—"],
+  ["Balance",(account.currency||"USD")+" "+Number(account.balance||0).toFixed(2)],
+  ["Equity",(account.currency||"USD")+" "+Number(account.equity??account.balance??0).toFixed(2)],
+  ["Status",status]
+ ];
+ const canAct=account.status==="approved"&&!account.archived_at&&!account.deleted_at;
+ const canReadHistory=true;
+ const isReal=String(account.account_mode||"").toLowerCase()==="real";
+ const actions=(canAct?[["deposit","Deposit"],["withdraw","Withdraw"],["transfer","Transfer Funds"]]:[]).concat([["trades","Trading History"],["transactions","Transaction History"]]);
+ const actionButtons=canReadHistory?'<div class="bb-account-modal-actions"><span class="accounts-kicker">ACCOUNT ACTIONS</span><div class="bb-account-action-grid">'+actions.map(([action,label])=>'<button type="button" data-account-tool="'+action+'" data-account-id="'+esc(account.id)+'"><span>'+label+'</span><span aria-hidden="true">›</span></button>').join("")+'</div>'+(!canAct?'<p class="bb-account-info-note">This account is archived or inactive. History is read-only; restore it before funding or trading.</p>':!isReal?'<p class="bb-account-info-note">Deposit, withdrawal and transfers are available on approved Real accounts. Demo balances are managed separately.</p>':'')+'</div>':'<p class="bb-account-info-note">This account has been deleted and its history is not available from the active account centre.</p>';
+ body.innerHTML='<div class="bb-account-info-modal"><span class="accounts-kicker">ACCOUNT INFORMATION</span><h2>'+esc(account.display_name||account.account_type||"Trading account")+'</h2><p class="bb-account-info-number">'+esc(String(account.account_mode||"real").toUpperCase())+' ACCOUNT · #'+esc(account.account_number||"—")+'</p><div class="bb-account-info-grid">'+rows.map(([label,value])=>'<div class="bb-account-info-row"><small>'+esc(label)+'</small><b>'+esc(String(value))+'</b></div>').join("")+'</div>'+actionButtons+'<p class="bb-account-info-note">Details shown for this selected trading account only.</p></div>';
+ showModal();
+}
+async function showAccountTool(id,action){
+ const account=(window.bbClientAccounts||[]).find(x=>String(x.id)===String(id));const box=document.getElementById("bb-account-tools");if(!account||!box)return;
+ box.hidden=true;box.dataset.accountId=id;box.dataset.accountTool=action;
+ const heading=esc(account.display_name||account.account_type)+" · #"+esc(account.account_number);
+ const showTool=(label,content)=>{body.innerHTML='<div class="bb-account-tool-modal"><span class="accounts-kicker">'+label+'</span><h2>'+heading+'</h2>'+content+'<button type="button" class="copy-wallet" data-account-info-back="'+esc(id)+'">Back to account details</button></div>';showModal();};
+ if(action==="trades"){
+  showTool("TRADING HISTORY",'<div id="bb-account-trading-history" class="wallet-history">Loading original execution records…</div>');
+  const real=String(account.account_mode||"").toLowerCase()==="real";
+  const result=real?await sb.from("bb_bbook_positions").select("id,symbol,side,quantity,entry_price,mark_price,stop_loss,take_profit,floating_pnl,realized_pnl,status,close_reason,opened_at,closed_at").eq("user_id",user.id).eq("account_id",id).order("opened_at",{ascending:false}).limit(500):await sb.from("bb_paper_execution_trades").select("id,symbol,side,quantity,entry_price,mark_price,exit_price,stop_loss,take_profit,unrealized_pnl,realized_pnl,status,close_reason,opened_at,closed_at").eq("user_id",user.id).eq("account_id",id).order("opened_at",{ascending:false}).limit(500);
+  const list=document.getElementById("bb-account-trading-history");if(!list)return;
+  if(result.error){list.innerHTML='<div class="notice error">Trading history unavailable: '+esc(result.error.message)+'</div>';return;}
+  const trades=result.data||[];
+  list.innerHTML=trades.length?trades.map(x=>{const closed=String(x.status||"").toUpperCase()!=="OPEN",pnl=Number(closed?x.realized_pnl:(x.floating_pnl??x.unrealized_pnl)||0),exit=x.exit_price??x.mark_price;return '<article class="admin-row"><span><b>'+esc(x.symbol)+' · '+esc(String(x.side||"").toUpperCase())+' · '+Number(x.quantity||0).toFixed(2)+' lots</b><small>Entry '+Number(x.entry_price||0).toFixed(5)+' · '+(closed?"Exit "+Number(exit||0).toFixed(5):"Mark "+Number(exit||0).toFixed(5))+'</small><small>'+new Date(x.opened_at).toLocaleString()+(x.closed_at?" → "+new Date(x.closed_at).toLocaleString():" · Open")+(x.close_reason?" · "+esc(x.close_reason):"")+(Number(x.stop_loss)>0?" · SL "+Number(x.stop_loss):"")+(Number(x.take_profit)>0?" · TP "+Number(x.take_profit):"")+'</small></span><b class="'+(pnl>=0?"text-bullGreen":"text-bullRed")+'">'+(pnl>=0?"+":"")+"$"+pnl.toFixed(2)+' · '+(closed?"CLOSED":"OPEN")+'</b></article>';}).join(""):'<div class="empty-state">No execution records are stored for this account yet.</div>';
+  return;
+ }
+ if(action==="transactions"){
+  showTool("TRANSACTION HISTORY",'<p>Complete deposit, withdrawal and transfer history across all your BIGBULLS accounts.</p><div id="bb-account-transactions">Loading…</div>');
+  const [wallets,accountTransfers,fundTransfers,ledger,walletLedger]=await Promise.all([
+   sb.from("wallet_transactions").select("id,kind,asset,network,amount_usd,status,tx_hash,invoice_id,rejection_reason,admin_note,destination_address,payout_reference,created_at,completed_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(300),
+   sb.from("account_transfers").select("id,from_account,to_account,amount_usd,status,created_at,currency").eq("user_id",user.id).order("created_at",{ascending:false}).limit(300),
+   sb.from("client_fund_transfers").select("id,from_type,from_account_id,to_type,to_account_id,amount,currency,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(300),
+   sb.from("account_balance_ledger").select("id,account_id,transaction_id,entry_type,amount,balance_before,balance_after,note,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(500),
+   sb.from("client_wallet_ledger").select("id,entry_type,direction,amount,balance_before,balance_after,note,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(300)
+  ]);
+  const list=document.getElementById("bb-account-transactions");if(!list)return;
+  const failed=[wallets,accountTransfers,fundTransfers,ledger,walletLedger].find(x=>x.error);
+  if(failed){list.textContent="History unavailable: "+failed.error.message;return;}
+  const items=[
+   ...(wallets.data||[]).map(x=>({date:x.created_at,label:x.kind.toUpperCase()+" · "+x.asset+"/"+x.network,amount:"$"+Number(x.amount_usd).toFixed(2),status:x.status,ref:x.invoice_id||x.tx_hash||x.destination_address||"",note:x.rejection_reason||x.admin_note||x.payout_reference||""})),
+   ...(accountTransfers.data||[]).flatMap(x=>[
+    {date:x.created_at,label:"TRANSFER OUT",amount:"-$"+Number(x.amount_usd).toFixed(2),status:x.status,ref:"To account "+x.to_account},
+    {date:x.created_at,label:"TRANSFER IN",amount:"+$"+Number(x.amount_usd).toFixed(2),status:x.status,ref:"From account "+x.from_account}
+   ]),
+   ...(fundTransfers.data||[]).map(x=>({date:x.created_at,label:(x.from_type==="wallet"?"MAIN WALLET":"TRADING ACCOUNT")+" → "+(x.to_type==="wallet"?"MAIN WALLET":"TRADING ACCOUNT"),amount:"$"+Number(x.amount).toFixed(2)+" "+(x.currency||"USD"),status:x.status,ref:"Transfer "+x.id})),
+   ...(ledger.data||[]).filter(x=>!x.transaction_id||!(wallets.data||[]).some(w=>w.id===x.transaction_id)).map(x=>({date:x.created_at,label:({admin_credit:"ADMIN BALANCE CREDIT",admin_debit:"ADMIN BALANCE DEBIT",deposit_credit:"DEPOSIT CREDIT",withdrawal_debit:"WITHDRAWAL DEBIT",trade_profit:"TRADE PROFIT",trade_loss:"TRADE LOSS",transfer_credit:"ACCOUNT TRANSFER CREDIT",transfer_debit:"ACCOUNT TRANSFER DEBIT",ib_commission_transfer:"IB COMMISSION TRANSFER"})[x.entry_type]||String(x.entry_type||"ACCOUNT LEDGER").replaceAll("_"," ").toUpperCase(),amount:(["admin_debit","withdrawal_debit","trade_loss","transfer_debit"].includes(x.entry_type)?"-":"+")+"$"+Number(x.amount).toFixed(2),status:"posted",ref:"Account "+x.account_id+" · Balance "+Number(x.balance_before).toFixed(2)+" → "+Number(x.balance_after).toFixed(2),note:x.note||""})),
+   ...(walletLedger.data||[]).map(x=>({date:x.created_at,label:"MAIN WALLET · "+String(x.entry_type||"ENTRY").replaceAll("_"," ").toUpperCase(),amount:(String(x.direction||"credit").toLowerCase()==="debit"?"-":"+")+"$"+Number(x.amount).toFixed(2),status:"posted",ref:"Wallet balance "+Number(x.balance_before).toFixed(2)+" → "+Number(x.balance_after).toFixed(2),note:x.note||""}))
+  ].sort((a,b)=>new Date(b.date)-new Date(a.date));
+  list.innerHTML=items.length?items.map(x=>'<div class="admin-row"><span><b>'+esc(x.label)+'</b><small>'+new Date(x.date).toLocaleString()+(x.ref?' · '+esc(x.ref):'')+(x.note?' · '+esc(x.note):'')+'</small></span><b>'+esc(x.amount)+'</b><em>'+esc(x.status)+'</em></div>').join(""):'<div class="empty-state">No transactions recorded for this client yet.</div>';
+  return;
+ }
+ if(action==="transfer"){
+  if(account.account_mode!=="real"||account.currency!=="USD"){showTool("INTERNAL TRANSFER",'<div class="notice">Instant internal transfers are available for Real USD accounts. Demo balances remain in the separate paper-trading ledger.</div>');return;}
+  const choices=(window.bbClientAccounts||[]).filter(x=>String(x.id)!==String(id)&&!x.archived_at&&!x.deleted_at&&x.status==="approved"&&x.account_mode==="real"&&x.currency==="USD");
+  showTool("INSTANT INTERNAL TRANSFER",'<form class="client-form" id="account-transfer-form"><input type="hidden" name="from_account" value="'+esc(id)+'"><label>Destination account<select name="to_account" required>'+choices.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.display_name||x.account_type)+' · #'+esc(x.account_number)+' · USD</option>').join("")+'</select></label><label>Amount (USD)<input name="amount" type="number" min="0.01" step="0.01" required></label><button class="portal-primary" type="submit" '+(!choices.length?'disabled':'')+'>Confirm Instant Transfer</button><div data-page-message></div></form><div class="notice">Instant settlement between your own active Real USD accounts. Server checks ownership, KYC, available balance and reserved withdrawals.</div>');
+  if(!choices.length)body.querySelector("[data-page-message]").textContent="No other active Real USD account is available as a destination.";
+  return;
+ }
+ const {data:registry,error:registryError}=await sb.from("cashier_methods").select("id,method_key,display_name,category,asset,network,admin_deposit_address,admin_account_title,admin_iban_or_handle,qr_payload,logo_url,fallback_icon,instructions,min_amount_usd,max_amount_usd,fee_type,fee_value,is_enabled,coming_soon,sort_order").order("sort_order").order("display_name");
+ if(registryError){showTool(action==="deposit"?"ACCOUNT FUNDING":"WITHDRAWAL METHODS",'<p>Cashier registry unavailable: '+esc(registryError.message)+'</p>');return;}
+ const list=(registry||[]).map(m=>({...m,method_type:m.category==="crypto"?"crypto":m.category==="card"?"card":"fiat",label:m.display_name,address:m.admin_deposit_address||m.admin_iban_or_handle||"",destination_details:m.admin_deposit_address||m.admin_iban_or_handle||"",active_app:!!m.is_enabled&&!m.coming_soon}));
+ openAccountFinancialModal(id,action,list);return;
+}
+
+
+function cashierBuildMarker(){
+ const sha=String(window.BB_BUILD_INFO?.shortSha||"local").slice(0,7);
+ const full=String(window.BB_BUILD_INFO?.sha||"local");
+ return '<div class="bb-cashier-build" data-build-sha="'+esc(full)+'" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0066ff;color:#fff;border-radius:10px;padding:9px 12px;margin:0 0 14px;font:800 11px/1.2 Inter,Arial,sans-serif;letter-spacing:.08em"><span>CASHIER-V10</span><span style="font-weight:600;letter-spacing:.02em">BUILD '+esc(sha)+'</span></div>';
+}
+function mountCashierRegistryPicker(host,methods,onChoose){
+ if(!host)return;
+ const categories=["all",...Array.from(new Set(methods.map(m=>String(m.category||m.method_type||"other").toLowerCase())))];
+ const label=x=>x==="all"?"All methods":x.replace(/[_-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+ host.innerHTML='<div class="bb-cashier-picker"><div class="bb-cashier-tabs" role="tablist">'+categories.map((x,i)=>'<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" data-cashier-category="'+esc(x)+'" style="border:1px solid '+(i===0?'#0066ff':'#dbe5f2')+';background:'+(i===0?'#eef5ff':'#fff')+';color:'+(i===0?'#0057df':'#334155')+';border-radius:999px;padding:7px 11px;font-size:12px;font-weight:700">'+esc(label(x))+'</button>').join("")+'</div><input type="search" data-cashier-search placeholder="Search 33 payment methods…" aria-label="Search payment methods" style="width:100%;box-sizing:border-box;border:1px solid #dbe5f2;border-radius:10px;padding:11px 12px;margin:10px 0;background:#fff;color:#172b4d"><div data-cashier-grid style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><p data-cashier-count style="font-size:11px;color:#64748b;margin:9px 0"></p></div>';
+ const grid=host.querySelector("[data-cashier-grid]"),search=host.querySelector("[data-cashier-search]"),count=host.querySelector("[data-cashier-count]");
+ let category="all";
+ const render=()=>{
+  const term=search.value.trim().toLowerCase();
+  const rows=methods.filter(m=>(category==="all"||String(m.category||m.method_type||"other").toLowerCase()===category)&&(!term||[m.display_name,m.method_key,m.asset,m.network,m.category].some(v=>String(v||"").toLowerCase().includes(term))));
+  grid.innerHTML=rows.map(m=>{
+   const live=!!m.is_enabled&&!m.coming_soon,logo=m.logo_url||m.fallback_icon||"/icons/payment-generic.svg";
+   return '<button type="button" data-cashier-method="'+esc(m.id)+'" '+(live?'':'disabled')+' style="display:flex;align-items:center;gap:9px;text-align:left;min-width:0;border:1px solid '+(live?'#c8dafa':'#e3eaf2')+';border-radius:12px;padding:10px;background:'+(live?'#fff':'#f8fafc')+';color:#172b4d;opacity:'+(live?'1':'.78')+';cursor:'+(live?'pointer':'not-allowed')+'"><img src="'+esc(logo)+'" alt="" loading="lazy" onerror="this.onerror=null;this.src=\\'/icons/payment-generic.svg\\'" style="width:32px;height:32px;object-fit:contain;flex:0 0 32px"><span style="min-width:0;flex:1"><b style="display:block;font-size:12px;line-height:1.3">'+esc(m.display_name||m.method_key)+'</b><small style="display:block;color:#64748b;font-size:10px;margin-top:3px">'+esc([m.asset,m.network].filter(Boolean).join(" · ")||label(m.category||"method"))+'</small></span><span style="white-space:nowrap;border-radius:999px;padding:4px 6px;font-size:9px;font-weight:800;background:'+(live?'#e7f8ef':'#edf1f6')+';color:'+(live?'#08784e':'#64748b')+'">'+(live?'Live':'Coming Soon')+'</span></button>';
+  }).join("")||'<div style="grid-column:1/-1;padding:18px;color:#64748b;text-align:center">No payment methods match your search.</div>';
+  count.textContent=rows.length+" of "+methods.length+" payment methods · "+methods.filter(m=>m.is_enabled&&!m.coming_soon).length+" Live · "+methods.filter(m=>!m.is_enabled||m.coming_soon).length+" Coming Soon";
+ };
+ host.addEventListener("click",e=>{
+  const tab=e.target.closest("[data-cashier-category]");
+  if(tab){category=tab.dataset.cashierCategory;host.querySelectorAll("[data-cashier-category]").forEach(x=>{const active=x===tab;x.setAttribute("aria-selected",String(active));x.style.borderColor=active?"#0066ff":"#dbe5f2";x.style.background=active?"#eef5ff":"#fff";x.style.color=active?"#0057df":"#334155";});render();return;}
+  const card=e.target.closest("[data-cashier-method]");
+  if(card&&!card.disabled){const chosen=methods.find(m=>String(m.id)===card.dataset.cashierMethod);if(chosen)onChoose(chosen);}
+ });
+ search.addEventListener("input",render);
+ render();
+}
+
+async function openAccountFinancialModal(accountId,action,providedMethods){
+ const account=(window.bbClientAccounts||[]).find(x=>x.id===accountId);if(!account)return;
+ const methods=providedMethods||[];window.bbFinancialContext={accountId,action,methods};
+ if(action==="deposit"){
+  body.classList.add("bb-deposit-visual");
+  const liveCount=methods.filter(m=>m.is_enabled&&!m.coming_soon).length;
+  body.innerHTML='<div class="bb-deposit-modal"><div class="bb-deposit-modal-head"><div><span class="bb-deposit-kicker">ACCOUNT DEPOSIT · #'+esc(account.account_number)+'</span><h2>BIGBULLS Cashier</h2><p>Choose from all configured payment methods.</p></div><button class="bb-deposit-close" type="button" data-close aria-label="Close">×</button></div>'+cashierBuildMarker()+'<div class="bb-cashier-summary" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><span>'+methods.length+' methods</span><span>'+liveCount+' Live</span><span>'+(methods.length-liveCount)+' Coming Soon</span></div><div id="bb-deposit-method-list"></div><div id="bb-deposit-selected" style="margin-top:14px"></div><div class="bb-deposit-note">Deposits are credited only after payment verification and Admin approval. No OTP is required for deposits.</div></div>';
+  const picker=document.getElementById("bb-deposit-method-list"),selected=document.getElementById("bb-deposit-selected");
+  mountCashierRegistryPicker(picker,methods,m=>{
+   const address=String(m.address||m.destination_details||m.admin_deposit_address||m.admin_iban_or_handle||"").trim();
+   const qrPayload=String(m.qr_payload||address).trim();
+   selected.innerHTML='<section style="border:1px solid #dbe5f2;border-radius:14px;padding:14px;background:#fff"><div style="display:flex;align-items:center;gap:10px"><img src="'+esc(m.logo_url||m.fallback_icon||"/icons/payment-generic.svg")+'" alt="" onerror="this.onerror=null;this.src=\\'/icons/payment-generic.svg\\'" style="width:38px;height:38px;object-fit:contain"><div><b>'+esc(m.display_name)+'</b><div style="font-size:11px;color:#64748b">'+esc([m.asset,m.network].filter(Boolean).join(" · "))+'</div></div><span style="margin-left:auto;color:#08784e;font-size:10px;font-weight:800">LIVE</span></div><div class="bb-cashier-progress" style="display:flex;gap:5px;margin:15px 0"><span style="flex:1;height:4px;border-radius:8px;background:#0066ff"></span><span style="flex:1;height:4px;border-radius:8px;background:#dbe5f2"></span><span style="flex:1;height:4px;border-radius:8px;background:#dbe5f2"></span><span style="flex:1;height:4px;border-radius:8px;background:#dbe5f2"></span><span style="flex:1;height:4px;border-radius:8px;background:#dbe5f2"></span></div><p style="font-size:11px;color:#64748b">STEP 1 OF 5 · PAYMENT METHOD SELECTED</p>'+(address?'<div style="display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;margin:12px 0"><div class="deposit-qr" data-cashier-qr></div><div><small style="color:#64748b">ADMIN RECEIVING ADDRESS</small><code style="display:block;overflow-wrap:anywhere;font-size:12px">'+esc(address)+'</code><button type="button" class="bb-deposit-copy" data-copy-address="'+esc(address)+'">Copy address</button></div></div>':'<p class="notice">Admin receiving details are not configured for this method yet.</p>')+(m.instructions?'<p>'+esc(m.instructions)+'</p>':'')+'<form id="account-deposit-form" class="bb-deposit-form" method="post" enctype="multipart/form-data" autocomplete="off" novalidate><input type="hidden" name="wallet_id" value="'+esc(m.id)+'"><section data-deposit-wizard-step="2" style="margin-top:12px"><p style="font-size:11px;color:#64748b">STEP 2 OF 5 · CONFIRM RECEIVING DETAILS</p><p>Send only '+esc(m.asset||"the selected asset")+' using '+esc(m.network||"the selected network")+'.</p><button type="button" class="portal-primary" data-deposit-wizard-next="3">Confirm & continue</button></section><section data-deposit-wizard-step="3" hidden style="margin-top:12px"><p style="font-size:11px;color:#64748b">STEP 3 OF 5 · DEPOSIT AMOUNT</p><label>Amount (USD)<input name="amount_usd" type="number" min="'+esc(m.min_amount_usd||1)+'" '+(m.max_amount_usd!=null?'max="'+esc(m.max_amount_usd)+'"':'')+' step=".01" required></label><label>Amount sent in '+esc(m.asset||"crypto")+'<input name="amount_crypto" type="number" min=".00000001" step="any" required></label><button type="button" class="portal-primary" data-deposit-wizard-next="4">Continue</button></section><section data-deposit-wizard-step="4" hidden style="margin-top:12px"><p style="font-size:11px;color:#64748b">STEP 4 OF 5 · TRANSACTION PROOF</p><label>Blockchain transaction hash / TXID<input name="tx_hash" minlength="11" required placeholder="Paste your transaction hash"></label><label>Payment receipt / proof<input name="proof" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" required><small data-deposit-file-name>No file selected · JPG, PNG, WEBP or PDF · Max 10 MB</small></label><button type="button" class="portal-primary" data-deposit-wizard-next="5">Review deposit</button></section><section data-deposit-wizard-step="5" hidden style="margin-top:12px"><p style="font-size:11px;color:#64748b">STEP 5 OF 5 · REVIEW & SUBMIT</p><div class="bb-deposit-review" data-deposit-review></div><button class="portal-primary" type="submit">Submit Deposit Request</button></section><div data-page-message role="status" aria-live="polite"></div></form></section>';
+   const qr=selected.querySelector("[data-cashier-qr]");if(qr&&qrPayload)renderDepositQr(qr,qrPayload);
+   const form=selected.querySelector("#account-deposit-form");let step=2;
+   const showStep=n=>{step=n;form.querySelectorAll("[data-deposit-wizard-step]").forEach(panel=>panel.hidden=Number(panel.dataset.depositWizardStep)!==n);const progress=selected.querySelectorAll(".bb-cashier-progress span");progress.forEach((bar,i)=>bar.style.background=i<n?"#0066ff":"#dbe5f2");};
+   form.addEventListener("click",ev=>{
+    const next=ev.target.closest("[data-deposit-wizard-next]");if(!next)return;
+    const target=Number(next.dataset.depositWizardNext);
+    if(step===3){const amount=form.elements.amount_usd,crypto=form.elements.amount_crypto;if(!amount.reportValidity()||!crypto.reportValidity())return;}
+    if(step===4){const txid=form.elements.tx_hash,file=form.elements.proof;if(!txid.reportValidity()||!file.files?.length)return;if(!file.dataset.uploadedPath){const msg=form.querySelector("[data-page-message]");msg.textContent="Wait for the payment proof upload to finish before continuing.";return;}}
+    if(target===5){const d=new FormData(form);form.querySelector("[data-deposit-review]").innerHTML='<p>Method: <b>'+esc(m.display_name)+'</b></p><p>USD amount: <b>'+esc(d.get("amount_usd"))+'</b></p><p>Asset amount: <b>'+esc(d.get("amount_crypto"))+' '+esc(m.asset||"")+'</b></p><p>TXID: <code style="overflow-wrap:anywhere">'+esc(d.get("tx_hash"))+'</code></p><p>Payment proof uploaded: <b>Yes</b></p>'; }
+    showStep(target);
+   });
+   showStep(2);
+  });
+  showModal();return;
+ }
+ body.classList.remove("bb-deposit-visual");
+ body.innerHTML='<div class="bb-account-tool-modal"><span class="accounts-kicker">SECURE WITHDRAWAL · #'+esc(account.account_number)+'</span><h2>BIGBULLS Cashier</h2><p>Select one of the configured withdrawal methods.</p>'+cashierBuildMarker()+'<div id="bb-withdraw-method-picker"></div></div>';
+ mountCashierRegistryPicker(document.getElementById("bb-withdraw-method-picker"),methods,m=>renderWithdrawalDetails(account,m));
+ showModal();
+}
+function renderWithdrawalDetails(account,method){
+ const methodName=method.display_name||method.label||String(method.asset)+" · "+String(method.network);
+ const isCrypto=String(method.method_type||"").toLowerCase()==="crypto"||!method.method_type;
+ body.innerHTML=cashierBuildMarker()+'<p class="eyebrow">WITHDRAWAL DETAILS · #'+esc(account.account_number)+'</p><h2>'+esc(methodName)+'</h2><form id="account-withdrawal-form" class="client-form"><input type="hidden" name="asset" value="'+esc(method.asset)+'"><input type="hidden" name="network" value="'+esc(method.network)+'"><label>Amount (USD)<input name="amount_usd" type="number" min="1" step=".01" max="'+Number(account.balance||0).toFixed(2)+'" required></label><label>'+(isCrypto?'Amount in crypto':'Amount in payment currency')+'<input name="amount_crypto" type="number" min="0.00000001" step="any" required></label><label>Your receiving '+(isCrypto?'wallet address / Binance Pay ID':'bank account / mobile wallet / payment ID')+'<input type="text" name="destination_address" minlength="11" maxlength="180" placeholder="Enter your own payout destination" required></label><button class="portal-primary" type="submit">Submit withdrawal request</button><div data-page-message role="status" aria-live="polite"></div></form><div class="notice">Available account balance: '+esc(account.currency)+' '+Number(account.balance||0).toFixed(2)+'. Your request is recorded as pending and is paid only after Admin review.</div><button type="button" class="copy-wallet" data-financial-back>Back to methods</button>';
+}
+async function openAccountWizard(){
+ if(!sb||!user){message("Please sign in to create an account.",true);return;}
+ const [{data:kyc,error:ke},{count,error:ce}]=await Promise.all([sb.from("kyc_submissions").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle(),sb.from("trading_accounts").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("account_mode","real").is("deleted_at",null).is("archived_at",null)]);
+ if(ke||ce){message("KYC / account eligibility could not be checked. Please retry.",true);return;}
+ const verified=isAdmin()||["approved","verified"].includes(String(kyc?.status||"").toLowerCase()),limitReached=Number(count||0)>=50,realDisabled=!verified||limitReached,initial=window.bbAccountMode==="demo"||!verified?"demo":"real";
+ body.innerHTML=`<style>
+ .bb-aw-head{display:flex;justify-content:space-between;align-items:center}.bb-aw-progress{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:16px 0 20px}.bb-aw-progress span{height:5px;border-radius:8px;background:#e7edf6}.bb-aw-progress span.active{background:#0066ff}.bb-aw-step{display:none}.bb-aw-step.active{display:block}.bb-aw-choice{display:flex;align-items:center;gap:13px;width:100%;padding:15px;border:1px solid #e2eaf4;border-radius:15px;background:#fff;text-align:left;color:#172b4d;margin:10px 0;cursor:pointer}.bb-aw-choice.selected{border:2px solid #0066ff;background:#f4f8ff;padding:14px}.bb-aw-choice:disabled{opacity:.48;cursor:not-allowed}.bb-aw-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#eaf2ff;color:#0066ff;font-size:22px;flex:0 0 auto}.bb-aw-choice small{display:block;color:#718096;margin-top:4px;font-size:12px}.bb-aw-check{margin-left:auto;color:#0066ff;font-size:20px}.bb-aw-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.bb-aw-summary{padding:14px;border:1px solid #e1eaf6;background:#f5f8fd;border-radius:14px;margin:14px 0}.bb-aw-summary div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px}.bb-aw-summary span,.bb-aw-note{color:#718096}.bb-aw-actions{display:flex;gap:10px;margin-top:18px}.bb-aw-actions button{flex:1;min-width:0}.bb-aw-back{background:#fff!important;color:#31506f!important;border:1px solid #dce5f0!important}.bb-aw-note{font-size:12px;line-height:1.5}@media(max-width:520px){.bb-aw-fields{grid-template-columns:1fr}.bb-aw-actions{position:sticky;bottom:0;background:#fff;padding-top:10px}}
+ </style>
+ <div class="bb-aw-head"><div><p class="eyebrow">BIGBULLS GLOBAL MARKET · ACCOUNT CENTRE</p><h2 style="margin:3px 0">Open New Account</h2><p class="muted" style="margin:0">Create your trading account in three simple steps.</p></div><b style="color:#0066ff;font-size:12px">01 / 03</b></div>
+ <div class="bb-aw-progress"><span class="active"></span><span></span><span></span></div>
+ <form id="bb-account-wizard" class="client-form" data-real-disabled="${realDisabled}">
+ <input type="hidden" name="account_mode" value="${initial}">
+ <section class="bb-aw-step active" data-aw-step="1"><p class="eyebrow">STEP 1 · ENVIRONMENT</p><h3>Choose account environment</h3><p class="muted">Select whether you want to practice or trade with a live account.</p>
+ <button type="button" class="bb-aw-choice ${initial==="demo"?"selected":""}" data-aw-mode="demo"><span class="bb-aw-icon">◈</span><span><b>Demo Account</b><small>Practice with virtual funds · No deposit required</small></span><span class="bb-aw-check">${initial==="demo"?"✓":""}</span></button>
+ <button type="button" class="bb-aw-choice ${initial==="real"?"selected":""}" data-aw-mode="real" ${realDisabled?"disabled":""}><span class="bb-aw-icon" style="background:#e8f7ef;color:#15965b">↗</span><span><b>Real Account</b><small>Live trading environment · KYC approval required</small></span><span class="bb-aw-check">${initial==="real"?"✓":""}</span></button>
+ ${!verified?'<div class="notice">Real account creation requires approved KYC. Demo accounts are available now. <button type="button" class="copy-wallet" data-page="verification">Complete KYC</button></div>':""}
+ ${limitReached?'<div class="notice">You have reached the 50 active Real account limit.</div>':""}</section>
+ <section class="bb-aw-step" data-aw-step="2"><p class="eyebrow">STEP 2 · TRADING CONFIGURATION</p><h3>Configure trading account</h3><p class="muted">Choose your available account settings.</p>
+ <label>Trading account type<select name="account_type"><option value="Standard">Standard</option><option value="Pro">Pro</option><option value="Raw Spread">Raw Spread</option><option value="Zero">Zero</option></select></label>
+ <div class="bb-aw-fields"><label>Leverage request<select name="leverage"><option>1:100</option><option>1:200</option><option>1:500</option><option>1:1000</option><option>1:2000</option><option>Unlimited</option></select></label><label>Account currency<select name="currency"><option value="USD">USD · US Dollar</option></select></label></div>
+ <p class="bb-aw-note">Available account settings remain subject to existing BIGBULLS eligibility and server-side validation.</p></section>
+ <section class="bb-aw-step" data-aw-step="3"><p class="eyebrow">STEP 3 · PERSONALIZE</p><h3>Name your account</h3><p class="muted">Add a nickname to identify this account in your dashboard.</p>
+ <label>Account nickname<input name="display_name" maxlength="40" placeholder="e.g. Gold Scalping" autocomplete="off"></label><p class="bb-aw-note">Optional · Maximum 40 characters. A default name is assigned if left blank.</p>
+ <div class="bb-aw-summary"><b>Account summary</b><div><span>Environment</span><b data-aw-summary="mode">${initial.toUpperCase()}</b></div><div><span>Trading type</span><b data-aw-summary="type">Standard</b></div><div><span>Leverage</span><b data-aw-summary="leverage">1:100</b></div><div><span>Currency</span><b data-aw-summary="currency">USD</b></div><div><span>Nickname</span><b data-aw-summary="name">Default name</b></div></div><p class="bb-aw-note">Your account uses the built-in BIGBULLS Terminal. No MT5 connection is required.</p></section>
+ <div class="bb-aw-actions"><button type="button" class="portal-secondary bb-aw-back" data-aw-back hidden>Back</button><button type="button" class="portal-primary" data-aw-next>Continue →</button><button class="portal-primary" type="submit" data-aw-submit hidden>Create Trading Account</button></div><div data-page-message role="status" aria-live="polite"></div></form><button class="copy-wallet" type="button" data-close>Cancel</button>`;
+ showModal();
+}
+
+async function manageClientAccount(id,action){
+ let displayName=null;
+ if(action==="rename"){displayName=await bbPrompt("Enter a new display name (1–40 characters):");if(displayName===null)return;displayName=displayName.trim();if(!displayName||displayName.length>40){await bbAlert("Name must contain 1–40 characters.");return;}}
+ if(action==="delete"&&!await bbConfirm("Delete this account record from your active account view?"))return;
+ if(action==="archive"&&!await bbConfirm("Archive this account?"))return;
+ const {error}=await sb.rpc("manage_client_trading_account",{p_account_id:id,p_action:action,p_display_name:displayName});
+ if(error){await bbAlert("Account action failed: "+error.message);return;}
+ await loadClientTradingAccounts();
+}
+async function refreshMainWalletHeader(){
+ if(!sb||!user)return;const node=document.getElementById("header-wallet-balance");if(!node)return;
+ const {data,error}=await sb.rpc("ensure_client_wallet");
+ if(error){node.textContent="Unavailable";console.warn("Main wallet header balance failed:",error);return;}
+ node.textContent="$"+Number(data||0).toFixed(2);
+}
+async function renderClientPreferences(box){
+ if(!box||!sb||!user)return;
+ box.innerHTML='<h3>Notification preferences</h3><p class="muted">Loading your saved preferences…</p>';
+ const [notifications,daily]=await Promise.all([
+  sb.from("notification_preferences").select("push_enabled,deposits_withdrawals,kyc_updates,trade_updates,marketing_updates").eq("user_id",user.id).maybeSingle(),
+  sb.from("daily_email_preferences").select("daily_statement_enabled,kyc_reminder_enabled,ib_marketing_enabled").eq("user_id",user.id).maybeSingle()
+ ]);
+ if(notifications.error||daily.error){box.innerHTML='<h3>Notification preferences</h3><p class="notice error">Preferences could not be loaded: '+esc(notifications.error?.message||daily.error?.message)+'</p>';return;}
+ const n=notifications.data||{},d=daily.data||{};
+ const check=(name,label,checked,description)=>'<label class="bb-preference-row"><span><b>'+label+'</b><small>'+description+'</small></span><input type="checkbox" name="'+name+'" '+(checked?'checked':'')+'></label>';
+  box.innerHTML='<h3>Notification preferences</h3><p class="muted">Choose which account events can notify you. Changes apply to this signed-in account.</p><form id="client-preferences-form" class="client-form"><section class="bb-preference-group"><h4>PUSH NOTIFICATIONS</h4>'+
+  check("push_enabled","Push notifications",n.push_enabled!==false,"Master switch for device push alerts. Device permission is still required.")+
+  check("deposits_withdrawals","Deposits & withdrawals",n.deposits_withdrawals!==false,"Payment submissions, approvals and payout status.")+
+  check("kyc_updates","KYC updates",n.kyc_updates!==false,"Verification requests, approval and rejection updates.")+
+  check("trade_updates","Trading updates",n.trade_updates!==false,"Order execution, position and account trading updates.")+
+  check("marketing_updates","Platform announcements",n.marketing_updates===true,"Optional product and platform announcements.")+
+  '</section><section class="bb-preference-group"><h4>EMAIL PREFERENCES</h4>'+
+  check("daily_statement_enabled","Daily account statement",d.daily_statement_enabled!==false,"Daily email summary of account activity.")+
+  check("kyc_reminder_enabled","KYC reminders",d.kyc_reminder_enabled!==false,"Reminders when verification is incomplete.")+
+  check("ib_marketing_enabled","IB marketing emails",d.ib_marketing_enabled===true,"Optional partner and Introducing Broker marketing emails.")+
+  '</section><button class="portal-primary" type="submit">Save preferences</button><div data-page-message role="status" aria-live="polite"></div></form>';
+}
+async function loadWalletHistory(){
+ const box=document.getElementById('wallet-history-list');if(!box||!sb||!user)return;
+ box.textContent='Loading wallet history…';
+ const [wallet,transfers]=await Promise.all([
+  sb.from('wallet_transactions').select('id,kind,asset,network,amount_usd,status,tx_hash,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(50),
+  sb.from('client_fund_transfers').select('id,from_type,from_account_id,to_type,to_account_id,amount,status,created_at').eq('user_id',user.id).order('created_at',{ascending:false}).limit(50)
+ ]);
+ if(wallet.error||transfers.error){box.textContent='Wallet history unavailable: '+(wallet.error?.message||transfers.error?.message);return;}
+ const items=[...(wallet.data||[]).map(x=>({...x,kindLabel:x.kind+' · '+x.asset+' / '+x.network,amountValue:x.amount_usd,detail:x.tx_hash||''})),...(transfers.data||[]).map(x=>({...x,kindLabel:(x.from_type==='wallet'?'Main Wallet':'Trading account')+' → '+(x.to_type==='wallet'?'Main Wallet':'Trading account'),amountValue:x.amount,detail:'Reference '+x.id}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+ box.innerHTML='';if(!items.length){box.textContent='No wallet activity yet.';return;}
+ items.forEach(x=>{const row=document.createElement('div');row.className='admin-row';const info=document.createElement('span');const heading=document.createElement('b');heading.textContent=x.kindLabel;const detail=document.createElement('small');detail.textContent=new Date(x.created_at).toLocaleString()+(x.detail?' · '+x.detail:'');info.append(heading,detail);const amount=document.createElement('b');amount.textContent='$'+Number(x.amountValue||0).toFixed(2);const status=document.createElement('em');status.className='status-'+x.status;status.textContent=x.status;row.append(info,amount,status);box.append(row);});
+}
+let bbQrLibraryPromise=null;
+function loadQrLibrary(url){
+ if(window.QRCode)return Promise.resolve();
+ if(bbQrLibraryPromise)return bbQrLibraryPromise;
+ bbQrLibraryPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");script.src=url;script.async=true;
+  script.onload=()=>window.QRCode?resolve():reject(new Error("QR library unavailable"));
+  script.onerror=()=>reject(new Error("QR library failed"));document.head.appendChild(script);
+ }).catch(error=>{bbQrLibraryPromise=null;throw error;});
+ return bbQrLibraryPromise;
+}
+async function renderDepositQr(node,address){
+ if(!node||!address)return;
+ const normalized=String(address).trim();if(!normalized)return;
+ if(node.dataset.qrAddress===normalized&&node.querySelector("canvas, img, table"))return;
+ node.dataset.qrAddress=normalized;node.setAttribute("aria-label","QR code for the selected Admin deposit address");
+ node.classList.remove("qr-unavailable");
+ if(!node.querySelector(".qr-loading"))node.innerHTML='<span class="qr-loading">Preparing secure QR…</span>';
+ try{
+  if(!window.QRCode){
+   try{await loadQrLibrary("https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js");}
+   catch(_){await loadQrLibrary("https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js");}
+  }
+  if(!node.isConnected||node.dataset.qrAddress!==normalized)return;
+  node.replaceChildren();
+  new window.QRCode(node,{text:normalized,width:192,height:192,colorDark:"#101827",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
+  node.dataset.qrReady="true";
+ }catch(error){
+  if(!node.isConnected||node.dataset.qrAddress!==normalized)return;
+  node.textContent="QR unavailable right now. Copy the Admin address below.";
+  node.classList.add("qr-unavailable");console.error("Deposit QR generation failed:",error);
+ }
+}
+function showSelectedWallet(wallets){const id=document.getElementById("deposit-asset")?.value,w=wallets.find(x=>String(x.id)===String(id)),box=document.getElementById("selected-wallet");if(!box||!w)return;box.innerHTML='<div class="wallet-address-card"><small>ADMIN CONTROLLED · '+esc(w.asset)+' / '+esc(w.network)+'</small><div class="deposit-qr" id="deposit-wallet-qr" aria-label="Deposit wallet QR code"></div><code>'+esc(w.address)+'</code><button type="button" data-copy-address="'+esc(w.address)+'">Copy address</button><p>'+esc(w.label||"Official deposit wallet")+'</p></div><form class="client-form" id="wallet-form"><input type="hidden" name="kind" value="deposit"><label>Amount (USD equivalent)<input name="amount_usd" type="number" min="1" step=".01" required></label><label>Amount in crypto<input name="amount_crypto" required></label><label>Blockchain TXID<input name="tx_hash" required></label><button class="portal-primary">Submit for verification</button></form><div data-page-message></div><div class="notice">Only send the selected asset on the exact network. Admin must verify the blockchain transaction before approval.</div>';renderDepositQr(document.getElementById("deposit-wallet-qr"),w.address);}
+async function submitHandler(e){
+ const f=e.target;if(!(f instanceof HTMLFormElement))return;
+ if(f.id==="client-preferences-form"){
+  e.preventDefault();
+  const out=f.querySelector("[data-page-message]"),d=new FormData(f);
+  const notifications={user_id:user.id,push_enabled:d.has("push_enabled"),deposits_withdrawals:d.has("deposits_withdrawals"),kyc_updates:d.has("kyc_updates"),trade_updates:d.has("trade_updates"),marketing_updates:d.has("marketing_updates"),updated_at:new Date().toISOString()};
+  const daily={user_id:user.id,daily_statement_enabled:d.has("daily_statement_enabled"),kyc_reminder_enabled:d.has("kyc_reminder_enabled"),ib_marketing_enabled:d.has("ib_marketing_enabled"),updated_at:new Date().toISOString()};
+  const [nResult,dResult]=await Promise.all([
+   sb.from("notification_preferences").upsert(notifications,{onConflict:"user_id"}),
+   sb.from("daily_email_preferences").upsert(daily,{onConflict:"user_id"})
+  ]);
+  if(nResult.error||dResult.error){if(out)out.textContent="Preferences were not fully saved: "+(nResult.error?.message||dResult.error?.message);return;}
+  if(out)out.textContent="Your notification preferences have been saved.";
+  return;
+ }
+ if(f.id==="signup-form"||f.id==="login-form"){
+  e.preventDefault();
+  if(f.dataset.explicitAuthSubmit!=="1")return;
+  delete f.dataset.explicitAuthSubmit;
+  const d=new FormData(f),b=f.querySelector("button");
+  if(!sb){message("Account service is unavailable. Refresh the page and try again.",true);return;}
+  b.disabled=true;b.textContent="Please wait…";
+  try{
+   if(f.id==="signup-form"){
+    const {data,error}=await sb.auth.signUp({
+     email:String(d.get("email")).trim(),
+     password:String(d.get("password")),
+     options:{emailRedirectTo:location.origin+location.pathname,data:{
+      full_name:String(d.get("full_name")).trim(),
+      country:String(d.get("country")||""),
+      phone:String(d.get("phone")||""),
+      account_type:String(d.get("account_type")||"Individual"),
+      referral_code:String(d.get("referral_code")||"")
+     }}
+    });
+    if(error)throw error;
+    if(data?.session&&data?.user){
+     user=data.user;
+     await showApp("dashboard");
+    }else{
+     message("Registration submitted. Check your email and verify your address, then log in.",false);
+     b.disabled=false;b.textContent="Create account";
+    }
+   }else{
+    const {data,error}=await sb.auth.signInWithPassword({
+     email:String(d.get("email")).trim(),
+     password:String(d.get("password"))
+    });
+    if(error)throw error;
+    user=data?.user||data?.session?.user||null;
+    if(!user)throw new Error("Login succeeded but no active session was returned. Please try again.");
+    await showApp("dashboard");
+   }
+  }catch(err){
+   console.error("Authentication / portal opening error:",err);
+   message(err?.message||"Authentication failed. Please try again.",true);
+   b.disabled=false;b.textContent=f.id==="signup-form"?"Create account":"Secure login";
+  }
+  return;
+ }
+
+ if(f.id==="bb-admin-user-form"){
+  e.preventDefault();if(!isAdmin()){message("Administrator permission required.",true);return;}
+  const d=new FormData(f),email=String(d.get("email")||"").trim(),button=f.querySelector("button"),out=f.querySelector("[data-page-message]");
+  button.disabled=true;button.textContent="Granting access…";
+  try{const {error}=await sb.rpc("admin_set_user_role",{p_email:email,p_make_admin:true});if(error)throw error;if(out)out.textContent="Administrator access granted. Ask this user to sign out and sign in again.";f.reset();await loadAdminUsers();}
+  catch(err){if(out)out.textContent=err.message||"Could not grant admin access.";}
+  finally{button.disabled=false;button.textContent="Grant admin access";}
+  return;
+ }
+ if(f.id==="echo-purchase-form"){e.preventDefault();if(!user||!sb){await bbAlert("Please log in before submitting your payment TXID.");return;}const d=new FormData(f),txid=String(d.get("txid")||"").trim(),button=f.querySelector("button[type=submit]"),out=f.querySelector("[data-page-message]");if(txid.length<11){if(out)out.textContent="Enter a valid blockchain TXID.";return;}button.disabled=true;button.textContent="Submitting order…";const {error}=await sb.from("product_orders").insert({user_id:user.id,product_code:"BIGBULLS_AI_ECHO",amount_usd:199,payment_method:"USDT_TRC20",payment_reference:txid,status:"pending"});button.disabled=false;button.textContent="Submit payment for verification";if(out)out.textContent=error?"Order submission failed: "+error.message:"Payment TXID submitted. Your order is pending admin blockchain verification.";if(!error)button.disabled=true;return;}
+ if(f.id==="account-deposit-form"){
+  e.preventDefault();e.stopPropagation();if(typeof e.stopImmediatePropagation==="function")e.stopImmediatePropagation();
+  const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector('button[type="submit"]'),proof=d.get("proof"),ctx=window.bbFinancialContext,accountId=ctx?.accountId;
+  const amountUsd=Number(d.get("amount_usd")),amountCrypto=Number(d.get("amount_crypto")),txHash=String(d.get("tx_hash")||"").trim();
+  if(!accountId||!ctx||!user){if(out)out.textContent="Your secure account session expired. Refresh and sign in again.";return;}
+  const account=(window.bbClientAccounts||[]).find(x=>x.id===accountId);
+  if(!account||account.account_mode!=="real"||account.status!=="approved"||account.archived_at||account.deleted_at){if(out)out.textContent="Funding is available only for active, approved Real accounts.";return;}
+  const selectedWalletId=String(d.get("wallet_id")||""),selectedMethod=ctx.methods.find(x=>String(x.id)===selectedWalletId);if(!selectedMethod||!selectedMethod.is_enabled||selectedMethod.coming_soon){if(out)out.textContent="This payment method is Coming Soon and cannot accept deposits yet.";return;}const minDeposit=Number(selectedMethod.min_amount_usd||1),maxDeposit=selectedMethod.max_amount_usd==null?Infinity:Number(selectedMethod.max_amount_usd);if(!(amountUsd>=minDeposit&&amountUsd<=maxDeposit)||!(amountCrypto>0)||txHash.length<11){if(out)out.textContent="Check the minimum/maximum USD amount, crypto amount and blockchain TXID for the selected network.";return;}
+  if(!(proof instanceof File)||!proof.size){if(out)out.textContent="Payment proof is required. Please attach your transfer screenshot or PDF.";return;}
+  const uploadedPath=f.elements.proof.dataset.uploadedPath;
+  if(!uploadedPath){if(out)out.textContent="Payment proof is not uploaded yet. Wait for the secure upload to finish or select it again.";return;}
+  if(button.disabled){if(out)out.textContent="Please wait for the proof upload to finish.";return;}
+  button.disabled=true;button.textContent="Submitting deposit request…";
+  try{
+   const walletId=String(d.get("wallet_id")),w=selectedMethod;
+   if(!w)throw new Error("Select a valid active Admin payment method.");
+   const {data:tx,error}=await sb.from("wallet_transactions").insert({user_id:user.id,account_id:accountId,kind:"deposit",asset:w.asset,network:w.network,destination_address:w.address,amount_usd:amountUsd,amount_crypto:amountCrypto,tx_hash:txHash,proof_path:uploadedPath,status:"pending"}).select("id,invoice_id").single();
+   if(error)throw error;
+   body.innerHTML='<p class="eyebrow">DEPOSIT SUBMITTED</p><h2>Request received</h2><div class="notice">Invoice '+esc(tx.invoice_id)+' is pending Admin verification. Your Real account balance will update only after payment verification and approval.</div><button class="portal-primary" type="button" data-close>Close</button>';
+   await loadClientTradingAccounts();
+  }catch(err){
+   if(out){out.classList.add("error");out.textContent="Deposit request failed: "+(err?.message||"Please check the details and try again.");}
+   button.disabled=false;button.textContent="Submit deposit request";
+  }
+  return;
+ }
+ if(f.id==="account-withdrawal-form"){
+  e.preventDefault();
+  const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),ctx=window.bbFinancialContext,account=(window.bbClientAccounts||[]).find(x=>x.id===ctx?.accountId);
+  if(!ctx||!account||account.account_mode!=="real"||account.status!=="approved"||account.archived_at||account.deleted_at){if(out)out.textContent="Withdrawals are available only from an active, approved Real account.";return;}
+  const method=ctx.methods.find(w=>w.asset===String(d.get("asset"))&&w.network===String(d.get("network")));
+  if(!method){if(out)out.textContent="Withdrawal network is no longer active. Reopen the withdrawal form.";return;}
+  const amount=Number(d.get("amount_usd")),amountCrypto=Number(d.get("amount_crypto")),destination=String(d.get("destination_address")||"").trim();
+  if(!(amount>0)||!(amountCrypto>0)||destination.length<=10){if(out)out.textContent="Enter a valid amount, crypto quantity and a receiving address of at least 11 characters.";return;}
+  button.disabled=true;button.textContent="Checking available balance…";
+  try{
+   const {data:reservedRows,error:reserveError}=await sb.from("wallet_transactions").select("amount_usd").eq("account_id",ctx.accountId).eq("kind","withdrawal").in("status",["pending","otp_pending","processing"]);
+   if(reserveError)throw reserveError;
+   const reserved=(reservedRows||[]).reduce((sum,x)=>sum+Number(x.amount_usd||0),0),available=Math.max(0,Number(account.balance||0)-reserved);
+   if(amount>available)throw new Error("Amount exceeds available balance after pending withdrawal holds. Available: "+account.currency+" "+available.toFixed(2));
+   button.textContent="Submitting withdrawal request…";
+   const idempotencyKey=crypto.randomUUID();
+   const {data:tx,error}=await sb.from("wallet_transactions").insert({user_id:user.id,account_id:ctx.accountId,kind:"withdrawal",asset:method.asset,network:method.network,destination_address:destination,amount_usd:amount,amount_crypto:amountCrypto,status:"pending",withdrawal_method:method.method_key||method.method_type||"manual",withdrawal_method_label:method.display_name||method.label||method.asset+" · "+method.network,withdrawal_details:{destination_address:destination},idempotency_key:idempotencyKey}).select("id,invoice_id").single();
+   if(error)throw error;
+   const otp=await sb.functions.invoke("withdrawal-otp",{body:{action:"request",transaction_id:tx.id}});
+   if(otp.error||otp.data?.error)throw new Error(otp.data?.error||otp.error?.message||"Withdrawal OTP could not be sent.");
+   body.innerHTML='<div class="bb-withdrawal-receipt" style="font-family:Inter,Arial,sans-serif;color:#182230;background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:18px"><h3>Verify withdrawal by email</h3><p>A 6-digit code was sent to your registered email. Your payout remains pending until verification and manual Admin processing.</p><form id="bb-account-withdrawal-otp" class="client-form"><label>6-digit email OTP<input name="otp" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required></label><button class="portal-primary" type="submit">Verify & submit withdrawal</button><div data-page-message role="status" aria-live="polite"></div></form></div>';
+   const otpForm=document.getElementById("bb-account-withdrawal-otp");
+   otpForm.addEventListener("submit",async ev=>{ev.preventDefault();const submitButton=otpForm.querySelector("button"),message=otpForm.querySelector("[data-page-message]"),code=String(new FormData(otpForm).get("otp")||"").trim();submitButton.disabled=true;submitButton.textContent="Verifying…";try{const verified=await sb.functions.invoke("withdrawal-otp",{body:{action:"verify",transaction_id:tx.id,otp:code}});if(verified.error||verified.data?.error)throw new Error(verified.data?.error||verified.error?.message||"OTP verification failed.");const reserved=await sb.rpc("create_withdrawal_intent",{p_transaction_id:tx.id,p_idempotency_key:idempotencyKey});if(reserved.error)throw reserved.error;body.innerHTML='<div class="bb-withdrawal-receipt" style="font-family:Inter,Arial,sans-serif;color:#182230;background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:18px"><h3>Withdrawal submitted</h3><p><b>'+esc(account.currency||"USD")+' '+amount.toFixed(2)+'</b></p><p>'+esc(method.display_name||method.asset+" · "+method.network)+'</p><p>Receipt: '+esc(tx.invoice_id||"Pending reference")+'</p><p>Destination: <span style="overflow-wrap:anywhere">'+esc(destination)+'</span></p><p><b>Pending manual Admin payout</b></p><button class="portal-primary" type="button" data-close>Done</button></div>';await loadClientTradingAccounts();}catch(err){message.textContent=err.message||"OTP verification failed.";submitButton.disabled=false;submitButton.textContent="Verify & submit withdrawal";}});
+   await loadClientTradingAccounts();
+  }catch(error){if(out)out.textContent=error?.message||"Withdrawal request failed.";button.disabled=false;button.textContent="Submit withdrawal request";}
+  return;
+ }
+ if(f.id==="bb-main-wallet-withdrawal-form"){
+  e.preventDefault();
+  const d=new FormData(f),button=f.querySelector("button"),out=f.querySelector("[data-page-message]"),methodId=String(d.get("method_id")||"");
+  const amount=Number(d.get("amount_usd")),amountCrypto=Number(d.get("amount_crypto")),destination=String(d.get("destination_address")||"").trim();
+  if(!(amount>0)||!(amountCrypto>0)||destination.length<5||!methodId){if(out)out.textContent="Enter a valid amount, method and receiving destination.";return;}
+  button.disabled=true;button.textContent="Checking Main Wallet…";
+  try{
+   const [wallet,holds,methodResult]=await Promise.all([sb.rpc("ensure_client_wallet"),sb.from("wallet_transactions").select("amount_usd").eq("user_id",user.id).is("account_id",null).eq("kind","withdrawal").in("status",["pending","otp_pending","processing"]),sb.from("cashier_methods").select("id,method_key,display_name,asset,network,is_enabled,coming_soon").eq("id",methodId).single()]);
+   if(wallet.error||holds.error||methodResult.error)throw wallet.error||holds.error||methodResult.error;
+   const method=methodResult.data;if(!method?.is_enabled||method.coming_soon)throw new Error("This withdrawal method is no longer Live.");
+   const reserved=(holds.data||[]).reduce((n,x)=>n+Number(x.amount_usd||0),0),available=Math.max(0,Number(wallet.data||0)-reserved);
+   if(amount>available)throw new Error("Amount exceeds available Main Wallet balance after payout locks. Available: $"+available.toFixed(2));
+   button.textContent="Requesting email OTP…";
+   const idem=crypto.randomUUID();
+   const {data:tx,error}=await sb.from("wallet_transactions").insert({user_id:user.id,account_id:null,kind:"withdrawal",asset:method.asset||"USD",network:method.network||"manual",destination_address:destination,amount_usd:amount,amount_crypto:amountCrypto,status:"pending",withdrawal_method:method.method_key,withdrawal_method_label:method.display_name,withdrawal_details:{destination_address:destination},idempotency_key:idem}).select("id,invoice_id").single();
+   if(error)throw error;
+   const otp=await sb.functions.invoke("withdrawal-otp",{body:{action:"request",transaction_id:tx.id}});
+   if(otp.error||otp.data?.error)throw new Error(otp.data?.error||otp.error?.message||"Withdrawal OTP could not be sent.");
+   const host=f.parentElement;
+   host.innerHTML='<h3>Verify Main Wallet withdrawal</h3><p>A 6-digit email code was sent to your registered email.</p><form id="bb-main-wallet-otp" class="client-form"><label>6-digit OTP<input name="otp" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required></label><button class="portal-primary" type="submit">Verify & submit withdrawal</button><div data-page-message role="status" aria-live="polite"></div></form>';
+   const otpForm=host.querySelector("#bb-main-wallet-otp");
+   otpForm.addEventListener("submit",async ev=>{ev.preventDefault();const b=otpForm.querySelector("button"),msg=otpForm.querySelector("[data-page-message]"),code=String(new FormData(otpForm).get("otp")||"").trim();b.disabled=true;b.textContent="Verifying…";try{const verified=await sb.functions.invoke("withdrawal-otp",{body:{action:"verify",transaction_id:tx.id,otp:code}});if(verified.error||verified.data?.error)throw new Error(verified.data?.error||verified.error?.message||"OTP verification failed.");const reservedResult=await sb.rpc("create_withdrawal_intent",{p_transaction_id:tx.id,p_idempotency_key:idem});if(reservedResult.error)throw reservedResult.error;host.innerHTML='<div class="bb-withdrawal-receipt"><h3>Withdrawal submitted</h3><p>$'+amount.toFixed(2)+' · '+esc(method.display_name)+'</p><p>Receipt: '+esc(tx.invoice_id||"Pending reference")+'</p><p><b>Pending manual Admin payout</b></p><button class="portal-primary" type="button" data-wallet-tab="history">Done · View wallet history</button></div>';await loadPageData();}catch(error){msg.textContent=error?.message||"OTP verification failed.";b.disabled=false;b.textContent="Verify & submit withdrawal";}});
+  }catch(error){out.textContent=error?.message||"Withdrawal request failed.";button.disabled=false;button.textContent="Continue to email OTP";}
+  return;
+ }
+ if(f.id==="wallet-form"){
+  e.preventDefault();
+  const d=new FormData(f),walletId=String(d.get("wallet_id")||""),msg=f.querySelector("[data-page-message]")||f.parentElement.querySelector("[data-page-message]"),amountUsd=Number(d.get("amount_usd")),amountCrypto=Number(d.get("amount_crypto")),txHash=String(d.get("tx_hash")||"").trim();
+  if(!walletId||!(amountUsd>0)||!(amountCrypto>0)||txHash.length<11){if(msg)msg.textContent="Enter valid USD and crypto amounts and provide a valid blockchain TXID.";return;}
+  const {data:m,error:methodError}=await sb.from("cashier_methods").select("id,asset,network,admin_deposit_address,admin_iban_or_handle,is_enabled,coming_soon,min_amount_usd,max_amount_usd").eq("id",walletId).single();
+  if(methodError||!m||!m.is_enabled||m.coming_soon){if(msg)msg.textContent="This payment method is unavailable or Coming Soon.";return;}
+  const address=m.admin_deposit_address||m.admin_iban_or_handle||"";
+  if(!(amountUsd>=Number(m.min_amount_usd||1))||(m.max_amount_usd!=null&&amountUsd>Number(m.max_amount_usd))){if(msg)msg.textContent="Amount is outside this method's configured limits.";return;}
+  const {data:tx,error}=await sb.from("wallet_transactions").insert({user_id:user.id,account_id:null,kind:"deposit",asset:m.asset||"USD",network:m.network||"manual",destination_address:address,amount_usd:amountUsd,amount_crypto:amountCrypto,tx_hash:txHash,status:"pending"}).select("id,invoice_id").single();
+  if(msg)msg.textContent=error?"Request failed: "+error.message:"Deposit request "+esc(tx?.invoice_id||"")+" submitted for Main Wallet verification.";
+  if(!error){f.reset();await loadPageData();}
+  return;
+ }
+ if(f.id==="kyc-form"){
+   e.preventDefault();e.stopPropagation();if(typeof e.stopImmediatePropagation==="function")e.stopImmediatePropagation();
+   const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),front=d.get("document_front"),back=d.get("document_back"),allowed=["image/jpeg","image/png","image/webp","application/pdf"],minBytes=100*1024,maxBytes=20*1024*1024;
+   const mimeForFile=file=>{const ext=String(file?.name||"").split(".").pop().toLowerCase();const byExt={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",pdf:"application/pdf"};const typed=String(file?.type||"").toLowerCase();if(allowed.includes(typed))return typed;if(typed==="image/jpg"||typed==="image/pjpeg")return "image/jpeg";return byExt[ext]||"";};
+   const showKycError=message=>{if(out){out.textContent=message;out.classList.add("error");}};
+   if(!button){showKycError("KYC submit control is unavailable. Please refresh once and retry.");return;}
+   if(!user?.id||!sb){showKycError("Your secure session has expired. Please sign in again and retry.");return;}
+   if(!(front instanceof File)||!front.size){showKycError("Please select the front of your identity document.");return;}
+   const documentType=String(d.get("document_type")||"");
+   if(!["CNIC","Passport","Driving License"].includes(documentType)){showKycError("Select a valid identity document type.");return;}
+   if(["CNIC","Driving License"].includes(documentType)&&(!(back instanceof File)||!back.size)){showKycError("Upload both front and back sides for CNIC / Driving License.");return;}
+   for(const [label,doc] of [["Front",front],["Back",back]]){
+    if(!(doc instanceof File)||!doc.size)continue;
+    if(doc.size<minBytes){showKycError(label+" document must be at least 100 KB.");return;}
+    if(doc.size>maxBytes){showKycError(label+" document exceeds the 20 MB limit.");return;}
+    if(!mimeForFile(doc)){showKycError(label+" document must be JPG, PNG, WEBP or PDF.");return;}
+   }
+   const selectedCountry=String(d.get("country")||"").trim();const validKycCountries=["Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria","Azerbaijan","Bahamas","Bahrain","Bangladesh","Barbados","Belarus","Belgium","Belize","Benin","Bhutan","Bolivia","Bosnia and Herzegovina","Botswana","Brazil","Brunei","Bulgaria","Burkina Faso","Burundi","Cabo Verde","Cambodia","Cameroon","Canada","Central African Republic","Chad","Chile","China","Colombia","Comoros","Congo","Costa Rica","Côte d’Ivoire","Croatia","Cuba","Cyprus","Czechia","Democratic Republic of the Congo","Denmark","Djibouti","Dominica","Dominican Republic","Ecuador","Egypt","El Salvador","Equatorial Guinea","Eritrea","Estonia","Eswatini","Ethiopia","Fiji","Finland","France","Gabon","Gambia","Georgia","Germany","Ghana","Greece","Grenada","Guatemala","Guinea","Guinea-Bissau","Guyana","Haiti","Honduras","Hungary","Iceland","India","Indonesia","Iran","Iraq","Ireland","Italy","Jamaica","Japan","Jordan","Kazakhstan","Kenya","Kiribati","Kuwait","Kyrgyzstan","Laos","Latvia","Lebanon","Lesotho","Liberia","Libya","Liechtenstein","Lithuania","Luxembourg","Madagascar","Malawi","Malaysia","Maldives","Mali","Malta","Marshall Islands","Mauritania","Mauritius","Mexico","Micronesia","Moldova","Monaco","Mongolia","Montenegro","Morocco","Mozambique","Myanmar","Namibia","Nauru","Nepal","Netherlands","New Zealand","Nicaragua","Niger","Nigeria","North Korea","North Macedonia","Norway","Oman","Pakistan","Palau","Palestine","Panama","Papua New Guinea","Paraguay","Peru","Philippines","Poland","Portugal","Qatar","Romania","Russia","Rwanda","Saint Kitts and Nevis","Saint Lucia","Saint Vincent and the Grenadines","Samoa","San Marino","Sao Tome and Principe","Saudi Arabia","Senegal","Serbia","Seychelles","Sierra Leone","Singapore","Slovakia","Slovenia","Solomon Islands","Somalia","South Africa","South Korea","South Sudan","Spain","Sri Lanka","Sudan","Suriname","Sweden","Switzerland","Syria","Taiwan","Tajikistan","Tanzania","Thailand","Timor-Leste","Togo","Tonga","Trinidad and Tobago","Tunisia","Türkiye","Turkmenistan","Tuvalu","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","Uruguay","Uzbekistan","Vanuatu","Vatican City","Venezuela","Vietnam","Yemen","Zambia","Zimbabwe","Kosovo"];if(!String(d.get("first_name")||"").trim()||!String(d.get("last_name")||"").trim()||!String(d.get("document_number")||"").trim()||!String(d.get("dob")||"")||!selectedCountry||!String(d.get("address")||"").trim()){showKycError("Complete your first name, last name, ID number, date of birth, country and address.");return;}if(!validKycCountries.some(country=>country.toLowerCase()===selectedCountry.toLowerCase())){showKycError("Please choose a valid country from the searchable country list.");return;}
+   let frontPath=f.elements.document_front.dataset.uploadedPath||"",backPath=f.elements.document_back.dataset.uploadedPath||null;
+   button.disabled=true;button.textContent="Uploading & submitting…";if(out){out.textContent="Checking documents and securely saving your KYC request…";out.classList.remove("error");}
+   const newlyUploaded=[];let submissionSaved=false;
+   try{
+    const ensureKycUpload=async(input,file,label)=>{
+     if(!file||!file.size)return null;
+     if(input.dataset.uploadedPath)return input.dataset.uploadedPath;
+     const mime=mimeForFile(file);
+     if(!mime)throw new Error(label+" document must be JPG, PNG, WEBP or PDF.");
+     if(file.size<100*1024)throw new Error(label+" document must be at least 100 KB.");
+     if(file.size>maxBytes)throw new Error(label+" document exceeds the 20 MB limit.");
+     if(out)out.textContent="Uploading "+label.toLowerCase()+" document securely…";
+     const safeName=String(file.name||"document").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-110);
+     const path=user.id+"/"+Date.now()+"-"+input.name+"-"+safeName;
+     const {error:uploadError}=await sb.storage.from("kyc-documents").upload(path,file,{contentType:mime,cacheControl:"3600",upsert:false});
+     if(uploadError)throw new Error(label+" document upload failed: "+uploadError.message);
+     newlyUploaded.push(path);input.dataset.uploadedPath=path;
+     return path;
+    };
+    frontPath=await ensureKycUpload(f.elements.document_front,front,"Front");
+    backPath=await ensureKycUpload(f.elements.document_back,back,"Back");
+    if(!frontPath)throw new Error("Please upload the front of your identity document.");
+    if(["CNIC","Driving License"].includes(documentType)&&!backPath)throw new Error("Please upload both front and back sides for CNIC / Driving License.");
+    if(out)out.textContent="Documents uploaded. Saving your KYC request…";
+    const firstName=String(d.get("first_name")||"").trim(),lastName=String(d.get("last_name")||"").trim(),documentNumber=String(d.get("document_number")||"").trim();
+    const payload={user_id:user.id,first_name:firstName,last_name:lastName,document_number:documentNumber,legal_name:(firstName+" "+lastName).trim(),date_of_birth:String(d.get("dob")),country:String(d.get("country")).trim(),residential_address:String(d.get("address")).trim(),document_type:documentType,document_front_path:frontPath,document_back_path:backPath,status:"pending",rejection_reasons:[]};
+    const {data:submission,error}=await sb.from("kyc_submissions").insert(payload).select("id,status,created_at").single();
+    if(error)throw new Error("Documents are uploaded, but KYC request could not be saved: "+error.message);
+    if(!submission?.id)throw new Error("KYC request could not be confirmed. Please refresh your KYC status before trying again.");
+    submissionSaved=true;
+    if(out){out.textContent="KYC submitted successfully. Your request is now visible to Admin for review.";out.classList.remove("error");}
+    f.reset();for(const el of f.querySelectorAll('input[type="file"]'))delete el.dataset.uploadedPath;await loadPageData();
+   }catch(err){if(!submissionSaved&&newlyUploaded.length)await sb.storage.from("kyc-documents").remove(newlyUploaded).catch(()=>{});showKycError(err?.message||"KYC submission failed. Please retry.");}
+   finally{button.disabled=false;button.textContent="Submit KYC securely";}
+   return;
+  }
+  if(f.matches("[data-support-message-form]")||f.matches("[data-admin-support-message-form]")){
+  e.preventDefault();
+  const admin=f.matches("[data-admin-support-message-form]"),ticketId=admin?f.getAttribute("data-admin-support-message-form"):f.getAttribute("data-support-message-form"),out=f.querySelector("[data-page-message]"),button=f.querySelector("button[type=submit]"),bodyText=String(new FormData(f).get("body")||"").trim();
+  if(!user||!ticketId||bodyText.length<2||bodyText.length>5000){if(out)out.textContent="Enter a message between 2 and 5000 characters.";return;}
+  if(admin&&!isAdmin()){if(out)out.textContent="Administrator permission required.";return;}
+  button.disabled=true;button.textContent="Sending…";
+  try{
+   const {error}=await sb.from("support_ticket_messages").insert({ticket_id:ticketId,author_id:user.id,author_role:admin?"admin":"client",body:bodyText});
+   if(error)throw error;
+   if(admin){
+    const {error:statusError}=await sb.rpc("admin_update_support_ticket",{p_ticket_id:ticketId,p_status:"in_progress",p_admin_reply:bodyText});
+    if(statusError)throw statusError;
+   }
+   f.reset();if(out)out.textContent="Message sent successfully.";await loadPageData();
+  }catch(err){if(out)out.textContent="Message could not be sent: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent=admin?"Send message to client":"Send message";}
+  return;
+ }
+ if(f.id==="support-ticket-form"){
+  e.preventDefault();
+  if(!sb||!user){const out=f.querySelector("[data-page-message]");if(out)out.textContent="Please sign in again before submitting a ticket.";return;}
+  const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button");
+  const subject=String(d.get("subject")||"").trim(),category=String(d.get("category")||"other"),bodyText=String(d.get("message")||"").trim();
+  if(subject.length<3||bodyText.length<10){if(out)out.textContent="Enter a clear subject and at least 10 characters describing the issue.";return;}
+  button.disabled=true;button.textContent="Submitting…";
+  try{const {data:ticket,error}=await sb.from("support_tickets").insert({user_id:user.id,subject,category,message:bodyText,status:"open"}).select("id").single();if(error)throw error;const {error:messageError}=await sb.from("support_ticket_messages").insert({ticket_id:ticket.id,author_id:user.id,author_role:"client",body:bodyText});if(messageError)throw messageError;f.reset();if(out)out.textContent="Ticket submitted successfully. BIGBULLS Support can now reply in this conversation.";await loadPageData();}
+  catch(err){if(out)out.textContent="Ticket submission failed: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent="Submit support ticket";}
+  return;
+ }
+ if(f.id==="partner-transfer-form"){
+  e.preventDefault();const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),accountId=String(d.get("account_id")||""),amount=Number(d.get("amount"));
+  if(!accountId||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100){if(out)out.textContent="Choose an approved Real USD account and enter a valid amount.";return;}
+  button.disabled=true;button.textContent="Transferring securely…";
+  try{const {data,error}=await sb.rpc("partner_transfer_to_real_account",{p_account_id:accountId,p_amount:amount,p_note:"IB commission transfer to Real trading account"});if(error)throw error;if(out)out.textContent="Transfer completed · Reference "+String(data||"");f.reset();await loadPageData();await loadClientTradingAccounts();}
+  catch(err){if(out)out.textContent="IB transfer failed: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent="Instant transfer to account";}
+  return;
+ }
+ if(f.id==="partner-payout-form"){
+  e.preventDefault();const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),amount=Number(d.get("amount")),method=String(d.get("payout_method")||""),destination=String(d.get("destination")||"").trim();
+  if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||destination.length<4||destination.length>500){if(out)out.textContent="Enter a valid payout amount and destination details.";return;}
+  button.disabled=true;button.textContent="Submitting payout request…";
+  try{const {data,error}=await sb.rpc("partner_request_payout",{p_amount:amount,p_payout_method:method,p_destination:destination});if(error)throw error;if(out)out.textContent="Withdrawal request submitted · Reference "+String(data||"");f.reset();await loadPageData();}
+  catch(err){if(out)out.textContent="Payout request failed: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent="Request withdrawal";}
+  return;
+ }
+ if(f.id==="admin-ib-role-form"){
+  e.preventDefault();if(!isAdmin())return;const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button[type=submit]"),partnerId=String(d.get("partner_user_id")||"").trim(),role=String(d.get("ib_role")||"");
+  if(!partnerId||!["normal","master"].includes(role)){if(out)out.textContent="Enter a valid approved partner UUID and role.";return;}
+  button.disabled=true;button.textContent="Saving IB role…";
+  try{const {error}=await sb.rpc("admin_set_partner_ib_role",{p_partner_user_id:partnerId,p_ib_role:role});if(error)throw error;if(out)out.textContent="IB role saved: "+role.toUpperCase();f.reset();await loadPageData();}
+  catch(err){if(out)out.textContent="IB role update failed: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent="Save IB role";}
+  return;
+ }
+ if(f.id==="admin-ib-adjust-form"){
+  e.preventDefault();if(!isAdmin())return;const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),partnerId=String(d.get("partner_user_id")||"").trim(),direction=String(d.get("direction")||""),amount=Number(d.get("amount")),note=String(d.get("note")||"").trim();
+  if(!partnerId||!["credit","debit"].includes(direction)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||note.length<4){if(out)out.textContent="Enter a valid partner UUID, amount, direction and audit note.";return;}
+  button.disabled=true;button.textContent="Applying audited adjustment…";
+  try{const {error}=await sb.rpc("admin_adjust_partner_wallet",{p_partner_user_id:partnerId,p_direction:direction,p_amount:amount,p_note:note});if(error)throw error;if(out)out.textContent="IB wallet adjustment saved with audit record.";f.reset();await loadPageData();}
+  catch(err){if(out)out.textContent="Adjustment failed: "+(err.message||"Please retry.");}
+  finally{button.disabled=false;button.textContent="Apply audited adjustment";}
+  return;
+ }
+ if(f.id==="partner-form"){
+  e.preventDefault();const d=new FormData(f),out=f.querySelector("[data-page-message]"),payload={user_id:user.id,partner_type:String(d.get("partner_type")),business_name:String(d.get("business_name")||"").trim()||null,website_or_social:String(d.get("website_or_social")||"").trim()||null,audience_size:String(d.get("audience_size")||"").trim()?Number(d.get("audience_size")):null,experience:String(d.get("experience")||"").trim()||null,status:"pending"};
+  const {error}=await sb.from("partner_applications").insert(payload);if(out)out.textContent=error?error.message:"Partner application submitted for review.";if(!error)loadPageData();return;
+ }
+ if(f.id==="admin-commission-form"){
+  e.preventDefault();if(!isAdmin())return;const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button[type=submit]"),lots=Number(d.get("verified_lots")),commission=Number(d.get("commission_usd")),partnerId=String(d.get("partner_user_id")||"").trim(),source=String(d.get("source_reference")||"").trim();
+  if(!partnerId||!source||!Number.isFinite(lots)||lots<0||!Number.isFinite(commission)||commission<=0){if(out)out.textContent="Enter a valid partner ID, broker reference, lots and positive commission.";return;}
+  button.disabled=true;const {error}=await sb.from("partner_commission_ledger").insert({partner_user_id:partnerId,referred_user_id:String(d.get("referred_user_id")||"").trim()||null,verified_lots:lots,commission_usd:commission,source_reference:source,admin_note:String(d.get("admin_note")||"").trim()||null,status:"pending",created_by:user.id});
+  button.disabled=false;if(out)out.textContent=error?"Commission record failed: "+error.message:"Commission entry saved as pending review.";if(!error){f.reset();loadPageData();}return;
+ }
+ if(f.id==="bb-account-wizard"){
+  e.preventDefault();const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector('button[type="submit"]');
+  const mode=String(d.get("account_mode")),type=String(d.get("account_type")),currency=String(d.get("currency")),name=String(d.get("display_name")||"").trim(),leverage=String(d.get("leverage"));
+  if(name.length>40){if(out)out.textContent="Nickname must be 40 characters or fewer.";return;}
+  button.disabled=true;button.textContent="Creating securely…";
+  try{
+   const createdAt=new Date().toISOString();
+   const {data:accountNumber,error}=await sb.rpc("create_client_trading_account",{p_account_mode:mode,p_account_type:type,p_currency:currency,p_display_name:(name||(mode==="real"?"Real Account":"Demo Account")),p_platform:"BIGBULLS",p_leverage:leverage});
+   if(error)throw error;
+   if(accountNumber===null||accountNumber===undefined||String(accountNumber).trim()==="")throw new Error("The account service did not return an account number. No success was assumed.");
+   const accountNumberLabel=String(accountNumber);
+   window.bbAccountMode=mode;
+   await loadClientTradingAccounts();
+   let lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode,currency").eq("user_id",user.id).eq("account_number",accountNumberLabel).eq("account_mode",mode).maybeSingle();
+   let created=lookup.data||null;
+   if(!created){
+    lookup=await sb.from("trading_accounts").select("id,account_number,status,account_mode").eq("user_id",user.id).eq("account_mode",mode).gte("created_at",createdAt).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    created=lookup.data||null;
+   }
+   await loadClientTradingAccounts();
+   const tradeButton=created?(created.status==="approved"?'<button class="portal-primary" type="button" id="bb-trade-created-account">Trade in BIGBULLS Terminal</button>':'<div class="notice">Your account request is submitted. BIGBULLS Terminal access will be available after account approval.</div>'):'<div class="notice">Your account creation request was accepted by the secure account service. Refresh My Accounts if it does not appear immediately.</div>';
+   body.innerHTML='<p class="eyebrow">'+(created?.status==="approved"?"ACCOUNT CREATED · ACTIVE":"ACCOUNT REQUEST SUBMITTED")+'</p><h2>Your '+esc(mode.toUpperCase())+' account '+(created?.status==="approved"?"is ready":"request is submitted")+'</h2><p class="muted">Account #'+esc(accountNumberLabel)+' · '+esc(type)+' · '+esc(currency)+' · '+esc(leverage)+'</p><section class="account-credential-panel" style="margin:16px 0;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface-soft,#f8fafc);text-align:left"><strong style="display:block;margin-bottom:8px">BIGBULLS Trading Account</strong><div style="font-size:13px;line-height:1.7">Account number: <b>'+esc(accountNumberLabel)+'</b><br>Platform: <b>BIGBULLS Terminal</b></div><p class="muted" style="font-size:12px;margin:8px 0 0">Use the built-in BIGBULLS terminal to place and manage trades.</p></section>'+tradeButton+'<button class="copy-wallet" type="button" data-close>Done</button>';
+   if(created)document.getElementById("bb-trade-created-account")?.addEventListener("click",()=>{window.__bbTerminalLaunchAccountId=created.id;navigateClientPage("terminal");});
+  }catch(err){if(out)out.textContent=err.message||"Account creation failed.";button.disabled=false;button.textContent="Create account instantly";}
+  return;
+ }
+
+ if(f.id==="account-transfer-form"){
+  e.preventDefault();const d=new FormData(f),fromId=String(d.get("from_account")||""),toId=String(d.get("to_account")||""),amount=Number(d.get("amount")),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),accounts=window.bbClientAccounts||[],source=accounts.find(x=>x.id===fromId),target=accounts.find(x=>x.id===toId);
+  if(!source||!target||fromId===toId||source.status!=="approved"||target.status!=="approved"||source.archived_at||target.archived_at||source.deleted_at||target.deleted_at||source.account_mode!=="real"||target.account_mode!=="real"||source.currency!=="USD"||target.currency!=="USD"||!(amount>0)||amount>Number(source.balance||0)){if(out)out.textContent="Choose two active Real USD accounts and an amount within the available balance.";return;}
+  button.disabled=true;button.textContent="Processing securely…";
+  const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:"account",p_from_account_id:fromId,p_to_type:"account",p_to_account_id:toId,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Instant account-to-account transfer"});
+  button.disabled=false;button.textContent="Confirm Instant Transfer";
+  if(out)out.textContent=error?"Transfer failed: "+error.message:"Transfer completed instantly · Reference "+data;
+  if(!error){delete f.dataset.idempotencyKey;await loadClientTradingAccounts();await loadPageData();}
+  return;
+ }
+ if(f.id==="transfer-form"){
+  e.preventDefault();const d=new FormData(f),fromValue=String(d.get("from_account")||""),toValue=String(d.get("to_account")||""),amount=Number(d.get("amount")),out=f.querySelector("[data-page-message]"),button=f.querySelector("button");
+  const decode=v=>v==="wallet"?{type:"wallet",id:null}:{type:"account",id:v.split("|")[1]};
+  const from=decode(fromValue),to=decode(toValue);
+  if(!fromValue||!toValue||fromValue===toValue||!(amount>0)||!Number.isFinite(amount)){if(out)out.textContent="Choose different source and destination and enter a valid amount.";return;}
+  button.disabled=true;button.textContent="Processing securely…";
+  const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:from.type,p_from_account_id:from.id,p_to_type:to.type,p_to_account_id:to.id,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Client internal transfer"});
+  button.disabled=false;button.textContent="Confirm Instant Transfer";
+  if(error){if(out)out.textContent="Transfer failed: "+error.message;return;}
+  if(out)out.textContent="Transfer completed instantly · Reference "+data;
+  delete f.dataset.idempotencyKey;await loadClientTradingAccounts();await loadPageData();renderWalletTransfer();return;
+ }
+ if(f.id==="admin-wallet-form"){e.preventDefault();if(!isAdmin())return;const d=new FormData(f),asset=String(d.get("asset")),network=String(d.get("network"));const {error}=await sb.from("crypto_wallets").upsert({asset,network,label:String(d.get("label")||""),address:String(d.get("address")).trim(),active:true},{onConflict:"asset,network"});const out=f.parentElement.querySelector("[data-page-message]");if(out)out.textContent=error?error.message:"Wallet address saved.";if(!error){f.reset();loadPageData();}return;}
+ if(f.id==="admin-package-form"){e.preventDefault();if(!isAdmin())return;const d=new FormData(f),file=d.get("package"),out=f.querySelector("[data-page-message]"),button=f.querySelector("button[type=submit]");if(!(file instanceof File)||!file.size||!file.name.toLowerCase().endsWith(".zip")){out.textContent="Select a valid ZIP package.";return;}if(file.size>104857600){out.textContent="Package must be 100 MB or smaller.";return;}button.disabled=true;button.textContent="Uploading privately…";const path="echo-system/latest-package.zip";const {error:uploadError}=await sb.storage.from("product-downloads").upload(path,file,{upsert:true,contentType:"application/zip"});if(uploadError){out.textContent="Upload failed: "+uploadError.message;button.disabled=false;button.textContent="Upload / replace private package";return;}const {error:updateError}=await sb.from("licenses").update({download_path:path}).eq("status","active");if(updateError){out.textContent="Package uploaded, but license link update failed: "+updateError.message;}else{out.textContent="Private Echo System package uploaded. Active licenses can now download it.";f.reset();}button.disabled=false;button.textContent="Upload / replace private package";return;}
+ if(f.id==="profile-form"){
+  e.preventDefault();const b=f.querySelector("button");b.disabled=true;
+  const {data,error}=await sb.auth.updateUser({data:{full_name:String(new FormData(f).get("full_name")).trim()}});
+  b.disabled=false;const out=f.parentElement.querySelector("[data-page-message]");if(error){out.textContent=error.message;return;}user=data.user;renderApp();return;
+ }
+}
+async function clickHandler(e){
+ const el=e.target instanceof Element?e.target:null;if(!el)return;
+ const authTrigger=el.closest("[data-open=\"login\"],[data-open=\"signup\"]");if(authTrigger){e.preventDefault();e.stopPropagation();openModal(authTrigger.getAttribute("data-open"));return;}
+ const menuToggle=el.closest("[data-menu-toggle]");
+ if(menuToggle){e.preventDefault();const id=menuToggle.dataset.menuToggle,drop=document.querySelector('[data-menu-dropdown="'+id+'"]'),wasOpen=drop&&!drop.hidden;document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));if(drop&&!wasOpen){drop.hidden=false;menuToggle.setAttribute("aria-expanded","true");}return;}
+ if(!el.closest(".top-menu-group")){document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));}
+ const courseOpen=el.closest("[data-course-open]");
+ if(courseOpen){e.preventDefault();navigateClientPage("course-"+courseOpen.dataset.courseOpen);return;}
+ const courseModule=el.closest("[data-course-module]");
+ if(courseModule){const idx=Number(courseModule.dataset.courseModule);const course=BB_COURSES[activePage.replace("course-","")];if(course){document.querySelectorAll("[data-course-module]").forEach(x=>{x.classList.toggle("active",Number(x.dataset.courseModule)===idx);const icon=x.querySelector("i");if(icon)icon.textContent=Number(x.dataset.courseModule)===idx?"●":"○";});const view=document.getElementById("course-lesson-view");if(view)view.innerHTML=courseLessonView(course,idx);}return;}
+ const courseNext=el.closest("[data-course-next]");
+ if(courseNext){const course=BB_COURSES[activePage.replace("course-","")],idx=Number(courseNext.dataset.courseNext)+1;if(course&&idx<course.modules.length)document.querySelector('[data-course-module="'+idx+'"]')?.click();return;}
+ const coursePrev=el.closest("[data-course-prev]");
+ if(coursePrev){const course=BB_COURSES[activePage.replace("course-","")],idx=Number(coursePrev.dataset.coursePrev)-1;if(course&&idx>=0)document.querySelector('[data-course-module="'+idx+'"]')?.click();return;}
+
+ const notificationToggle=el.closest("[data-notification-toggle]");if(notificationToggle){const panel=document.getElementById("client-notification-panel");if(panel){panel.hidden=!panel.hidden;notificationToggle.setAttribute("aria-expanded",String(!panel.hidden));loadClientNotifications();}const menu=document.getElementById("client-profile-menu");if(menu)menu.hidden=true;return;}
+ const profileToggle=el.closest("[data-profile-toggle]");if(profileToggle){const menu=document.getElementById("client-profile-menu");if(menu){menu.hidden=!menu.hidden;profileToggle.setAttribute("aria-expanded",String(!menu.hidden));}const panel=document.getElementById("client-notification-panel");if(panel)panel.hidden=true;return;}
+ const notificationRead=el.closest("[data-notification-read]");if(notificationRead){const {error}=await sb.from("client_notifications").update({read_at:new Date().toISOString()}).eq("id",notificationRead.dataset.notificationRead).eq("user_id",user.id);if(error)await bbAlert(error.message);else loadClientNotifications();return;}
+ const accountWizard=el.closest("[data-account-wizard]");if(accountWizard){openAccountWizard();return;}
+ const awMode=el.closest("[data-aw-mode]");if(awMode){const form=awMode.closest("#bb-account-wizard");if(!form||awMode.disabled)return;form.querySelector('[name="account_mode"]').value=awMode.dataset.awMode;form.querySelectorAll("[data-aw-mode]").forEach(x=>{x.classList.toggle("selected",x===awMode);const mark=x.querySelector(".bb-aw-check");if(mark)mark.textContent=x===awMode?"✓":"";});return;}
+ const awNext=el.closest("[data-aw-next]");if(awNext){const form=awNext.closest("#bb-account-wizard"),steps=[...form.querySelectorAll("[data-aw-step]")],current=steps.findIndex(x=>x.classList.contains("active")),next=Math.min(2,current+1),mode=form.querySelector('[name="account_mode"]').value;if(current===0&&mode==="real"&&form.dataset.realDisabled==="true"){form.querySelector("[data-page-message]").textContent="Approved KYC and account availability are required for a Real account.";return;}steps.forEach((x,i)=>x.classList.toggle("active",i===next));form.querySelector("[data-aw-back]").hidden=next===0;awNext.hidden=next===2;form.querySelector("[data-aw-submit]").hidden=next!==2;form.querySelectorAll(".bb-aw-progress span").forEach((x,i)=>x.classList.toggle("active",i<=next));const counter=body.querySelector(".bb-aw-head b");if(counter)counter.textContent=String(next+1).padStart(2,"0")+" / 03";const d=new FormData(form);for(const key of ["mode","type","leverage","currency","name"]){const field={mode:"account_mode",type:"account_type",leverage:"leverage",currency:"currency",name:"display_name"}[key],node=form.querySelector('[data-aw-summary="'+key+'"]');if(node)node.textContent=String(d.get(field)||(key==="name"?"Default name":""));}return;}
+ const awBack=el.closest("[data-aw-back]");if(awBack){const form=awBack.closest("#bb-account-wizard"),steps=[...form.querySelectorAll("[data-aw-step]")],current=steps.findIndex(x=>x.classList.contains("active")),prev=Math.max(0,current-1);steps.forEach((x,i)=>x.classList.toggle("active",i===prev));awBack.hidden=prev===0;form.querySelector("[data-aw-next]").hidden=false;form.querySelector("[data-aw-submit]").hidden=true;form.querySelectorAll(".bb-aw-progress span").forEach((x,i)=>x.classList.toggle("active",i<=prev));const counter=body.querySelector(".bb-aw-head b");if(counter)counter.textContent=String(prev+1).padStart(2,"0")+" / 03";return;}
+
+ const accountMode=el.closest("[data-account-mode]");
+ if(accountMode){window.bbAccountMode=accountMode.dataset.accountMode;document.querySelectorAll("[data-account-mode]").forEach(x=>x.classList.toggle("active",x===accountMode));const tools=document.getElementById("bb-account-tools");if(tools){tools.hidden=true;tools.innerHTML="";}loadClientTradingAccounts();return;}
+ const accountInfo=el.closest("[data-account-info]");if(accountInfo){openAccountInfoModal(accountInfo.dataset.accountInfo);return;}
+ const accountInfoBack=el.closest("[data-account-info-back]");if(accountInfoBack){openAccountInfoModal(accountInfoBack.dataset.accountInfoBack);return;}
+ const accountTool=el.closest("[data-account-tool]");
+ if(accountTool){if(["deposit","withdraw"].includes(accountTool.dataset.accountTool))showAccountTool(accountTool.dataset.accountId,accountTool.dataset.accountTool);else showAccountTool(accountTool.dataset.accountId,accountTool.dataset.accountTool);return;}
+ const accountAction=el.closest("[data-account-action]");
+ if(accountAction){manageClientAccount(accountAction.dataset.accountId,accountAction.dataset.accountAction);return;}
+ const termSymbol=el.closest("[data-term-symbol]");
+ if(termSymbol){document.querySelectorAll("[data-term-symbol]").forEach(x=>x.classList.toggle("active",x===termSymbol));const sym=termSymbol.dataset.termSymbol,frame=document.getElementById("bb-tv-chart"),label=document.getElementById("bb-current-symbol"),paperSymbol=document.getElementById("bb-paper-symbol");if(paperSymbol){const mapped=sym.split(":").pop();if(Array.from(paperSymbol.options).some(o=>o.value===mapped))paperSymbol.value=mapped;}if(frame){const url=new URL("https://www.tradingview.com/widgetembed/");url.searchParams.set("symbol",sym);url.searchParams.set("interval",window.bbInterval||"1");url.searchParams.set("hidesidetoolbar","0");url.searchParams.set("symboledit","1");url.searchParams.set("saveimage","1");url.searchParams.set("toolbarbg","f1f3f6");url.searchParams.set("theme","light");url.searchParams.set("style","1");url.searchParams.set("timezone","Etc/UTC");url.searchParams.set("withdateranges","1");url.searchParams.set("hideideas","1");url.searchParams.set("allow_symbol_change","1");url.searchParams.set("details","1");url.searchParams.set("hotlist","1");url.searchParams.set("calendar","0");frame.src=url.toString();}if(label)label.textContent=sym.split(":").pop();return;}
+ const termInterval=el.closest("[data-term-interval]");
+ if(termInterval){window.bbInterval=termInterval.dataset.termInterval;document.querySelectorAll("[data-term-interval]").forEach(x=>x.classList.toggle("active",x===termInterval));const symButton=document.querySelector("[data-term-symbol].active");if(symButton)symButton.click();return;}
+ const termBottom=el.closest("[data-term-bottom]");if(termBottom){document.querySelectorAll("[data-term-bottom]").forEach(x=>x.classList.toggle("active",x===termBottom));const box=document.getElementById("bb-bottom-content");if(box)box.textContent=termBottom.dataset.termBottom==="positions"?"No live positions. BIGBULLS execution engine is not connected yet.":termBottom.dataset.termBottom==="orders"?"No active orders. Order routing is disabled until the BIGBULLS trading engine is deployed.":termBottom.dataset.termBottom==="history"?"Trading history will appear after account execution services are connected.":"Trade journal and analysis notes will be available in a future terminal release.";return;}
+ const termTool=el.closest("[data-term-tool]");if(termTool){if(termTool.dataset.termTool==="fullscreen"){const frame=document.querySelector(".bb-tv-frame");if(frame?.requestFullscreen)frame.requestFullscreen();}else if(termTool.dataset.termTool==="indicators")await bbAlert("Use the Indicators button in the embedded chart toolbar to add technical indicators.");else if(termTool.dataset.termTool==="compare")await bbAlert("Use the Compare symbol control in the embedded chart toolbar.");return;}
+ const termMarket=el.closest("[data-term-market]");if(termMarket){document.querySelectorAll("[data-term-market]").forEach(x=>x.classList.toggle("active",x===termMarket));const groups={forex:["FX:EURUSD","FX:GBPUSD","FX:USDJPY"],metals:["OANDA:XAUUSD"],crypto:["BINANCE:BTCUSDT","BINANCE:ETHUSDT"],indices:["NASDAQ:NDX","TVC:DJI"]};document.querySelectorAll("[data-term-symbol]").forEach(x=>x.hidden=!groups[termMarket.dataset.termMarket].includes(x.dataset.termSymbol));return;}
+ const page=el.closest("[data-page]");if(page){e.preventDefault();document.querySelectorAll(".top-menu-dropdown,.sidebar-submenu").forEach(x=>x.hidden=true);document.querySelectorAll("[data-menu-toggle]").forEach(x=>x.setAttribute("aria-expanded","false"));const destination=page.getAttribute("data-page");if(destination==="terminal"){window.location.assign("/terminal.html?v=20261201-margin-multiple-v7");return;}navigateClientPage(destination);return;}
+ const view=el.closest("[data-auth-view]");if(view){if(view.dataset.authView==="signup")signupForm();else loginForm();return;}
+ const lang=el.closest("[data-language]");if(lang){
+ const selected=await bbChoose("Choose your preferred display language.",lang.dataset.language||"en",{title:"Display language",choices:[{value:"en",label:"English"},{value:"ur",label:"اردو"},{value:"ar",label:"العربية"}]});
+ if(!selected)return;
+ const {error}=await sb.auth.updateUser({data:{preferred_language:selected}});
+ if(error){await bbAlert("Language preference could not be saved: "+error.message);return;}
+ document.documentElement.lang=selected;document.documentElement.dir=selected==="ur"||selected==="ar"?"rtl":"ltr";
+ lang.dataset.language=selected;lang.textContent=selected.toUpperCase();
+ await bbAlert("Your display language preference is saved. Full translated labels are still being rolled out separately.");
+ return;
+}
+ const trigger=el.closest("[data-open]");if(trigger){e.preventDefault();openModal(trigger.getAttribute("data-open"));return;}
+ const appOpen=el.closest("[data-app-open]");if(appOpen){e.preventDefault();navigateClientPage("dashboard");return;}const appPage=el.closest("[data-app-page]");if(appPage){e.preventDefault();navigateClientPage(appPage.getAttribute("data-app-page"));return;}
+
+ const removeAdmin=el.closest("[data-admin-remove]");
+ if(removeAdmin){e.preventDefault();if(!isAdmin()||user?.email?.toLowerCase()!=="sardarjfd5403@gmail.com"){message("Only the primary owner can remove another administrator.",true);return;}if(!await bbConfirm("Remove admin access from "+removeAdmin.dataset.adminRemove+"?"))return;removeAdmin.disabled=true;const {error}=await sb.rpc("admin_set_user_role",{p_email:removeAdmin.dataset.adminRemove,p_make_admin:false});if(error){message(error.message,true);removeAdmin.disabled=false;}else{message("Admin access removed. The user must refresh or sign in again.");await loadAdminUsers();}return;}
+ const wt=el.closest("[data-wallet-tab]");if(wt){document.querySelectorAll("[data-wallet-tab]").forEach(x=>x.classList.toggle("active",x===wt));if(wt.dataset.walletTab==="history"){const box=document.getElementById("wallet-content");if(box){box.innerHTML='<h3>Wallet history</h3><div id="wallet-history-list">Loading…</div>';loadWalletHistory();}}else if(wt.dataset.walletTab==="transfer"){renderWalletTransfer();}else if(wt.dataset.walletTab==="withdraw"){renderMainWalletWithdrawal();}else{loadPageData();}return;}
+  const st=el.closest("[data-settings-tab]");if(st){document.querySelectorAll("[data-settings-tab]").forEach(x=>x.classList.toggle("active",x===st));const box=document.getElementById("settings-content");if(box){if(st.dataset.settingsTab==="security"){box.innerHTML='<h3>Security management</h3><p>Review your sign-in identity and protect access to your account.</p><div class="bb-settings-security"><h4>Registered email</h4><p>'+esc(user.email)+'</p><span class="client-status">● SIGNED-IN ACCOUNT</span></div><div class="bb-settings-security"><h4>Password protection</h4><p>Use a unique, strong password and never share your login credentials.</p><button class="portal-primary" data-action="forgot">Send password reset email</button></div><div class="bb-settings-security"><h4>Account verification</h4><p>KYC approval unlocks the client platform and its available functions.</p></div>';}else if(st.dataset.settingsTab==="preferences"){await renderClientPreferences(box);}else{box.innerHTML='<h3>Manage profile</h3><p>Keep your account information up to date.</p><form id="profile-form" class="client-form"><label>Full name<input name="full_name" value="'+esc(user.user_metadata?.full_name||"")+'" required></label><label>Email address<input value="'+esc(user.email||"")+'" disabled></label><button class="portal-primary">Save profile</button></form><div data-page-message></div>';}}return;}
+ const financialBack=el.closest("[data-financial-back]");if(financialBack){const ctx=window.bbFinancialContext;const account=(window.bbClientAccounts||[]).find(x=>x.id===ctx?.accountId);if(account)openAccountFinancialModal(account.id,"withdraw",ctx.methods);return;}
+ const copy=el.closest("[data-copy-address]");if(copy){if(navigator.clipboard?.writeText)navigator.clipboard.writeText(copy.dataset.copyAddress);else await bbAlert(copy.dataset.copyAddress);return;}
+ const toggle=el.closest("[data-wallet-toggle]");if(toggle&&isAdmin()){const {error}=await sb.from("crypto_wallets").update({active:toggle.dataset.active!=="true"}).eq("id",toggle.dataset.walletToggle);if(error)await bbAlert(error.message);else loadPageData();return;}
+ const demoBalance=el.closest("[data-demo-balance],[data-admin-demo-balance]");
+ if(demoBalance){
+  const isAdminAction=demoBalance.hasAttribute("data-admin-demo-balance");
+  if(isAdminAction&&!isAdmin())return;
+  const selectedOperation=demoBalance.dataset.demoOperation;
+  const operation=selectedOperation||await bbPrompt("Enter SET to reset the Demo balance, or TOPUP to add virtual funds:","TOPUP");
+  if(operation===null)return;
+  const op=String(operation).trim().toLowerCase();
+  if(!["set","topup"].includes(op)){await bbAlert("Choose SET or TOPUP.");return;}
+  const raw=await bbPrompt(op==="set"?"New Demo balance (USD):":"Amount to add (USD):");
+  if(raw===null)return;
+  const amount=Number(raw);
+  if(!Number.isFinite(amount)||amount<0||(op==="topup"&&amount===0)||amount>100000000){await bbAlert("Enter a valid amount.");return;}
+  const note=await bbPrompt("Reason / note (optional):",isAdminAction?"Admin Demo balance adjustment":"Client Demo balance adjustment")||"Demo balance adjustment";
+  demoBalance.disabled=true;
+  const payload={action:"set_balance",account_mode:"demo",account_id:isAdminAction?demoBalance.dataset.adminDemoBalance:demoBalance.dataset.demoBalance,operation:op,amount,note};
+  if(isAdminAction)payload.user_id=demoBalance.dataset.userId;
+  const result=await sb.functions.invoke("paper-execution",{body:payload});
+  demoBalance.disabled=false;
+  if(result.error||result.data?.error){await bbAlert(result.data?.error||result.error?.message||"Demo balance update failed.");return;}
+  await bbAlert("Demo virtual balance updated: $"+Number(result.data.balance_after||0).toFixed(2));
+  if(activePage==="accounts")await loadClientTradingAccounts();else await loadPageData();
+  return;
+ }
+ const adjust=el.closest("[data-admin-adjust]");if(adjust&&isAdmin()){const raw=await bbPrompt("Balance adjustment amount (positive to credit, negative to debit):");if(raw===null)return;const amount=Number(raw);if(!Number.isFinite(amount)||amount===0){await bbAlert("Enter a valid non-zero amount.");return;}const note=await bbPrompt("Reason for this balance adjustment (required):");if(!note||note.trim().length<4){await bbAlert("A reason of at least 4 characters is required.");return;}const {error}=await sb.rpc("admin_adjust_account_balance",{p_account_id:adjust.dataset.adminAdjust,p_amount:amount,p_note:note.trim()});if(error)await bbAlert(error.message);else{await bbAlert("Balance updated and audit record saved.");loadPageData();}return;}
+ const complete=el.closest("[data-complete-withdrawal]");if(complete&&isAdmin()){const ref=await bbPrompt("Enter payout blockchain TXID / reference after sending funds:");if(!ref||ref.trim().length<5)return;const {error}=await sb.rpc("admin_complete_withdrawal",{p_transaction_id:complete.dataset.completeWithdrawal,p_payout_reference:ref.trim()});if(error)await bbAlert(error.message);else{await bbAlert("Payout recorded; client balance and internal B-Book pool debited and reconciled.");loadPageData();}return;}
+ const review=el.closest("[data-review]");if(review&&isAdmin()){const status=review.dataset.status;let note=null;if(status==="rejected"){note=await bbPrompt("Enter rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_wallet_transaction",{p_transaction_id:review.dataset.review,p_status:status,p_admin_note:note});if(error)await bbAlert(error.message);else loadPageData();return;}
+ const ar=el.closest("[data-account-review]");if(ar&&isAdmin()){let note=null;if(ar.dataset.status==="rejected"){note=await bbPrompt("Enter account request rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_trading_account",{p_account_id:ar.dataset.accountReview,p_status:ar.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{await bbAlert(ar.dataset.status==="approved"?"Portal account approved. No broker login has been provisioned.":"Account request rejected.");loadPageData();}return;}
+ const tr=el.closest("[data-transfer-review]");if(tr&&isAdmin()){let note=null;if(tr.dataset.status==="rejected"){note=await bbPrompt("Enter transfer rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_account_transfer",{p_transfer_id:tr.dataset.transferReview,p_status:tr.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{await bbAlert(tr.dataset.status==="approved"?"Transfer approved. Both account balances and ledgers were updated.":"Transfer rejected.");loadPageData();}return;}
+ if(el.closest("[data-wallet-queue-refresh]")&&isAdmin()){loadPageData();return;}
+ if(el.closest("[data-kyc-refresh]")&&isAdmin()){loadPageData();return;}
+  const kycReview=el.closest("[data-kyc-review]");if(kycReview&&isAdmin()){const row=kycReview.closest(".admin-transaction"),reasons=Array.from(row?.querySelector("[data-kyc-reasons]")?.selectedOptions||[]).map(x=>x.value),note=String(row?.querySelector("[data-kyc-admin-note]")?.value||"").trim();if(kycReview.dataset.status==="rejected"&&!reasons.length){await bbAlert("Select at least one KYC rejection reason.");return;}const {error}=await sb.rpc("admin_review_kyc_submission",{p_submission_id:kycReview.dataset.kycReview,p_status:kycReview.dataset.status,p_admin_note:note||null,p_rejection_reasons:kycReview.dataset.status==="rejected"?reasons:[]});if(error)await bbAlert(error.message);else loadPageData();return;}
+ const promoteSubIb=el.closest("[data-partner-promote-subib]");
+ if(promoteSubIb&&activePage==="partner"){const target=promoteSubIb.dataset.partnerPromoteSubib;if(!target)return;promoteSubIb.disabled=true;promoteSubIb.textContent="Activating…";const {data,error}=await sb.rpc("partner_promote_sub_ib",{p_referred_user_id:target});if(error){promoteSubIb.disabled=false;promoteSubIb.textContent="Promote to Sub-IB";message("Sub-IB activation failed: "+error.message,true);}else{message(data?.message||"Sub-IB activated.");await loadPageData();}return;}
+ const partnerShare=el.closest("[data-partner-share]");
+ if(partnerShare){const url=window.__bbPartnerReferralUrl||"";if(!url){message("Your referral link becomes available after partner approval.",true);return;}try{if(navigator.share){await navigator.share({title:"Join BIGBULLS Global Market",text:"Create your BIGBULLS account using my partner link.",url});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);message("Partner link copied. Share it with your clients.");}else{await bbPrompt("Copy your BIGBULLS partner link:",url);}}catch(err){if(err?.name!=="AbortError")message("Share failed: "+(err?.message||"Please copy the link manually."),true);}return;}
+ const partnerCodeCopy=el.closest("[data-partner-copy-code]");
+ if(partnerCodeCopy){const code=window.__bbPartnerReferralCode||"";if(!code){message("Your referral code becomes available after partner approval.",true);return;}try{await navigator.clipboard.writeText(code);message("Referral code copied: "+code);}catch(_){await bbPrompt("Copy your BIGBULLS referral code:",code);}return;}
+ const ibRateSave=el.closest("[data-ib-rate-save]");
+ if(ibRateSave&&isAdmin()){const row=ibRateSave.closest("[data-ib-rate-row]"),rate=Number(row?.querySelector("[data-ib-rate-value]")?.value),enabled=!!row?.querySelector("[data-ib-rate-enabled]")?.checked,tier=ibRateSave.dataset.ibRateSave;if(!Number.isFinite(rate)||rate<0||rate>1000){message("Commission rate must be between $0 and $1,000 per lot.",true);return;}ibRateSave.disabled=true;const {error}=await sb.rpc("admin_update_partner_commission_rate",{p_tier:tier,p_commission_per_lot:rate,p_enabled:enabled});ibRateSave.disabled=false;if(error)message("Rate update failed: "+error.message,true);else{message(tier.toUpperCase()+" commission rate saved.");await loadPageData();}return;}
+ const ibRoleSave=el.closest("[data-ib-partner-role-save]");
+ if(ibRoleSave&&isAdmin()){
+  const row=ibRoleSave.closest(".ib-partner-row"),partnerId=ibRoleSave.dataset.ibPartnerRoleSave,role=String(row?.querySelector("[data-ib-partner-role-select]")?.value||"normal");
+  if(!["normal","master"].includes(role)){message("Choose a valid IB role.",true);return;}
+  if(role==="master"&&!await bbConfirm("Promote this approved IB to Master IB immediately? The new Master IB will become the root of its own four-level network."))return;
+  ibRoleSave.disabled=true;ibRoleSave.textContent="Applying…";
+  const {error}=await sb.rpc("admin_set_partner_ib_role",{p_partner_user_id:partnerId,p_ib_role:role});
+  if(error){ibRoleSave.disabled=false;ibRoleSave.textContent="Apply IB role";message("IB role update failed: "+error.message,true);}
+  else{message("IB role changed to "+role.toUpperCase()+" immediately.");await loadPageData();}
+  return;
+ }
+ const ibTierSave=el.closest("[data-ib-partner-tier-save]");
+ if(ibTierSave&&isAdmin()){const row=ibTierSave.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),partnerId=ibTierSave.dataset.ibPartnerTierSave;ibTierSave.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:partnerId,p_status:String(row?.dataset.ibCurrentStatus||"approved"),p_tier:tier});ibTierSave.disabled=false;if(error)message("Tier update failed: "+error.message,true);else{message("Partner tier updated to "+tier.toUpperCase()+".");await loadPageData();}return;}
+ const ibStatus=el.closest("[data-ib-partner-status]");
+ if(ibStatus&&isAdmin()){const row=ibStatus.closest(".ib-partner-row"),tier=String(row?.querySelector("[data-ib-tier-select]")?.value||"bronze"),status=ibStatus.dataset.status;if(!await bbConfirm((status==="disabled"?"Disable":"Enable")+" IB partner access?"))return;ibStatus.disabled=true;const {error}=await sb.rpc("admin_set_partner_status",{p_partner_user_id:ibStatus.dataset.ibPartnerStatus,p_status:status,p_tier:tier});if(error){ibStatus.disabled=false;message("IB status update failed: "+error.message,true);}else{message("IB partner status updated.");await loadPageData();}return;}
+ const ibPayoutReview=el.closest("[data-ib-payout-review]");
+ if(ibPayoutReview&&isAdmin()){const status=ibPayoutReview.dataset.status;let note=null;if(status==="rejected"){note=await bbPrompt("Enter rejection reason (minimum 4 characters):");if(!note||note.trim().length<4){message("A clear payout rejection reason is required.",true);return;}note=note.trim();}if(status==="paid"&&!await bbConfirm("Confirm that this IB payout has actually been sent?"))return;ibPayoutReview.disabled=true;const {error}=await sb.rpc("admin_review_partner_payout",{p_request_id:ibPayoutReview.dataset.ibPayoutReview,p_status:status,p_admin_note:note});if(error){ibPayoutReview.disabled=false;message("Payout review failed: "+error.message,true);}else{message(status==="paid"?"IB payout marked paid.":"IB payout rejected and wallet funds returned.");await loadPageData();}return;}
+ const partnerReview=el.closest("[data-partner-review]");if(partnerReview&&isAdmin()){let note=null;if(partnerReview.dataset.status==="rejected"){note=await bbPrompt("Enter partner rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {error}=await sb.rpc("admin_review_partner_application",{p_application_id:partnerReview.dataset.partnerReview,p_status:partnerReview.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else loadPageData();return;}
+ if(el.closest("[data-support-queue-refresh]")&&isAdmin()){loadPageData();return;}
+ const supportReview=el.closest("[data-support-review]");
+ if(supportReview&&isAdmin()){
+  const reply=await bbPrompt("Enter the reply that the client will receive (required):");
+  if(reply===null)return;
+  if(reply.trim().length<2||reply.trim().length>5000){await bbAlert("Reply must be between 2 and 5000 characters.");return;}
+  const {error}=await sb.rpc("admin_update_support_ticket",{p_ticket_id:supportReview.dataset.supportReview,p_status:supportReview.dataset.status,p_admin_reply:reply.trim()});
+  if(error)await bbAlert(error.message);else{await bbAlert("Support ticket updated and client notified.");loadPageData();}
+  return;
+ }
+ const commissionStatus=el.closest("[data-commission-status]");if(commissionStatus&&isAdmin()){let note=null;if(commissionStatus.dataset.status==="rejected"){note=await bbPrompt("Enter commission rejection reason (required):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const update={status:commissionStatus.dataset.status,reviewed_by:user.id,reviewed_at:new Date().toISOString()};if(note)update.admin_note=note;if(commissionStatus.dataset.status==="paid")update.paid_at=new Date().toISOString();const {error}=await sb.from("partner_commission_ledger").update(update).eq("id",commissionStatus.dataset.commissionStatus);if(error)await bbAlert(error.message);else loadPageData();return;}
+ const productOrderReview=el.closest("[data-product-order-review]");if(productOrderReview&&isAdmin()){let note=null;if(productOrderReview.dataset.status==="rejected"){note=await bbPrompt("Enter product order rejection reason (at least 4 characters):");if(!note||note.trim().length<4){await bbAlert("A clear rejection reason is required.");return;}note=note.trim();}const {data,error}=await sb.rpc("admin_review_product_order",{p_order_id:productOrderReview.dataset.productOrderReview,p_status:productOrderReview.dataset.status,p_admin_note:note});if(error)await bbAlert(error.message);else{if(productOrderReview.dataset.status==="paid")await bbAlert("Payment marked as verified. License issued: "+String(data||""));else await bbAlert("Product order rejected.");loadPageData();}return;}
+ const action=el.closest("[data-action]");if(action){
+  if(action.dataset.action==="package-info"){openModal("buy");return;}
+  if(action.dataset.action==="logout"){const {error}=await sb.auth.signOut();if(error)await bbAlert(error.message);else{user=null;hideApp();window.scrollTo({top:0,behavior:"smooth"});}return;}
+  if(action.dataset.action==="forgot"){const email=await bbPrompt("Registered email address:");if(!email)return;const {error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL("auth.html?mode=reset",location.href).toString()});if(error)await bbAlert(error.message);else await bbAlert("Password reset email requested. Check your inbox.");return;}
+ }
+ if(el===modal&&modal.dataset.bbDialogActive==="true"){body.querySelector("[data-bb-dialog-cancel]")?.click();return;}
+ if(el.closest("[data-close]")||el.classList.contains("portal-close")||el===modal)closeModal();
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
++Number(x.amount_usd||0).toFixed(2)+'</b><em class="status-'+esc(x.status)+'">'+esc(x.status)+'</em></div>').join(""):"<p>No wallet requests yet.</p>");content.append(box);}
  }
  
 async function loadSeoAdminPanel(){
