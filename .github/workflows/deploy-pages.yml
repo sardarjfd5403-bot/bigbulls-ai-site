@@ -82,16 +82,13 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      # Each attempt gets a distinct artifact name. GitHub retains artifacts
-      # from reruns, so reusing "github-pages" makes deploy-pages find duplicates.
+      # upload-pages-artifact publishes the canonical artifact name expected by
+      # deploy-pages. Keep the default name on both sides to avoid lookup mismatch.
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/bigbulls-site
 
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
