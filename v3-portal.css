@@ -313,3 +313,24 @@ textarea.bb-dialog-input{min-height:130px;resize:vertical}
 .bb-preference-row small{color:#64748b;font-size:12px;line-height:1.45}
 .bb-preference-row input[type=checkbox]{width:20px;height:20px;accent-color:#0066ff;flex:0 0 auto}
 #client-preferences-form h4{margin:18px 0 4px;color:#17427c}
+
+
+/* Master IB / four-level Sub-IB workspace */
+.partner-network-panel{margin:18px 0;padding:20px}
+.partner-network-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.partner-network-heading h3{margin:5px 0;font-size:18px;font-weight:850}
+.partner-network-heading p{margin:0;color:var(--bb-muted);font-size:12px}
+.partner-network-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.partner-network-metric{min-width:0;border:1px solid var(--bb-line);border-radius:12px;padding:12px;background:var(--bb-bg)}
+.partner-network-metric small{display:block;color:var(--bb-muted);font-size:9px;font-weight:850;letter-spacing:.08em}
+.partner-network-metric b{display:block;margin-top:7px;color:var(--bb-ink);font-size:19px;font-weight:900;overflow-wrap:anywhere}
+.partner-network-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.partner-network-columns h4{margin:0 0 10px;font-size:13px;font-weight:850}
+.partner-network-row{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;align-items:center;border:1px solid var(--bb-line);border-radius:10px;padding:12px;margin:8px 0;background:var(--bb-surface);min-width:0}
+.partner-network-row>div{min-width:0}
+.partner-network-row b{display:block;font-size:12px;color:var(--bb-ink);overflow-wrap:anywhere}
+.partner-network-row small{display:block;color:var(--bb-muted);font-size:10px;overflow-wrap:anywhere}
+.partner-network-row button{margin-top:8px;border:1px solid var(--bb-line);border-radius:8px;background:var(--bb-bg);padding:7px 10px;color:var(--bb-blue);font-size:11px;font-weight:800}
+.partner-network-panel .notice{margin:8px 0}
+@media(max-width:1050px){.partner-network-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.partner-network-columns{grid-template-columns:1fr}}
+@media(max-width:600px){.partner-network-panel{padding:14px}.partner-network-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.partner-network-metric{padding:10px}.partner-network-metric b{font-size:16px}.partner-network-row{grid-template-columns:1fr 1fr;gap:8px;padding:10px}.partner-network-row>div:first-child{grid-column:1/-1}}
