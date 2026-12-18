@@ -49,6 +49,7 @@
   }
   async function enhance() {
     const shell=$("#app-shell"), terminal=$(".terminal",shell);
+    if (shell && terminal) document.body.classList.add("bb-v3-active");
     if (!shell || !terminal || terminal.dataset.bbReference==="yes") return;
     const oldHead=$(".terminal-head",terminal), layout=$(".terminal-layout",terminal), oldSidebar=$(".client-sidebar",layout), main=$(".terminal-main",layout);
     if (!layout || !main || !oldSidebar) return;
