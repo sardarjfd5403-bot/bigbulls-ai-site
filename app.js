@@ -1493,11 +1493,7 @@ async function showAccountTool(id,action){
 }
 
 
-function cashierBuildMarker(){
- const sha=String(window.BB_BUILD_INFO?.shortSha||"local").slice(0,7);
- const full=String(window.BB_BUILD_INFO?.sha||"local");
- return '<div class="bb-cashier-build" data-build-sha="'+esc(full)+'" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0066ff;color:#fff;border-radius:10px;padding:9px 12px;margin:0 0 14px;font:800 11px/1.2 Inter,Arial,sans-serif;letter-spacing:.08em"><span>CASHIER-V10</span><span style="font-weight:600;letter-spacing:.02em">BUILD '+esc(sha)+'</span></div>';
-}
+function cashierBuildMarker(){return "";}
 function mountCashierRegistryPicker(host,methods,onChoose){
  if(!host)return;
  const categories=["all",...Array.from(new Set(methods.map(m=>String(m.category||m.method_type||"other").toLowerCase())))];
