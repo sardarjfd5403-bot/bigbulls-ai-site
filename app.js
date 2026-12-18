@@ -1713,7 +1713,14 @@ async function submitHandler(e){
    const destination=String(method.account_number||method.destination_details||"").trim();
    const {data:tx,error}=await sb.from("wallet_transactions").insert({user_id:user.id,account_id:accountId,kind:"deposit",asset:method.asset||"USD",network:method.network||"Bank transfer",destination_address:destination||null,amount_usd:amountUsd,amount_crypto:null,tx_hash:txHash.trim(),proof_path:uploadedPath,status:"pending"}).select("id,invoice_id").single();
    if(error)throw error;
-   body.innerHTML='<div class="bb-deposit-success"><span>✓</span><h2>Deposit request submitted</h2><p>Your 
+   body.innerHTML='<div class="bb-deposit-success"><span>✓</span><h2>Deposit request submitted</h2><p>Your deposit request is awaiting BIGBULLS Admin verification. Funds will be credited only after approval.</p><dl><dt>Request ID</dt><dd>'+esc(tx.invoice_id||tx.id)+'</dd><dt>Payment method</dt><dd>'+esc(method.display_name)+'</dd><dt>Amount</dt><dd>$'+amountUsd.toFixed(2)+'</dd></dl><button class="portal-primary" type="button" data-close>Done</button></div>';
+   await loadClientTradingAccounts();
+  }catch(err){
+   if(out){out.classList.add("error");out.textContent="Deposit request failed: "+(err?.message||"Please check the details and try again.");}
+   button.disabled=false;button.textContent="Submit Deposit Request →";
+  }
+  return;
+ }
  if(f.id==="account-withdrawal-form"){
   e.preventDefault();
   const d=new FormData(f),out=f.querySelector("[data-page-message]"),button=f.querySelector("button"),ctx=window.bbFinancialContext,account=(window.bbClientAccounts||[]).find(x=>x.id===ctx?.accountId);
