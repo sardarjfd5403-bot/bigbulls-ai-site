@@ -27,7 +27,7 @@ function showFallback(kind,error){
   if(document.body||document.documentElement)render();else document.addEventListener("DOMContentLoaded",render,{once:true});
  }catch(fallbackError){console.error("[BIGBULLS fallback failed]",fallbackError);}
 }
-window.addEventListener("error",event=>{if(event.target&&event.target!==window){const target=event.target;const resource=target.src||target.href||target.currentSrc||target.tagName||"unknown resource";console.warn("[BIGBULLS resource load failed]",resource);return;}showFallback("JavaScript loading/runtime error",event.error||event.message||"A JavaScript exception occurred without a readable message.");},true);
+window.addEventListener("error",event=>{if(event.target&&event.target!==window){const target=event.target;const resource=target.src||target.href||target.currentSrc||target.tagName||"unknown resource";console.warn("[BIGBULLS resource load failed]",resource);return;}const message=String(event.message||"");if(message==="Script error."&&!event.filename&&!event.error){console.warn("[BIGBULLS runtime] Browser suppressed a cross-origin script error; hiding the generic overlay so the client workspace remains usable.");return;}showFallback("JavaScript loading/runtime error",event.error||message||"A JavaScript exception occurred without a readable message.");},true);
 window.addEventListener("unhandledrejection",event=>showFallback("Background request failed",event.reason),true);
 window.__bbShowRuntimeFallback=showFallback;
 const original=window.renderVipOffer;
