@@ -465,3 +465,17 @@ body.bb-v3-active .bb-v3-drawer .bb-nav-direct:hover{background:#397bc5!importan
  body.bb-v3-active .bb-v3-drawer .bb-nav-main{min-height:50px!important}
  body.bb-v3-active .bb-v3-drawer .bb-sub-link{min-height:45px!important}
 }
+
+
+/* Fix navigation card content collision: inherited submenu links were column-stacked. */
+body.bb-v3-active .bb-v3-drawer .bb-nav-main,
+body.bb-v3-active .bb-v3-drawer .bb-sub-link,
+body.bb-v3-active .bb-v3-drawer .bb-nav-direct{box-sizing:border-box!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-start!important;min-width:0!important;white-space:normal!important;line-height:1.25!important;}
+body.bb-v3-active .bb-v3-drawer .bb-sub-link{display:flex!important;gap:10px!important;overflow:hidden!important;}
+body.bb-v3-active .bb-v3-drawer .bb-sub-link>span:last-child{display:block!important;flex:1 1 auto!important;min-width:0!important;overflow-wrap:anywhere!important;}
+body.bb-v3-active .bb-v3-drawer .bb-nav-main>.bb-nav-title{display:block!important;flex:1 1 auto!important;min-width:0!important;overflow-wrap:anywhere!important;}
+body.bb-v3-active .bb-v3-drawer .bb-nav-ico,
+body.bb-v3-active .bb-v3-drawer .bb-sub-ico{display:grid!important;place-items:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;}
+body.bb-v3-active .bb-v3-drawer .bb-nav-group{position:relative!important;display:block!important;clear:both!important;}
+body.bb-v3-active .bb-v3-drawer .bb-nav-sub{position:relative!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important;}
+body.bb-v3-active .bb-v3-drawer .bb-nav-sub[hidden]{display:none!important;}
