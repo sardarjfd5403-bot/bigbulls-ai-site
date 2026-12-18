@@ -418,3 +418,50 @@ body.bb-v3-active .bb-v3-drawer .bb-nav-direct:hover{background:#004fc4!importan
  body.bb-v3-active .bb-v3-drawer .bb-nav-main{min-height:50px!important}
  body.bb-v3-active .bb-v3-drawer .bb-sub-link{min-height:46px!important}
 }
+
+
+/* BIGBULLS navigation — lighter blue card contrast to match approved preview */
+body.bb-v3-active .bb-v3-drawer .bb-reference-nav{display:flex!important;flex-direction:column!important;gap:10px!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-group{margin:0!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-main{
+ min-height:52px!important;padding:10px 12px!important;border:1px solid #397bc5!important;
+ border-radius:13px!important;background:#4b8bd5!important;background-image:none!important;
+ color:#fff!important;box-shadow:0 2px 7px rgba(37,91,155,.12)!important;
+ font-size:10px!important;font-weight:850!important;letter-spacing:.035em!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-nav-main:hover,
+body.bb-v3-active .bb-v3-drawer .bb-nav-main[aria-expanded=true]{
+ background:#397bc5!important;background-image:none!important;border-color:#2e6eb6!important;color:#fff!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-nav-ico{
+ width:32px!important;height:32px!important;flex:0 0 32px!important;border:0!important;
+ border-radius:9px!important;background:#fff!important;color:#397bc5!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-nav-ico svg{width:19px!important;height:19px!important;stroke-width:2!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-main>svg:last-child{color:#fff!important;width:15px!important;height:15px!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-sub{padding:7px 0 3px 10px!important;gap:7px!important}
+body.bb-v3-active .bb-v3-drawer .bb-sub-link{
+ min-height:47px!important;padding:9px 11px!important;border:1px solid #5b91d0!important;
+ border-radius:12px!important;background:#659de0!important;background-image:none!important;
+ color:#fff!important;font-size:11px!important;font-weight:750!important;
+ box-shadow:0 2px 6px rgba(37,91,155,.10)!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-sub-link:hover,
+body.bb-v3-active .bb-v3-drawer .bb-sub-link.active{
+ background:#397bc5!important;background-image:none!important;border-color:#2e6eb6!important;color:#fff!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-sub-ico{
+ width:30px!important;height:30px!important;flex:0 0 30px!important;border-radius:9px!important;
+ background:#fff!important;color:#397bc5!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-sub-ico svg{width:18px!important;height:18px!important;stroke-width:2!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-direct{
+ min-height:46px!important;border:1px solid #397bc5!important;border-radius:12px!important;
+ background:#4b8bd5!important;background-image:none!important;color:#fff!important;font-size:11px!important;font-weight:750!important
+}
+body.bb-v3-active .bb-v3-drawer .bb-nav-direct svg{width:19px!important;height:19px!important;color:#fff!important}
+body.bb-v3-active .bb-v3-drawer .bb-nav-direct:hover{background:#397bc5!important;color:#fff!important}
+@media(max-width:560px){
+ body.bb-v3-active .bb-v3-drawer .bb-nav-main{min-height:50px!important}
+ body.bb-v3-active .bb-v3-drawer .bb-sub-link{min-height:45px!important}
+}
