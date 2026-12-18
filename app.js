@@ -1082,7 +1082,7 @@ if(activePage==="admin"&&isAdmin()){
     const walletMap=new Map(ibWallets.map(x=>[x.partner_user_id,x]));
     const referralMap=new Map(),lotMap=new Map(),earnedMap=new Map();
     for(const ref of ibRefs)referralMap.set(ref.partner_user_id,(referralMap.get(ref.partner_user_id)||0)+1);
-    for(const c of commissionRows||[]){if(c.entry_source!=="bbook_trade_close")continue;lotMap.set(c.partner_user_id,(lotMap.get(c.partner_user_id)||0)+Number(c.verified_lots||0));earnedMap.set(c.partner_user_id,(earnedMap.get(c.partner_user_id)||0)+Number(c.commission_usd||0));}
+    for(const c of commissionRows||[]){if(!String(c.entry_source||"").startsWith("bbook_trade_close"))continue;lotMap.set(c.partner_user_id,(lotMap.get(c.partner_user_id)||0)+Number(c.verified_lots||0));earnedMap.set(c.partner_user_id,(earnedMap.get(c.partner_user_id)||0)+Number(c.commission_usd||0));}
     const sorted=[...ibApps].sort((x,y)=>Number(walletMap.get(y.user_id)?.total_earned||0)-Number(walletMap.get(x.user_id)?.total_earned||0));
     ibPartnerBox.innerHTML="<h4>Partner performance · "+sorted.length+" registered partners</h4>";
     for(const partner of sorted){
