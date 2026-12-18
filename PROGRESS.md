@@ -183,3 +183,19 @@ Last updated: 2026-12-13
 - [ ] Recheck Supabase branch inventory after provisioning settles; current status is CREATING_PROJECT, not MIGRATIONS_FAILED.
 - [ ] Production end-to-end tests across real client devices and complete KYC/deposit/withdrawal/IB workflows remain separate validation work.
 - AI auto-trading remains NOT activated. Production balances, existing trades and the configured 0.00% stop-out setting were not changed by this release.
+
+
+## Stability pass — 2026-12-18
+
+### Checked
+- Confirmed repository metadata, default branch (`main`), and created isolated backup and work branches from the same base ref.
+- Read the public entry page, `app.js` (initial portion), `runtime-guard.js`, `v3-portal.js`, and existing progress notes.
+- Reviewed the visible startup/auth bootstrap, delegated click/submit/change handling, client route persistence/popstate handling, Escape dismissal, and portal drawer/menu event wiring at source level.
+
+### Fixed
+- No code changes made. No defect was sufficiently established from the partial source review to justify changing working behavior.
+
+### Left untouched
+- Full audit of all 11 requested areas is incomplete: the available GitHub interface exposes individual file retrieval and repository search but not a checked-out working tree or executable shell/test environment in this run. The repository has no `package.json` at its root, and workflow file paths could not be enumerated from the available API.
+- Event/form/API/state behavior outside the retrieved source ranges, routing and RBAC across all modules, server endpoints/RLS, financial/business calculations, data-view correctness, responsive visual behavior, and the complete migration set were not exhaustively verified.
+- Build, lint, type-check, unit/integration/browser tests, console inspection, and visual-regression checks were not run. No speculative fixes, dependency changes, migrations, or production changes were made.
