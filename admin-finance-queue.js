@@ -76,7 +76,7 @@ document.addEventListener("click",async e=>{
  try{
   const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
   const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
-  const result=review?await client.rpc("admin_review_wallet_transaction",{p_transaction_id:id,p_status:status,p_admin_note:noteText.trim()||null}):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
+  const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});
   if(result.error)throw result.error;
   const host=$("#admin-transactions");
   if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);
