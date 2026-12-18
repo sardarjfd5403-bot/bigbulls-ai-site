@@ -909,10 +909,14 @@ async function loadSeoAdminPanel(){
 
 if(activePage==="admin"&&isAdmin()){
   loadSeoAdminPanel();
-  const [profiles,allAccounts]=await Promise.all([
+  const [profiles,allAccounts,adminUsersResult]=await Promise.all([
    sb.from("profiles").select("id,full_name,email,country,phone,created_at").order("full_name"),
-   sb.from("trading_accounts").select("id,user_id,account_mode,account_number,display_name,account_type,currency,balance,status,archived_at,deleted_at").is("deleted_at",null).order("created_at",{ascending:false})
+   sb.from("trading_accounts").select("id,user_id,account_mode,account_number,display_name,account_type,currency,balance,status,archived_at,deleted_at").is("deleted_at",null).order("created_at",{ascending:false}),
+   sb.rpc("admin_list_users")
   ]);
+  // Use the authenticated admin directory (auth.users) for unmasked addresses.
+  // profiles.email may be privacy-masked for partner-facing dashboard compatibility.
+  const adminEmailMap=new Map((adminUsersResult.data||[]).map(x=>[x.user_id,String(x.email||"").trim()]).filter(x=>x[1]));
   const {data:adminDemoLedgers,error:adminDemoLedgerError}=await sb.from("bb_paper_execution_accounts").select("account_id,user_id,virtual_balance").eq("account_mode","demo");
   const adminDemoBalanceByAccount=new Map((adminDemoLedgers||[]).map(x=>[x.account_id,Number(x.virtual_balance||0)]));
   const {data:paperAccounts,error:paperAccountsError}=await sb.from("bb_paper_accounts").select("user_id,account_state,updated_at").order("updated_at",{ascending:false});
@@ -1087,14 +1091,14 @@ if(activePage==="admin"&&isAdmin()){
     ibPartnerBox.innerHTML="<h4>Partner performance · "+sorted.length+" registered partners</h4>";
     for(const partner of sorted){
      const profile=profileMap.get(partner.user_id)||{},wallet=walletMap.get(partner.user_id)||{},status=partner.status||"pending";
-      const partnerEmail=profile.email||profile.full_name||"Partner email unavailable";
+      const partnerEmail=adminEmailMap.get(partner.user_id)||profile.full_name||"Partner email unavailable";
      const active=(allAccounts.data||[]).filter(x=>x.user_id===partner.user_id&&x.account_mode==="real"&&x.status==="approved"&&!x.archived_at&&!x.deleted_at).length;
      const row=document.createElement("div");row.className="admin-transaction ib-partner-row";row.dataset.ibCurrentStatus=status;
      const title=document.createElement("b");title.textContent=partnerEmail+" · "+status.toUpperCase()+" · "+String(partner.ib_role||"normal").toUpperCase()+" IB · "+String(partner.tier||"bronze").toUpperCase();
      const id=document.createElement("small");id.textContent=partner.user_id;
      const info=document.createElement("small");info.textContent="Code "+(partner.referral_code||"Not assigned")+" · "+(referralMap.get(partner.user_id)||0)+" referrals · "+active+" active Real accounts";
      const totals=document.createElement("small");totals.textContent="Earned $"+Number(wallet.total_earned||earnedMap.get(partner.user_id)||0).toFixed(2)+" · Available $"+Number(wallet.available_balance||0).toFixed(2)+" · "+Number(lotMap.get(partner.user_id)||0).toFixed(2)+" B-Book lots";
-      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>(profileMap.get(ref.referred_user_id)||{}).email).filter(Boolean);
+      const referredClientEmails=ibRefs.filter(ref=>ref.partner_user_id===partner.user_id).map(ref=>adminEmailMap.get(ref.referred_user_id)).filter(Boolean);
       const clientEmails=document.createElement("small");clientEmails.textContent="Referred client emails: "+(referredClientEmails.length?referredClientEmails.join(", "):"None recorded");
      row.append(title,id,info,clientEmails,totals);
      const actions=document.createElement("div");actions.className="partner-action-row";
