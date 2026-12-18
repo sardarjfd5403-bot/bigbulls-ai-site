@@ -749,3 +749,15 @@ body.bb-v3-active .bb-deposit-qr-wrap .deposit-qr{min-height:208px;min-width:208
 body.bb-v3-active .deposit-qr .qr-loading{font-size:11px;color:#718096;text-align:center}
 body.bb-v3-active .deposit-qr.qr-unavailable{font-size:11px;color:#9a4b3a;text-align:center;padding:14px}
 body.bb-v3-active #bb-deposit-step{min-width:0;max-height:min(68vh,680px);overflow-y:auto;overscroll-behavior:contain}
+
+
+/* Crypto deposit address layout: keep QR, long wallet address and copy action in separate rows. */
+.bb-crypto-deposit-address-layout{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid #dbe5f2;border-radius:12px;background:#f8fbff}
+.bb-crypto-deposit-address-layout .deposit-qr{display:grid;place-items:center;width:min(100%,220px);min-width:0;min-height:0;box-sizing:border-box;padding:12px;border-radius:10px;background:#fff;overflow:hidden}
+.bb-crypto-deposit-address-layout .deposit-qr canvas,.bb-crypto-deposit-address-layout .deposit-qr img{display:block;max-width:100%;height:auto}
+.bb-crypto-address-copy{display:grid;gap:8px;width:100%;min-width:0;box-sizing:border-box}
+.bb-crypto-address-copy small{color:#64748b;font-size:10px;font-weight:800;letter-spacing:.06em}
+.bb-crypto-address-copy code{display:block;width:100%;min-width:0;box-sizing:border-box;padding:11px;border:1px solid #dce6f3;border-radius:9px;background:#fff;color:#18385f;font-size:12px;line-height:1.55;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.bb-crypto-address-copy [data-copy-address],.bb-crypto-address-copy .bb-deposit-copy{display:block;width:100%;min-height:42px;margin:0;padding:10px 14px;border:0;border-radius:9px;background:#0066ff;color:#fff;font-size:12px;font-weight:800;cursor:pointer}
+#portal-modal #portal-body.bb-deposit-visual .bb-crypto-deposit-address-layout .deposit-qr{min-height:0}
+@media(max-width:600px){.bb-crypto-deposit-address-layout{padding:10px;gap:10px}.bb-crypto-deposit-address-layout .deposit-qr{width:min(100%,200px)}.bb-crypto-address-copy code{font-size:11px}}
