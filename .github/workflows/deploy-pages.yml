@@ -80,6 +80,9 @@ jobs:
           cat > /tmp/bigbulls-site/build-info.js <<EOF
           window.BB_BUILD_INFO={name:"CASHIER-V10",sha:"${GITHUB_SHA}",shortSha:"${GITHUB_SHA:0:7}",run:"${GITHUB_RUN_NUMBER}"};
           EOF
+          test -s /tmp/bigbulls-site/build-info.js
+          echo "Published cashier build marker:"
+          cat /tmp/bigbulls-site/build-info.js
           touch /tmp/bigbulls-site/.nojekyll
 
       - name: Configure GitHub Pages
