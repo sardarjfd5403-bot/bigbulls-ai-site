@@ -732,3 +732,12 @@ body.bb-v3-active .bb-deposit-success dl{padding:14px;border:1px solid #e5edf7;b
 #portal-modal #portal-body.bb-deposit-visual .fine{padding:11px 13px;border:1px solid #e2ebf7;border-radius:10px;background:#f8fbff;color:#63758c;font-size:11px}
 #portal-modal #portal-body.bb-deposit-visual [data-page-message]{font-size:12px;color:#b42318}
 @media(max-width:600px){#portal-modal.modal-backdrop{padding:10px}#portal-modal .modal{width:100%;max-height:calc(100dvh - 20px);padding:20px 16px;border-radius:17px}#portal-modal #portal-body.bb-deposit-visual>h2{font-size:23px}#portal-modal #portal-body.bb-deposit-visual>.client-form{padding:13px}}
+
+
+/* Deposit QR and wallet address presentation */
+body.bb-v3-active .bb-deposit-qr-wrap{display:grid;justify-items:center;gap:10px;margin:12px 0 16px;padding:14px;border:1px solid #dce7f7;border-radius:12px;background:#fff}
+body.bb-v3-active .deposit-qr{display:grid;place-items:center;width:208px;min-height:208px;padding:8px;border:1px solid #e5eaf1;border-radius:10px;background:#fff}
+body.bb-v3-active .deposit-qr img,body.bb-v3-active .deposit-qr canvas{display:block;max-width:100%;height:auto!important}
+body.bb-v3-active .bb-deposit-address{display:block;width:100%;padding:10px;border-radius:8px;background:#f5f8fc;color:#172b48;text-align:center;overflow-wrap:anywhere;white-space:normal}
+body.bb-v3-active .bb-deposit-unavailable{color:#a14b37;font-size:11px}
+@media(max-width:560px){body.bb-v3-active .bb-deposit-qr-wrap{padding:10px}body.bb-v3-active .deposit-qr{width:196px;min-height:196px}}
