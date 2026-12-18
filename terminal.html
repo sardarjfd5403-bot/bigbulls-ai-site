@@ -2638,7 +2638,7 @@ async function closePosition(id,silent=false,reason='Closed manually'){
   const payload={action:'close',account_mode:mode(a),reason};
   if(real){payload.position_id=tradeId;payload.account_id=a.backendId;const q=state.instruments[o.symbol];payload.exit_price=o.side==='Buy'?Number(q?.bid):Number(q?.ask);payload.bid=Number(q?.bid);payload.ask=Number(q?.ask);}else{payload.trade_id=tradeId;if(a.backendId)payload.account_id=a.backendId;}
   const result=await call(real?'bb-direct-bbook':'paper-execution',payload);
-  if(real&&String(result.position?.status||'').toUpperCase()!=='CLOSED')throw new Error(result.error||'B-Book engine did not confirm the position close.');
+  if(real&&String(result.position?.status||'').toUpperCase()!=='CLOSED')throw new Error(result.error||'BIGBULLS did not confirm the position close.');
   if(!silent)closeModal();
   const positionResult=result.position||result;
   const realized=Number(positionResult.realized_pnl??result.realized_pnl??o.realizedPL??0);
