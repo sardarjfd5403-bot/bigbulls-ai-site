@@ -15787,4 +15787,4 @@ async function clickHandler(e){
  if(el.closest("[data-close]")||el.classList.contains("portal-close")||el===modal)closeModal();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
-})();
+})()
