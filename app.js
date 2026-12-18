@@ -1961,7 +1961,7 @@ async function submitHandler(e){
   if(!source||!target||fromId===toId||source.status!=="approved"||target.status!=="approved"||source.archived_at||target.archived_at||source.deleted_at||target.deleted_at||source.account_mode!=="real"||target.account_mode!=="real"||source.currency!=="USD"||target.currency!=="USD"||!(amount>0)||amount>Number(source.balance||0)){if(out)out.textContent="Choose two active Real USD accounts and an amount within the available balance.";return;}
   button.disabled=true;button.textContent="Processing securely…";
   try{
-   const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:"account",p_from_account_id:fromId,p_to_account_id:toId,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Instant account-to-account transfer"});
+   const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:"account",p_from_account_id:fromId,p_to_type:"account",p_to_account_id:toId,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Instant account-to-account transfer"});
    if(error)throw error;
    if(out)out.textContent="Transfer completed instantly · Reference "+data;
    delete f.dataset.idempotencyKey;await loadClientTradingAccounts();await loadPageData();
@@ -1979,7 +1979,7 @@ async function submitHandler(e){
   if(!fromValue||!toValue||fromValue===toValue||!(amount>0)||!Number.isFinite(amount)){if(out)out.textContent="Choose different source and destination and enter a valid amount.";return;}
   button.disabled=true;button.textContent="Processing securely…";
   try{
-   const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:from.type,p_from_account_id:from.id,p_to_account_id:to.id,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Client internal transfer"});
+   const {data,error}=await sb.rpc("client_funds_transfer",{p_from_type:from.type,p_from_account_id:from.id,p_to_type:to.type,p_to_account_id:to.id,p_amount:amount,p_idempotency_key:(f.dataset.idempotencyKey||(f.dataset.idempotencyKey=crypto.randomUUID())),p_note:"Client internal transfer"});
    if(error)throw error;
    if(out)out.textContent="Transfer completed instantly · Reference "+data;
    delete f.dataset.idempotencyKey;await loadClientTradingAccounts();await loadPageData();renderWalletTransfer();
