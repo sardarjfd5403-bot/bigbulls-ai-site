@@ -173,7 +173,22 @@ html.bb-auth-pending #bb-auth-boot{display:flex}
       details.textContent+=(details.textContent?'\n\n--- NEXT ERROR ---\n\n':'')+text;
     }catch(_){}
   }
-  window.addEventListener('error',function(e){show('window.error',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack);},true);
+  window.addEventListener('error',function(e){
+    // Resource-load errors and cross-origin script exceptions often arrive without
+    // a filename/stack ("Script error."). Do not let them stack full-screen
+    // diagnostic panels over an otherwise usable terminal.
+    if(e.target&&e.target!==window){
+      var target=e.target;
+      console.warn('[BIGBULLS terminal resource load failed]',target.src||target.href||target.tagName||'unknown resource');
+      return;
+    }
+    var message=String(e.message||'');
+    if(message==='Script error.'||(!e.filename&&!e.error)){
+      console.warn('[BIGBULLS terminal] Browser suppressed cross-origin script error details; inspect failed script requests in the browser network log.');
+      return;
+    }
+    show('window.error',message,e.filename,e.lineno,e.colno,e.error&&e.error.stack);
+  },true);
   window.addEventListener('unhandledrejection',function(e){var r=e.reason;show('unhandledrejection',r&&r.message||r,'',0,0,r&&r.stack);});
 })();
 </script>
