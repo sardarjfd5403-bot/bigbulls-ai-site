@@ -19,7 +19,7 @@ const GROUPS=[
 function addStyles(){
  if(document.getElementById(STYLE_ID))return;
  const s=document.createElement("style");s.id=STYLE_ID;s.textContent=`
- #${ROOT_ID}{--bb-ink:#14243b;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#2563eb;color:var(--bb-ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+ #${ROOT_ID}{--bb-ink:#0A2540;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#0047AB;color:var(--bb-ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
  #${ROOT_ID} *{box-sizing:border-box}
  body.bb-admin-active .terminal-head.bb-v3-head,body.bb-admin-active .client-sidebar{display:none!important}
  body.bb-admin-active .terminal-layout{grid-template-columns:minmax(0,1fr)!important}
@@ -89,8 +89,8 @@ function addStyles(){
  #${ROOT_ID} .bb-admin-status b{display:block;font-size:11px;margin-top:2px}
  #${ROOT_ID} .bb-admin-notice{border:0;border-radius:10px;background:#172a45;color:#fff;padding:10px 15px;font-weight:700;cursor:pointer}
  #${ROOT_ID} .bb-admin-frame{display:grid;grid-template-columns:248px minmax(0,1fr);gap:16px;align-items:start}
- #${ROOT_ID} .bb-admin-sidebar{position:sticky;top:12px;background:#111e33;color:#d9e3f1;border-radius:18px;padding:16px 12px;min-height:620px}
- #${ROOT_ID} .bb-admin-live{padding:12px;border:1px solid #31435e;border-radius:12px;margin:0 3px 16px;background:#1a2b45}
+ #${ROOT_ID} .bb-admin-sidebar{position:sticky;top:12px;background:#0A2540;color:#d9e3f1;border-radius:18px;padding:16px 12px;min-height:620px}
+ #${ROOT_ID} .bb-admin-live{padding:12px;border:1px solid #31435e;border-radius:12px;margin:0 3px 16px;background:#133558}
  #${ROOT_ID} .bb-admin-live b{display:block;color:#fff;font-size:12px}
  #${ROOT_ID} .bb-admin-live small{display:block;color:#9fb1c9;font-size:10px;margin-top:4px}
  #${ROOT_ID} .bb-admin-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#1890ff;margin-right:6px}
@@ -98,7 +98,7 @@ function addStyles(){
  #${ROOT_ID} .bb-admin-nav{display:grid;gap:4px}
  #${ROOT_ID} .bb-admin-nav button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:0;border-radius:10px;padding:10px;color:#b8c7da;background:transparent;font:600 12px/1.4 Inter,system-ui,sans-serif;cursor:pointer}
  #${ROOT_ID} .bb-admin-nav button:hover{background:#20334f;color:#fff}
- #${ROOT_ID} .bb-admin-nav button[aria-current=true]{background:#29466d;color:#fff;box-shadow:inset 3px 0 #69a6ff}
+ #${ROOT_ID} .bb-admin-nav button[aria-current=true]{background:linear-gradient(90deg,#0047AB 0%,#0066FF 100%);color:#fff;box-shadow:inset 3px 0 #60A5FA}
  #${ROOT_ID} .bb-admin-nav button span{width:19px;text-align:center;font-size:15px}
  #${ROOT_ID} .bb-admin-foot{border-top:1px solid #31435e;margin-top:20px;padding:13px 8px 4px;color:#91a4bd;font-size:10px}
  #${ROOT_ID} .bb-admin-foot b{display:block;color:#dce6f3;font-size:10px;margin-bottom:4px}
