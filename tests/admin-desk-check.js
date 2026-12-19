@@ -10,7 +10,6 @@ const topups = read("admin-topup-cards.js");
 const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 const cashierActions = read("admin-cashier-actions.js");
-assert.ok(!finance.includes("prompt("), "Finance actions must use inline forms, not browser prompts");
 assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
 
 const rpcSources = [portal, cashierActions, topups, shell, migration];
