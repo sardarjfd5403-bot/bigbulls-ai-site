@@ -8,7 +8,7 @@ const shell = read("admin-backoffice-shell.js");
 const portal = read("app-deposit-v1.js");
 const topups = read("admin-topup-cards.js");
 const methods = read("admin-cashier-methods.js");
-const migration = read("supabase/migrations/20261219064748_admin_bbook_global_halt.sql");
+const migration = read("supabase/migrations/20261219071830_admin_bbook_manual_worker_rpc.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 const cashierActions = read("admin-cashier-actions.js");
 assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
@@ -50,6 +50,9 @@ for (const hook of ["data-bb-bbook-worker-run","data-bb-bbook-halt-form","data-b
 }
 assert.match(migration, /IF NOT public\.is_bigbulls_admin\(\) OR v_user IS NULL/);
 assert.match(migration, /p_action='global_halt'/);
+assert.match(migration, /p_action='run_worker_now'/);
+assert.match(migration, /net\.http_post/);
+assert.ok(shell.includes('p_action:"run_worker_now"'), "Manual worker button must use the admin RPC");
 assert.match(migration, /UPDATE public\.bb_execution_settings/);
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.bb_bbook_admin_control/);
 assert.match(edge, /caller\.auth\.getUser\(token\)/);
