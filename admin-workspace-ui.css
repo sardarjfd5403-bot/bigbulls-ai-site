@@ -43,3 +43,36 @@
 #client-page.bb-admin-redesign .bb-admin-quicknav button:focus-visible{outline:3px solid rgba(0,102,255,.25);outline-offset:2px}
 @media(max-width:900px){#client-page.bb-admin-redesign .admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#client-page.bb-admin-redesign .bb-admin-quicknav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){#client-page.bb-admin-redesign .admin-overview{align-items:flex-start;flex-direction:column;padding:17px}#client-page.bb-admin-redesign .admin-overview h3{font-size:19px}#client-page.bb-admin-redesign .admin-metrics{gap:8px}#client-page.bb-admin-redesign .admin-metrics>div{padding:12px}#client-page.bb-admin-redesign .admin-metrics b{font-size:13px}#client-page.bb-admin-redesign .bb-admin-quicknav{padding:10px;gap:7px}#client-page.bb-admin-redesign .bb-admin-quicknav button{font-size:10px;padding:8px;gap:7px;min-height:44px}#client-page.bb-admin-redesign .admin-section-heading{align-items:flex-start;flex-direction:column;gap:4px}#client-page.bb-admin-redesign .admin-section-heading>span{text-align:left}#client-page.bb-admin-redesign>.client-panel,#client-page.bb-admin-redesign section.client-panel{padding:13px}#client-page.bb-admin-redesign .client-form{grid-template-columns:1fr;padding:11px}#client-page.bb-admin-redesign .client-form>*{grid-column:1/-1}#client-page.bb-admin-redesign .admin-control-grid{grid-template-columns:1fr}#client-page.bb-admin-redesign .client-panel{overflow-x:auto}}
+
+
+/* Institutional partner commission ledger: readable client/account identities, no raw UUIDs. */
+#client-page #admin-commission-ledger{display:grid;gap:12px;margin-top:14px}
+#client-page .bb-commission-card{padding:16px;border:1px solid #e1e8f2;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(20,45,80,.045);color:#1a2d49}
+#client-page .bb-commission-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:13px;border-bottom:1px solid #edf1f6}
+#client-page .bb-commission-kicker{font-size:9px;font-weight:850;letter-spacing:.12em;color:#71839c}
+#client-page .bb-commission-partner h4{margin:4px 0 2px;font-size:15px;font-weight:800;color:#172b49}
+#client-page .bb-commission-partner p{margin:0;color:#718198;font-size:11px;overflow-wrap:anywhere}
+#client-page .bb-commission-value{text-align:right;white-space:nowrap}
+#client-page .bb-commission-value small{display:block;color:#74839a;font-size:9px;font-weight:800;letter-spacing:.1em}
+#client-page .bb-commission-value strong{display:block;color:#075bd8;font-size:21px;font-weight:850;margin-top:3px}
+#client-page .bb-commission-client{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;padding:13px 0;border-bottom:1px solid #edf1f6}
+#client-page .bb-commission-client>div{min-width:0;padding:10px 11px;border:1px solid #e8eef6;border-radius:10px;background:#f8faff}
+#client-page .bb-commission-client small,#client-page .bb-commission-details small{display:block;color:#7b8aa0;font-size:9px;font-weight:850;letter-spacing:.09em;margin-bottom:5px}
+#client-page .bb-commission-client b{display:block;color:#1d3557;font-size:13px;overflow-wrap:anywhere}
+#client-page .bb-commission-client span{display:block;color:#75849a;font-size:10px;margin-top:3px;overflow-wrap:anywhere}
+#client-page .bb-commission-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:13px 0}
+#client-page .bb-commission-details>div{min-width:0}
+#client-page .bb-commission-details b{display:block;color:#263d5c;font-size:11px;overflow-wrap:anywhere}
+#client-page .bb-commission-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8290a3;font-size:10px}
+#client-page .bb-commission-status{display:inline-flex;padding:5px 9px;border-radius:999px;background:#eef3fa;color:#51627a;font-size:9px;font-weight:850;letter-spacing:.05em}
+#client-page .bb-commission-status.success{background:#eaf8f0;color:#087443}
+#client-page .bb-commission-status.pending{background:#fff6e5;color:#946200}
+#client-page .bb-commission-status.danger{background:#fff0f0;color:#b42318}
+#client-page .bb-commission-note{margin:10px 0 0;padding:9px 11px;border-radius:9px;background:#f6f8fb;color:#61728a;font-size:10px}
+#client-page .bb-commission-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #edf1f6}
+#client-page .bb-commission-actions button{min-height:36px;padding:8px 13px;border:1px solid #0066ff;border-radius:8px;background:#0066ff;color:#fff;font-size:10px;font-weight:800}
+#client-page .bb-commission-actions button.bb-commission-reject{border-color:#f1c7c7;background:#fff;color:#b42318}
+#client-page .bb-commission-paid{display:block;margin-top:9px;color:#087443;font-size:10px}
+#client-page .bb-commission-empty{padding:22px;text-align:center;border:1px dashed #d5dfec;border-radius:12px;color:#718198;font-size:12px}
+@media(max-width:600px){#client-page .bb-commission-card{padding:12px}#client-page .bb-commission-client{grid-template-columns:1fr}#client-page .bb-commission-details{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}#client-page .bb-commission-value strong{font-size:18px}}
+@media(prefers-color-scheme:dark){#client-page .bb-commission-card{background:#111e32;border-color:#263751;color:#e8eef9}#client-page .bb-commission-partner h4,#client-page .bb-commission-client b,#client-page .bb-commission-details b{color:#e8eef9}#client-page .bb-commission-partner p,#client-page .bb-commission-client span,#client-page .bb-commission-footer{color:#9aaac2}#client-page .bb-commission-client>div,#client-page .bb-commission-note{background:#172740;border-color:#2b3c57}#client-page .bb-commission-card-head,#client-page .bb-commission-client,#client-page .bb-commission-actions{border-color:#2b3c57}}
