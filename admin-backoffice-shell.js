@@ -21,6 +21,11 @@ function addStyles(){
  const s=document.createElement("style");s.id=STYLE_ID;s.textContent=`
  #${ROOT_ID}{--bb-ink:#14243b;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#2563eb;color:var(--bb-ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
  #${ROOT_ID} *{box-sizing:border-box}
+ body.bb-admin-active .terminal-head.bb-v3-head,body.bb-admin-active .client-sidebar{display:none!important}
+ body.bb-admin-active .terminal-layout{grid-template-columns:minmax(0,1fr)!important}
+ body.bb-admin-active .terminal-main{width:100%!important;max-width:none!important;margin:0!important;padding:16px!important}
+ body.bb-admin-active #client-page{width:100%;max-width:none}
+
  #${ROOT_ID} .bb-admin-mark svg{width:34px;height:34px;display:block;color:#219efd}
  #${ROOT_ID} .bb-admin-head-actions{display:flex;align-items:center;gap:12px}
  #${ROOT_ID} .bb-admin-head-actions button{border:1px solid #d6e2f2;border-radius:9px;background:#fff;color:#17427e;padding:8px 12px;font-weight:800;cursor:pointer}
@@ -171,6 +176,7 @@ function chooseGroup(label){
 function decorate(){
  const page=document.getElementById("client-page");
  if(!page||!document.getElementById("bb-admin-users-panel")||page.closest("#"+ROOT_ID))return;
+ document.body.classList.add("bb-admin-active");
  addStyles();
  const original=Array.from(page.children);
  const root=document.createElement("section");root.id=ROOT_ID;
@@ -366,6 +372,7 @@ function decorate(){
 }
 const observer=new MutationObserver(()=>{
  if(!document.getElementById(ROOT_ID)){
+  document.body.classList.remove("bb-admin-active");
   if(bbookRealtimeChannel){const c=window.__bbSupabaseClient;if(c?.removeChannel)c.removeChannel(bbookRealtimeChannel);bbookRealtimeChannel=null;}
   if(bbookRefreshInterval){window.clearInterval(bbookRefreshInterval);bbookRefreshInterval=null;}
   if(tickerRefreshInterval){window.clearInterval(tickerRefreshInterval);tickerRefreshInterval=null;}
