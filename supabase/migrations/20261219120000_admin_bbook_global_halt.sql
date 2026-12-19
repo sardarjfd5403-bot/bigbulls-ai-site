@@ -31,7 +31,7 @@ BEGIN
   SELECT * INTO v_worker FROM public.bb_bbook_worker_config WHERE singleton=true FOR UPDATE;
 
   IF p_action='global_halt' THEN
-    IF jsonb_typeof(p_payload->'enabled') <> 'boolean' THEN
+    IF jsonb_typeof(p_payload->'enabled') IS DISTINCT FROM 'boolean' THEN
       RAISE EXCEPTION 'Global halt enabled must be a boolean';
     END IF;
     v_halt := (p_payload->>'enabled')::boolean;
