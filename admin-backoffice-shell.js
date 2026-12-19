@@ -21,6 +21,16 @@ function addStyles(){
  const s=document.createElement("style");s.id=STYLE_ID;s.textContent=`
  #${ROOT_ID}{--bb-ink:#14243b;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#2563eb;color:var(--bb-ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
  #${ROOT_ID} *{box-sizing:border-box}
+ #${ROOT_ID} .bb-admin-mark svg{width:34px;height:34px;display:block;color:#219efd}
+ #${ROOT_ID} .bb-admin-ticker{display:flex;gap:18px;align-items:center;overflow:auto;padding:9px 16px;background:#f4f8ff;border:1px solid #dce8fb;border-radius:12px;margin:10px 0 14px;color:#17427e;white-space:nowrap}
+ #${ROOT_ID} .bb-admin-ticker>span{font-size:10px;font-weight:900;letter-spacing:.12em;color:#0066ff}
+ #${ROOT_ID} .bb-admin-ticker b{font-size:11px;font-weight:800}
+ #${ROOT_ID} .bb-admin-ticker i{font-style:normal;color:#102c58;margin-left:5px}
+ #${ROOT_ID} [data-bb-bbook-halt-form]{border:1px solid #dce6f5;border-radius:12px;padding:12px;background:#f8fbff}
+ #${ROOT_ID} [data-bb-bbook-halt-form] input:not([type=checkbox]){display:block;width:100%;margin-top:5px;padding:9px;border:1px solid #cbd7e8;border-radius:8px}
+ #${ROOT_ID} [data-bb-bbook-worker-run]{background:#0066ff;color:#fff;border:0;border-radius:9px;padding:10px 14px;font-weight:800}
+ #${ROOT_ID} [data-bb-bbook-worker-run]:disabled{opacity:.55}
+
  #${ROOT_ID} .bb-admin-top{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px;background:#fff;border:1px solid var(--bb-line);border-radius:18px;box-shadow:0 8px 26px #162b4808;margin-bottom:16px}
  #${ROOT_ID} .bb-admin-brand{display:flex;align-items:center;gap:12px;min-width:220px}
  #${ROOT_ID} .bb-admin-mark{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:#111e33;color:#fff;font-size:23px;font-weight:900;letter-spacing:-2px}
