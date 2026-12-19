@@ -6,7 +6,6 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const index = read("index.html");
 const shell = read("admin-backoffice-shell.js");
 const portal = read("app-deposit-v1.js");
-const finance = read("admin-finance-queue.js");
 const topups = read("admin-topup-cards.js");
 const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
@@ -14,7 +13,7 @@ const cashierActions = read("admin-cashier-actions.js");
 assert.ok(!finance.includes("prompt("), "Finance actions must use inline forms, not browser prompts");
 assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
 
-const rpcSources = [portal, finance, cashierActions, topups, shell, migration];
+const rpcSources = [portal, cashierActions, topups, shell, migration];
 for (const rpc of [
   "is_bigbulls_admin","admin_list_users","admin_set_user_role",
   "admin_approve_cashier_tx","admin_reject_cashier_tx","admin_hold_cashier_tx",
@@ -31,8 +30,10 @@ for (const rpc of [
 
 assert.match(index, /admin-backoffice-shell\.js/);
 assert.doesNotMatch(index, /admin-workspace-ui\.(?:js|css)/);
-assert.match(index, /admin-finance-queue\.js/);
+assert.doesNotMatch(index, /admin-finance-queue\.js/);
 assert.match(index, /admin-topup-cards\.js/);
+assert.match(index, /admin-cashier-actions\.js/);
+assert.ok(cashierActions.includes("hold.dataset.holdCashier=id"), "Cashier hold action is not wired to live wallet transactions");
 const staticIds = [...index.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1]);
 assert.equal(new Set(staticIds).size, staticIds.length, "Duplicate static HTML IDs detected");
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.js")), false);
@@ -61,7 +62,7 @@ assert.ok(shell.includes('viewBox="0 0 100 100"'), "Approved dual-T SVG logo mis
 assert.ok(!shell.includes("#e0a63a"), "Legacy yellow accent leaked into the admin UI");
 assert.ok(shell.includes("body.bb-admin-active .client-sidebar"), "Legacy portal sidebar is not unmounted for admins");
 assert.ok(shell.includes("body.bb-admin-active .terminal-head.bb-v3-head"), "Legacy portal header is not unmounted for admins");
-for (const source of [shell, finance, cashierActions, topups]) {
+for (const source of [shell, cashierActions, topups]) {
   assert.ok(!source.includes("prompt("), "Admin workflow still uses a browser prompt");
   assert.ok(!source.includes("alert("), "Admin workflow still uses a browser alert");
 }
@@ -69,8 +70,6 @@ for (const fallback of ["??100","??500","??2","??4","??10"]) {
   assert.ok(!shell.includes(fallback), "Hardcoded B-Book settings fallback found: " + fallback);
 }
 
-assert.match(finance, /admin_approve_cashier_tx/);
-assert.match(finance, /admin_reject_cashier_tx/);
 assert.match(topups, /admin_list_topup_cards/);
 assert.match(topups, /admin_create_topup_card/);
 console.log("Admin Desk static checks passed.");
