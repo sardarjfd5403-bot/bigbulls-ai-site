@@ -300,8 +300,6 @@ function decorate(){
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_positions"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_pool"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_ledger"},()=>refreshBbook())
-    .on("postgres_changes",{event:"*",schema:"public",table:"bb_execution_settings"},()=>refreshBbook())
-    .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_worker_config"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"profiles"},()=>refreshOverviewKpis())
     .on("postgres_changes",{event:"*",schema:"public",table:"trading_accounts"},()=>refreshOverviewKpis())
     .on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>refreshOverviewKpis())
@@ -350,7 +348,7 @@ function decorate(){
  activate("overview");
  refreshBbook();
  if(bbookRefreshInterval)window.clearInterval(bbookRefreshInterval);
- bbookRefreshInterval=window.setInterval(()=>{if(document.getElementById(ROOT_ID)&&bbookPane.classList.contains("is-active"))refreshBbook();},30000);
+ bbookRefreshInterval=window.setInterval(()=>{if(document.getElementById(ROOT_ID))refreshBbook();},30000);
  top.querySelector("[data-bb-admin-notice]").addEventListener("click",()=>{
    const existing=document.getElementById("bb-admin-notice-dialog");if(existing){existing.remove();return;}
    const d=document.createElement("section");d.id="bb-admin-notice-dialog";d.className="client-panel";d.style.marginTop="12px";
