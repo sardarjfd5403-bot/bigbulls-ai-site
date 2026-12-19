@@ -1065,17 +1065,48 @@ if(activePage==="admin"&&isAdmin()){
      const dateText=function(value){return value?new Date(value).toLocaleString():"—";};
      const rows=await Promise.all(clientRows.map(async function(x,index){
       const profile=profileById.get(x.user_id)||{};
-      const front=x.document_front_path?await sb.storage.from("kyc-documents").createSignedUrl(x.document_front_path,300):null;
-      const back=x.document_back_path?await sb.storage.from("kyc-documents").createSignedUrl(x.document_back_path,300):null;
+      const frontPath=x.document_front_path||null;
+      const backPath=x.document_back_path||null;
       const pending=x.status==="pending";
       const name=x.legal_name||[x.first_name,x.last_name].filter(Boolean).join(" ")||profile.full_name||"Client";
-      const frontLink=front?.data?.signedUrl?'<a target="_blank" rel="noopener noreferrer" href="'+esc(front.data.signedUrl)+'">View front</a>':'<span class="bb-kyc-doc-missing">Unavailable</span>';
-      const backLink=back?.data?.signedUrl?'<a target="_blank" rel="noopener noreferrer" href="'+esc(back.data.signedUrl)+'">View back</a>':(x.document_back_path?'<span class="bb-kyc-doc-missing">Unavailable</span>':'<span class="bb-kyc-doc-missing">Not supplied</span>');
+      const frontLink=frontPath?'<button type="button" data-kyc-doc-view data-doc-path="'+esc(frontPath)+'" data-doc-label="Front document">View Docs</button>':'<span class="bb-kyc-doc-missing">Unavailable</span>';
+      const backLink=backPath?'<button type="button" data-kyc-doc-view data-doc-path="'+esc(backPath)+'" data-doc-label="Back document">View Docs</button>':(x.document_back_path?'<span class="bb-kyc-doc-missing">Unavailable</span>':'<span class="bb-kyc-doc-missing">Not supplied</span>');
       const review=pending?'<div class="bb-kyc-review-controls"><label>Rejection reasons<select multiple data-kyc-reasons><option value="document_blurry">Blurry / unreadable document</option><option value="expired_document">Expired document</option><option value="name_mismatch">Name mismatch</option><option value="photo_mismatch">Photo mismatch</option><option value="missing_back">Missing back side</option><option value="address_incomplete">Incomplete address</option><option value="dob_mismatch">Date of birth mismatch</option><option value="unsupported_document">Unsupported document</option><option value="document_tampering">Altered / damaged document</option><option value="other">Other</option></select></label><label>Admin response<textarea data-kyc-admin-note rows="2" maxlength="1000" placeholder="Optional guidance for client"></textarea></label><button data-kyc-review="'+esc(x.id)+'" data-status="approved">Approve KYC</button><button data-kyc-review="'+esc(x.id)+'" data-status="rejected">Reject KYC</button></div>':'<span class="bb-kyc-status">'+esc(String(x.status||"unknown").toUpperCase())+'</span><small class="bb-kyc-reviewed">Completed: '+(x.status==="approved"?dateText(x.reviewed_at):"—")+'</small>'+(x.admin_note?'<small>Admin: '+esc(x.admin_note)+'</small>':"");
       return '<tr><td>'+(index+1)+'</td><td><b>'+esc(name)+'</b><small>'+esc(profile.email||"")+'</small><small class="bb-kyc-id">Client ID: '+esc(x.user_id)+'</small></td><td>'+dateText(profile.created_at)+'</td><td>'+esc(x.document_type||"—")+'<small>'+esc(x.document_number||"")+'</small></td><td>'+dateText(x.created_at)+'</td><td>'+frontLink+'</td><td>'+backLink+'</td><td>'+review+'</td></tr>';
      }));
      kq.innerHTML='<style>#admin-kyc-queue .bb-kyc-table-wrap{width:100%;overflow-x:auto;border:1px solid #dce5f0;border-radius:12px;background:#fff}#admin-kyc-queue table{width:100%;min-width:1050px;border-collapse:collapse;font-size:12px}#admin-kyc-queue th{background:#edf3fb;color:#24364d;text-align:left;font-weight:700;white-space:nowrap;padding:11px 10px;border-bottom:1px solid #dce5f0}#admin-kyc-queue td{padding:12px 10px;vertical-align:top;border-bottom:1px solid #e8edf4;color:#26364a}#admin-kyc-queue tbody tr:last-child td{border-bottom:0}#admin-kyc-queue td small{display:block;color:#718096;margin-top:4px;overflow-wrap:anywhere}#admin-kyc-queue a{color:#1769d2;font-weight:700;text-decoration:underline;white-space:nowrap}#admin-kyc-queue .bb-kyc-id{max-width:180px;font-size:10px}#admin-kyc-queue .bb-kyc-doc-missing{color:#8793a3}#admin-kyc-queue .bb-kyc-status{display:inline-block;padding:3px 8px;border-radius:20px;background:#eaf1fb;font-weight:700;font-size:10px}#admin-kyc-queue .bb-kyc-review-controls{min-width:190px;display:grid;gap:7px}#admin-kyc-queue .bb-kyc-review-controls label{display:grid;gap:4px;font-size:11px;color:#53647a}#admin-kyc-queue .bb-kyc-review-controls select,#admin-kyc-queue .bb-kyc-review-controls textarea{width:100%;border:1px solid #d5deea;border-radius:7px;padding:6px;background:#fff;color:#24364d}#admin-kyc-queue .bb-kyc-review-controls button{border:0;border-radius:7px;padding:7px 9px;background:#1769d2;color:#fff;font-weight:700}#admin-kyc-queue .bb-kyc-review-controls button[data-status="rejected"]{background:#b93843}</style><div class="bb-kyc-table-wrap"><table><thead><tr><th>Serial No.</th><th>Client Name</th><th>Registration Date</th><th>KYC Document</th><th>KYC Submitted</th><th>Front Document</th><th>Back Document</th><th>Review / Completion</th></tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
     }
+   }
+   if(kq&&!kq.dataset.docModalBound){
+    kq.dataset.docModalBound="1";
+    kq.addEventListener("click",async ev=>{
+     const button=ev.target instanceof Element?ev.target.closest("[data-kyc-doc-view]"):null;
+     if(!button||button.disabled)return;
+     ev.preventDefault();
+     const path=String(button.dataset.docPath||"");if(!path)return;
+     button.disabled=true;const oldText=button.textContent;button.textContent="Signing secure link…";
+     try{
+      const role=await sb.rpc("is_bigbulls_admin");if(role.error||role.data!==true)throw new Error("Administrator permission required.");
+      const signed=await sb.storage.from("kyc-documents").createSignedUrl(path,300);
+      if(signed.error||!signed.data?.signedUrl)throw signed.error||new Error("Private document is unavailable.");
+      let modal=document.getElementById("bb-kyc-doc-modal");
+      if(!modal){
+       modal=document.createElement("dialog");modal.id="bb-kyc-doc-modal";
+       modal.style.cssText="width:min(94vw,960px);max-width:960px;max-height:92vh;border:1px solid #dbe7f6;border-radius:16px;padding:16px;background:#fff;box-shadow:0 24px 80px rgba(10,30,60,.28)";
+       modal.innerHTML='<header style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px"><h3 data-doc-title style="margin:0;color:#102c58">KYC Document</h3><button type="button" data-doc-close style="border:0;border-radius:8px;padding:8px 12px;background:#0066ff;color:#fff;font-weight:800">Close</button></header><img data-doc-image alt="Private KYC document" style="display:none;max-width:100%;max-height:76vh;object-fit:contain;margin:auto"><iframe data-doc-frame title="Private KYC document" style="display:none;width:100%;height:76vh;border:1px solid #dbe7f6;border-radius:10px"></iframe>';
+       document.body.append(modal);
+       modal.querySelector("[data-doc-close]").addEventListener("click",()=>modal.close());
+       modal.addEventListener("close",()=>{modal.querySelector("[data-doc-image]").src="";modal.querySelector("[data-doc-frame]").src="about:blank";});
+      }
+      const image=modal.querySelector("[data-doc-image]"),frame=modal.querySelector("[data-doc-frame]");
+      const isImage=/\.(png|jpe?g|webp)(\?|$)/i.test(path);
+      modal.querySelector("[data-doc-title]").textContent=button.dataset.docLabel||"KYC Document";
+      image.style.display=isImage?"block":"none";frame.style.display=isImage?"none":"block";
+      if(isImage){image.src=signed.data.signedUrl;frame.src="about:blank";}else{frame.src=signed.data.signedUrl;image.src="";}
+      if(typeof modal.showModal==="function")modal.showModal();else modal.setAttribute("open","");
+     }catch(error){button.textContent="Unavailable";button.title=error?.message||"Private document could not be opened.";}
+     finally{button.disabled=false;if(button.isConnected&&button.textContent==="Signing secure link…")button.textContent=oldText;}
+    });
    }
    const pq=document.getElementById("admin-partner-queue");
    if(pq)pq.innerHTML=partners.error?"Partner queue unavailable: "+esc(partners.error.message):(partners.data||[]).map(x=>{const applicant=(profiles.data||[]).find(p=>p.id===x.user_id)||{};return '<div class="admin-transaction"><b>'+esc(x.partner_type)+' · '+esc(x.business_name||"No business name")+'</b><small>'+esc(applicant.email||"Email unavailable")+'</small><small>'+esc(x.website_or_social||"No website")+' · Audience '+esc(x.audience_size??"—")+'</small><span>Client '+esc(x.user_id)+' · '+esc(x.experience||"")+'</span><button data-partner-review="'+esc(x.id)+'" data-status="approved">Approve partner</button><button data-partner-review="'+esc(x.id)+'" data-status="rejected">Reject</button></div>';}).join("")||"No pending partner applications.";
