@@ -8,7 +8,7 @@ const GROUPS=[
  {id:"clients",label:"Client Operations",icon:"♙",match:/client & trading account|portal account requests|client account/i},
  {id:"finance",label:"Finance & Treasury",icon:"＄",match:/payment wallet|pending payment|wallet|payment|transaction|deposit|withdrawal|payout/i},
  {id:"compliance",label:"KYC & Compliance",icon:"✓",match:/kyc verification|kyc review|compliance/i},
- {id:"partners",label:"IB & Partners",icon:"♧",match:/partner application|ib commission|commission management|partner operations/i},
+ {id:"partners",label:"IB & Partners",icon:"♧",match:/ib management|ib & partners|commission activity ledger|partner application|ib commission|commission management|partner operations/i},
  {id:"support",label:"Support Desk",icon:"☏",match:/customer support|support desk/i},
  {id:"dealing",label:"Dealing & Execution",icon:"⌁",match:/mt5 trading|demo account monitor|trading account|market signals|publishing control/i},
  {id:"bbook",label:"B-Book Dealing",icon:"◈",match:/^b-book dealing/i},
