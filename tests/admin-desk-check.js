@@ -66,6 +66,7 @@ assert.ok(shell.includes('viewBox="0 0 100 100"'), "Approved dual-T SVG logo mis
 assert.ok(!shell.includes("#e0a63a"), "Legacy yellow accent leaked into the admin UI");
 assert.ok(shell.includes("body.bb-admin-active .client-sidebar"), "Legacy portal sidebar is not unmounted for admins");
 assert.ok(shell.includes("body.bb-admin-active .terminal-head.bb-v3-head"), "Legacy portal header is not unmounted for admins");
+assert.ok(shell.includes("document.getElementById(ROOT_ID)||page.closest"), "Admin Desk shell does not guard against duplicate mounting");
 for (const source of [shell, cashierActions, topups, methods]) {
   assert.ok(!source.includes("prompt("), "Admin workflow still uses a browser prompt");
   assert.ok(!source.includes("alert("), "Admin workflow still uses a browser alert");
