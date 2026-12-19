@@ -32,7 +32,16 @@ for (const rpc of [
 ]) assert.ok(rpcSources.some((source) => source.includes(rpc)), "RPC not connected in admin code: " + rpc);
 
 
-assert.match(index, /admin-backoffice-shell\.js/);
+assert.doesNotMatch(index, /admin-backoffice-shell\.js/);
+assert.doesNotMatch(index, /admin-cashier-(?:methods|actions)\.js/);
+assert.doesNotMatch(index, /admin-topup-cards\.js/);
+const clientApp = read("app-deposit-v1.js");
+assert.doesNotMatch(clientApp, /Admin Panel/);
+assert.match(clientApp, /isAdminStandalone\(\)/);
+assert.match(clientApp, /location\.replace\("\/"\)/);
+const standalone = read("admin.html");
+assert.match(standalone, /__BB_ADMIN_STANDALONE__/);
+assert.match(standalone, /app-deposit-v1\.js/);
 assert.doesNotMatch(index, /admin-workspace-ui\.(?:js|css)/);
 assert.doesNotMatch(index, /admin-finance-queue\.js/);
 assert.match(index, /admin-topup-cards\.js/);
