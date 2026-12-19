@@ -53,6 +53,7 @@ assert.match(edge, /caller\.rpc\("is_bigbulls_admin"\)/);
 assert.match(edge, /x-bbook-secret/);
 assert.match(edge, /BBOOK_RISK_WORKER_MANUAL_RUN/);
 assert.match(portal, /bb-commission-export/);
+assert.ok(portal.includes("Preparing full ledger") && portal.includes(".range(offset,offset+999)"), "Full live commission CSV pagination is missing");
 assert.ok(portal.includes("createSignedUrl"), "KYC private-document signed URL workflow missing");
 assert.ok(portal.includes("bb-kyc-doc-modal") && portal.includes("data-kyc-doc-view"), "KYC document preview modal missing");
 assert.ok(portal.includes("postgres_changes"), "Existing admin Realtime subscriptions missing");
