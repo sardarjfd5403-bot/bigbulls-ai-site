@@ -10,6 +10,21 @@ const finance = read("admin-finance-queue.js");
 const topups = read("admin-topup-cards.js");
 const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
+const cashierActions = read("admin-cashier-actions.js");
+const rpcSources = [portal, finance, cashierActions, topups, shell, migration];
+for (const rpc of [
+  "is_bigbulls_admin","admin_list_users","admin_set_user_role",
+  "admin_approve_cashier_tx","admin_reject_cashier_tx","admin_hold_cashier_tx",
+  "admin_complete_withdrawal","admin_review_wallet_transaction",
+  "admin_list_topup_cards","admin_create_topup_card",
+  "admin_adjust_account_balance","admin_review_trading_account","manage_client_trading_account",
+  "admin_review_kyc_submission","admin_list_partner_referrals","admin_set_partner_ib_role",
+  "admin_adjust_partner_wallet","admin_update_partner_commission_rate","admin_set_partner_status",
+  "admin_review_partner_payout","admin_review_partner_application","admin_update_support_ticket",
+  "admin_broadcast_client_notice","bb_bbook_admin_status","bb_bbook_admin_control",
+  "admin_review_product_order","bb_bbook_adjust_liquidity"
+]) assert.ok(rpcSources.some((source) => source.includes(rpc)), "RPC not connected in admin code: " + rpc);
+
 
 assert.match(index, /admin-backoffice-shell\.js/);
 assert.doesNotMatch(index, /admin-workspace-ui\.(?:js|css)/);
