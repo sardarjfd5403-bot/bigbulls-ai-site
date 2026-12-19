@@ -30,4 +30,7 @@ begin
   update public.partner_applications set ib_role=p_ib_role where id=v_partner.id;
 end;
 $function$
-;\nrevoke all on function public.admin_set_partner_ib_role(uuid,text) from public,anon;\ngrant execute on function public.admin_set_partner_ib_role(uuid,text) to authenticated;\nnotify pgrst,'reload schema';
+;
+revoke all on function public.admin_set_partner_ib_role(uuid,text) from public,anon;
+grant execute on function public.admin_set_partner_ib_role(uuid,text) to authenticated;
+notify pgrst,'reload schema';
