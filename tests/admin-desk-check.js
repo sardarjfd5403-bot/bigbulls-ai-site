@@ -11,8 +11,8 @@ const topups = read("admin-topup-cards.js");
 const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 const cashierActions = read("admin-cashier-actions.js");
-assert.doesNotMatch(finance, /\\bprompt\\s*\\(/, "Finance actions must use inline forms, not browser prompts");
-assert.doesNotMatch(cashierActions, /\\bprompt\\s*\\(/, "Cashier holds must use inline forms, not browser prompts");
+assert.ok(!finance.includes("prompt("), "Finance actions must use inline forms, not browser prompts");
+assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
 
 const rpcSources = [portal, finance, cashierActions, topups, shell, migration];
 for (const rpc of [
