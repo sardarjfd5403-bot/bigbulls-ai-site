@@ -22,6 +22,19 @@ function addStyles(){
  #${ROOT_ID}{--bb-ink:#14243b;--bb-muted:#718096;--bb-line:#e4eaf2;--bb-blue:#2563eb;color:var(--bb-ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
  #${ROOT_ID} *{box-sizing:border-box}
  #${ROOT_ID} .bb-admin-mark svg{width:34px;height:34px;display:block;color:#219efd}
+ #${ROOT_ID} .bb-admin-head-actions{display:flex;align-items:center;gap:12px}
+ #${ROOT_ID} .bb-admin-head-actions button{border:1px solid #d6e2f2;border-radius:9px;background:#fff;color:#17427e;padding:8px 12px;font-weight:800;cursor:pointer}
+ #${ROOT_ID} .bb-admin-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
+ #${ROOT_ID} .bb-admin-kpis article{display:grid;gap:6px;padding:17px;border:1px solid #dce7f6;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(24,53,94,.05)}
+ #${ROOT_ID} .bb-admin-kpis small{font-size:10px;font-weight:900;letter-spacing:.1em;color:#64748b}
+ #${ROOT_ID} .bb-admin-kpis b{font-size:27px;color:#102c58;line-height:1.1}
+ #${ROOT_ID} .bb-admin-kpis span{font-size:11px;color:#718096}
+ #${ROOT_ID}.bb-sidebar-collapsed .bb-admin-sidebar{width:76px;min-width:76px}
+ #${ROOT_ID}.bb-sidebar-collapsed .bb-admin-sidebar .bb-admin-live small,#${ROOT_ID}.bb-sidebar-collapsed .bb-admin-nav-label,#${ROOT_ID}.bb-sidebar-collapsed .bb-admin-foot,#${ROOT_ID}.bb-sidebar-collapsed .bb-admin-nav button:not([data-bb-tab]){display:none}
+ #${ROOT_ID}.bb-sidebar-collapsed .bb-admin-nav button{font-size:0;justify-content:center}
+ #${ROOT_ID}.bb-sidebar-collapsed .bb-admin-nav button span{font-size:18px}
+ @media(max-width:800px){#${ROOT_ID} .bb-admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}#${ROOT_ID} .bb-admin-head-actions{flex-wrap:wrap}}
+
  #${ROOT_ID} .bb-admin-ticker{display:flex;gap:18px;align-items:center;overflow:auto;padding:9px 16px;background:#f4f8ff;border:1px solid #dce8fb;border-radius:12px;margin:10px 0 14px;color:#17427e;white-space:nowrap}
  #${ROOT_ID} .bb-admin-ticker>span{font-size:10px;font-weight:900;letter-spacing:.12em;color:#0066ff}
  #${ROOT_ID} .bb-admin-ticker b{font-size:11px;font-weight:800}
@@ -168,13 +181,16 @@ function decorate(){
  side.innerHTML='<div class="bb-admin-live"><b>SUPER ADMIN DESK</b><small><i></i> AUTHENTICATED WORKSPACE</small></div><div class="bb-admin-nav-label">Operations &amp; Compliance</div><nav class="bb-admin-nav" aria-label="Admin sections"></nav><div class="bb-admin-foot"><b>PLATFORM HEALTH</b>TwelveData Quote Engine · status shown in Market Data panel<br>Auto-Payout Rail · not configured until provider is connected</div>';
  const nav=side.querySelector("nav");
  const workspace=document.createElement("main");workspace.className="bb-admin-workspace";
- const pagehead=document.createElement("div");pagehead.className="bb-admin-pagehead";pagehead.innerHTML='<div><small>BIGBULLS GLOBAL / BACK-OFFICE</small><h2>Operations Overview</h2></div><span class="admin-secure">● ADMIN ROLE VERIFIED</span>';
+ const pagehead=document.createElement("div");pagehead.className="bb-admin-pagehead";pagehead.innerHTML='<div><small>BIGBULLS GLOBAL / BACK-OFFICE</small><h2>Operations Overview</h2></div><div class="bb-admin-head-actions"><button type="button" data-bb-sidebar-toggle aria-expanded="true">Collapse menu</button><span class="admin-secure">● ADMIN ROLE VERIFIED</span></div>';
  workspace.append(pagehead);
  const panes=new Map();GROUPS.forEach(g=>{const pane=document.createElement("section");pane.className="bb-admin-pane";pane.dataset.pane=g.id;workspace.append(pane);panes.set(g.id,pane);
  const btn=document.createElement("button");btn.type="button";btn.dataset.bbTab=g.id;btn.innerHTML='<span>'+g.icon+'</span>'+g.label;btn.addEventListener("click",()=>activate(g.id));nav.append(btn);});
  // Native B-Book back-office. All financial writes are routed through the authenticated Edge Function.
  const bbookPane=panes.get("bbook");
- const growthPane=panes.get("growth");
+ const overviewPane=panes.get("overview");
+ overviewPane.insertAdjacentHTML("afterbegin",'<section class="bb-admin-kpis" aria-label="Live operations KPIs"><article><small>REGISTERED CLIENTS</small><b data-kpi-clients>—</b><span>Live profile count</span></article><article><small>TRADING ACCOUNTS</small><b data-kpi-accounts>—</b><span>Live account count</span></article><article><small>PENDING PAYMENTS</small><b data-kpi-payments>—</b><span>Awaiting finance review</span></article><article><small>PENDING KYC</small><b data-kpi-kyc>—</b><span>Awaiting verification</span></article></section>');
+ async function refreshOverviewKpis(){const c=window.__bbSupabaseClient||window.bigbullsSupabase;if(!c)return;const specs=[["profiles","data-kpi-clients",null],["trading_accounts","data-kpi-accounts",null],["wallet_transactions","data-kpi-payments",["pending","otp_pending","processing"]],["kyc_submissions","data-kpi-kyc",["pending"]]];await Promise.all(specs.map(async([table,selector,statuses])=>{let q=c.from(table).select("id",{count:"exact",head:true});if(statuses)q=q.in("status",statuses);const r=await q;const el=overviewPane.querySelector("["+selector+"]");if(el)el.textContent=r.error?"Unavailable":Number(r.count||0).toLocaleString();}));}
+
  growthPane.innerHTML='<section class="client-panel"><div class="bb-bbook-head"><div><small>BIGBULLS BRAND OPERATIONS</small><h3>Growth Assets &amp; Social Media</h3><p>Upload approved creative assets to the private admin workflow and obtain a public media URL for Metricool.</p></div></div><form data-bb-growth-upload><label>Creative image (PNG, JPG or WEBP)<input name="asset" type="file" accept="image/png,image/jpeg,image/webp" required></label><button type="submit" class="portal-primary">Upload to Growth Assets</button><p class="notice" data-bb-growth-status>Only verified administrators can upload. Files are stored in the bb-growth-assets bucket.</p><label>Public asset URL<input data-bb-growth-url type="url" readonly placeholder="Upload an image to generate its URL"></label><button type="button" class="copy-wallet" data-bb-growth-copy disabled>Copy public URL</button></form></section>';
  const growthForm=growthPane.querySelector("[data-bb-growth-upload]");
  growthForm.addEventListener("submit",async e=>{
@@ -304,6 +320,9 @@ function decorate(){
  });
  frame.append(side,workspace);root.append(top,frame);
  page.replaceChildren(root);
+ const sidebarToggle=pagehead.querySelector("[data-bb-sidebar-toggle]");sidebarToggle?.addEventListener("click",()=>{const collapsed=root.classList.toggle("bb-sidebar-collapsed");sidebarToggle.textContent=collapsed?"Expand menu":"Collapse menu";sidebarToggle.setAttribute("aria-expanded",String(!collapsed));});
+ refreshOverviewKpis();
+
  function activate(id){
   panes.forEach((p,k)=>p.classList.toggle("is-active",k===id));
   nav.querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",String(b.dataset.bbTab===id)));
