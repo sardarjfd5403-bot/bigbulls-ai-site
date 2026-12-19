@@ -33,6 +33,7 @@ assert.doesNotMatch(index, /admin-finance-queue\.js/);
 assert.match(index, /admin-topup-cards\.js/);
 assert.match(index, /admin-cashier-actions\.js/);
 assert.ok(cashierActions.includes("hold.dataset.holdCashier=id"), "Cashier hold action is not wired to live wallet transactions");
+assert.ok(portal.includes("data-held=") && cashierActions.includes('card.dataset.held==="true"'), "Held transaction state is not preserved in the finance UI");
 const staticIds = [...index.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1]);
 assert.equal(new Set(staticIds).size, staticIds.length, "Duplicate static HTML IDs detected");
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.js")), false);
