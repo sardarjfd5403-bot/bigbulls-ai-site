@@ -53,6 +53,17 @@ assert.match(edge, /caller\.rpc\("is_bigbulls_admin"\)/);
 assert.match(edge, /x-bbook-secret/);
 assert.match(edge, /BBOOK_RISK_WORKER_MANUAL_RUN/);
 assert.match(portal, /bb-commission-export/);
+assert.ok(portal.includes("createSignedUrl"), "KYC private-document signed URL workflow missing");
+assert.ok(portal.includes("postgres_changes"), "Existing admin Realtime subscriptions missing");
+assert.ok(shell.includes("functions.invoke(\"market-data\""), "Live BiQuote ticker is not connected");
+for (const source of [shell, finance, cashierActions, topups]) {
+  assert.ok(!source.includes("prompt("), "Admin workflow still uses a browser prompt");
+  assert.ok(!source.includes("alert("), "Admin workflow still uses a browser alert");
+}
+for (const fallback of ["??100","??500","??2","??4","??10"]) {
+  assert.ok(!shell.includes(fallback), "Hardcoded B-Book settings fallback found: " + fallback);
+}
+
 assert.match(finance, /admin_approve_cashier_tx/);
 assert.match(finance, /admin_reject_cashier_tx/);
 assert.match(topups, /admin_list_topup_cards/);
