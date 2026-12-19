@@ -294,7 +294,12 @@ function decorate(){
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_pool"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_liquidity_ledger"},()=>refreshBbook())
     .on("postgres_changes",{event:"*",schema:"public",table:"bb_execution_settings"},()=>refreshBbook())
-    .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_worker_config"},()=>refreshBbook())\n    .on("postgres_changes",{event:"*",schema:"public",table:"profiles"},()=>refreshOverviewKpis())\n    .on("postgres_changes",{event:"*",schema:"public",table:"trading_accounts"},()=>refreshOverviewKpis())\n    .on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>refreshOverviewKpis())\n    .on("postgres_changes",{event:"*",schema:"public",table:"kyc_submissions"},()=>refreshOverviewKpis())\n    .on("postgres_changes",{event:"*",schema:"public",table:"admin_audit_logs"},()=>refreshBbook());
+    .on("postgres_changes",{event:"*",schema:"public",table:"bb_bbook_worker_config"},()=>refreshBbook())
+    .on("postgres_changes",{event:"*",schema:"public",table:"profiles"},()=>refreshOverviewKpis())
+    .on("postgres_changes",{event:"*",schema:"public",table:"trading_accounts"},()=>refreshOverviewKpis())
+    .on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>refreshOverviewKpis())
+    .on("postgres_changes",{event:"*",schema:"public",table:"kyc_submissions"},()=>refreshOverviewKpis())
+    .on("postgres_changes",{event:"*",schema:"public",table:"admin_audit_logs"},()=>refreshBbook());
    bbookRealtimeChannel=channel;
    channel.subscribe(status=>{
      if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
@@ -362,7 +367,8 @@ function decorate(){
 const observer=new MutationObserver(()=>{
  if(!document.getElementById(ROOT_ID)){
   if(bbookRealtimeChannel){const c=window.__bbSupabaseClient;if(c?.removeChannel)c.removeChannel(bbookRealtimeChannel);bbookRealtimeChannel=null;}
-  if(bbookRefreshInterval){window.clearInterval(bbookRefreshInterval);bbookRefreshInterval=null;}\n  if(tickerRefreshInterval){window.clearInterval(tickerRefreshInterval);tickerRefreshInterval=null;}
+  if(bbookRefreshInterval){window.clearInterval(bbookRefreshInterval);bbookRefreshInterval=null;}
+  if(tickerRefreshInterval){window.clearInterval(tickerRefreshInterval);tickerRefreshInterval=null;}
   if(bbookRealtimeRetry){window.clearTimeout(bbookRealtimeRetry);bbookRealtimeRetry=null;}
  }
  if(document.getElementById("client-page")&&!document.getElementById(ROOT_ID))decorate();
