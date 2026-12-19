@@ -179,7 +179,7 @@ function chooseGroup(label){
 }
 function decorate(){
  const page=document.getElementById("client-page");
- if(!page||!document.getElementById("bb-admin-users-panel")||page.closest("#"+ROOT_ID))return;
+ if(!page||!document.getElementById("bb-admin-users-panel")||document.getElementById(ROOT_ID)||page.closest("#"+ROOT_ID))return;
  document.body.classList.add("bb-admin-active");
  addStyles();
  const original=Array.from(page.children);
