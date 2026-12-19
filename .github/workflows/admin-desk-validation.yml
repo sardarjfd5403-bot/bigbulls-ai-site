@@ -22,6 +22,7 @@ jobs:
           node --check admin-backoffice-shell.js
           node --check app-deposit-v1.js
           node --check admin-finance-queue.js
+          node --check admin-cashier-methods.js
           node --check admin-topup-cards.js
           node --check admin-cashier-actions.js
       - name: Admin Desk static integration checks
