@@ -32,20 +32,29 @@ for (const rpc of [
 ]) assert.ok(rpcSources.some((source) => source.includes(rpc)), "RPC not connected in admin code: " + rpc);
 
 
-assert.match(index, /admin-backoffice-shell\.js/);
+assert.doesNotMatch(index, /admin-backoffice-shell\.js/);
+assert.doesNotMatch(index, /admin-cashier-(?:methods|actions)\.js/);
+assert.doesNotMatch(index, /admin-topup-cards\.js/);
+const clientApp = read("app-deposit-v1.js");
+assert.doesNotMatch(clientApp, /Admin Panel/);
+assert.match(clientApp, /isAdminStandalone\(\)/);
+assert.match(clientApp, /location\.replace\("\/"\)/);
+const standalone = read("admin.html");
+assert.match(standalone, /__BB_ADMIN_STANDALONE__/);
+assert.match(standalone, /app-deposit-v1\.js/);
 assert.doesNotMatch(index, /admin-workspace-ui\.(?:js|css)/);
 assert.doesNotMatch(index, /admin-finance-queue\.js/);
-assert.match(index, /admin-topup-cards\.js/);
-assert.match(index, /admin-cashier-methods\.js/);
+assert.doesNotMatch(index, /admin-topup-cards\.js/);
+assert.doesNotMatch(index, /admin-cashier-methods\.js/);
 assert.ok(methods.includes("cashier_methods"), "Live cashier methods module missing");
-assert.match(index, /admin-cashier-actions\.js/);
+assert.doesNotMatch(index, /admin-cashier-actions\.js/);
 assert.ok(cashierActions.includes("hold.dataset.holdCashier=id"), "Cashier hold action is not wired to live wallet transactions");
 assert.ok(portal.includes("data-held=") && cashierActions.includes('card.dataset.held==="true"'), "Held transaction state is not preserved in the finance UI");
 const staticIds = [...index.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1]);
 assert.equal(new Set(staticIds).size, staticIds.length, "Duplicate static HTML IDs detected");
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.js")), false);
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.css")), false);
-assert.match(index, /admin-backoffice-shell\.js[^>]*><\/script>/);
+assert.doesNotMatch(index, /admin-backoffice-shell\.js/);
 for (const label of ["Overview","Client Operations","Finance & Treasury","KYC & Compliance","IB & Partners","Support Desk","Dealing & Execution","B-Book Dealing","Products & Licensing","Platform Controls","Growth & Social"]) {
   assert.ok(shell.includes('label:"' + label + '"'), "Missing admin module: " + label);
 }

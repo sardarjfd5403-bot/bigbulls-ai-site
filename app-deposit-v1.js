@@ -3,7 +3,8 @@
 const SUPABASE_URL="https://ztiiyulusburxjkpcfxu.supabase.co";
 const KEY="sb_publishable_5hDwqvbcUHeSJdXFHf9ugw_VPYGN4J_";
 let sb=null,modal,body,shell,user=null,sessionBootstrapComplete=false,activePage="dashboard",licenseActive=false,financialChannel=null,financialChannelUserId=null,adminAccessUserId=null,adminAccessPromise=null,adminServerVerified=false,calendarEvents=[],calendarRefreshTimer=null,financialRetryTimer=null;
-const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central","admin"];
+const pages=["seo","course-forex","course-smc","course-ict","course-vsa","dashboard","terminal","accounts","wallet","market-analysis","signals","learning","services","portfolio","orders","license","echo-system","downloads","profile","settings","support","verification","partner","economic-calendar","trading-central"];
+const isAdminStandalone=()=>/\/admin\.html$/i.test(location.pathname);
 // Publish the auth entry point immediately; it must not depend on Supabase loading.
 window.openAuthModal=window.openAuthModal||function(kind,event){
  if(event){event.preventDefault();event.stopPropagation();}
@@ -219,8 +220,8 @@ function hideApp(){
 }
 function isAdmin(){return adminServerVerified&&String(user?.email||"").trim().toLowerCase()==="sardarjfd5403@gmail.com";}
 function loadAdminEnhancements(){
- if(!isAdmin()||window.__bbAdminScriptsPromise)return window.__bbAdminScriptsPromise||Promise.resolve(false);
- const files=["admin-client-management.js?v=20261213-device-theme1","admin-backoffice-shell.js?v=20261213-device-theme1","admin-finance-queue.js?v=20261213-device-theme1","admin-deposit-methods.js?v=20261213-device-theme1","admin-topup-cards.js?v=20261213-device-theme1"];
+ if(!isAdmin()||!isAdminStandalone()||window.__bbAdminScriptsPromise)return window.__bbAdminScriptsPromise||Promise.resolve(false);
+ const files=["admin-client-management.js?v=20261219-standalone1","admin-cashier-methods.js?v=20261219-standalone1","admin-cashier-actions.js?v=20261219-standalone1","admin-finance-queue.js?v=20261219-standalone1","admin-deposit-methods.js?v=20261219-standalone1","admin-topup-cards.js?v=20261219-standalone1","admin-backoffice-shell.js?v=20261219-standalone1"];
  window.__bbAdminScriptsPromise=files.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{const script=document.createElement("script");script.src=src;script.async=false;script.onload=resolve;script.onerror=()=>reject(new Error("Admin module failed to load: "+src));document.body.appendChild(script);})),Promise.resolve()).then(()=>true).catch(error=>{window.__bbAdminScriptsPromise=null;console.error("Owner admin modules could not be loaded:",error);return false;});
  return window.__bbAdminScriptsPromise;
 }
@@ -318,11 +319,12 @@ async function showApp(page,options={}){
  if(ownerEmail){try{const gate=await sb.rpc("is_bigbulls_admin");adminServerVerified=!gate.error&&gate.data===true;}catch(error){console.warn("Owner authorization could not be verified:",error);adminServerVerified=false;}}
  const primaryOwner=isAdmin();
  adminAccessUserId=user.id;window.__bbAdminAccess=primaryOwner;adminAccessPromise=Promise.resolve(primaryOwner);
- if(primaryOwner)void loadAdminEnhancements();
+ if(primaryOwner&&isAdminStandalone())void loadAdminEnhancements();
  // AI analysis pages require an authenticated client with the latest KYC submission approved.
- let requested=pages.includes(page)?page:"accounts";
+ const standaloneAdmin=isAdminStandalone();
+ if(standaloneAdmin&&!primaryOwner){location.replace("/");return;}
+ let requested=standaloneAdmin?"admin":(pages.includes(page)&&page!=="admin"&&page!=="seo"?page:"accounts");
  if(requested==="dashboard")requested="accounts";
- // The primary owner remains in the normal Client Area and opens Admin Panel explicitly from the owner-only navigation.
  const kycProtectedPages=["echo-system","market-analysis","signals","trading-central"];
  if(kycProtectedPages.includes(requested)&&!isAdmin()){
   const {data:kyc,error:kycError}=await sb.from("kyc_submissions").select("status").eq("user_id",user.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
@@ -343,9 +345,10 @@ async function showApp(page,options={}){
  activePage=requested;
  startFinancialRealtime();
  if(activePage==="accounts")window.bbAccountMode="real";
- if((activePage==="admin"||activePage==="seo")&&!isAdmin())activePage="accounts";
- saveClientPage(user.id,activePage);
- const currentHashPage=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1];if(options.replaceHistory||!history.state?.bbClientPage||currentHashPage!==activePage){const routeUrl=new URL(location.href);routeUrl.hash="client/"+activePage;history.replaceState({...history.state,bbClientPage:activePage},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);}
+ if(!standaloneAdmin&&(activePage==="admin"||activePage==="seo"))activePage="accounts";
+ if(!standaloneAdmin)saveClientPage(user.id,activePage);
+ if(standaloneAdmin){history.replaceState({bbAdminDesk:true},"",location.pathname+location.search);}
+ else{const currentHashPage=(location.hash.match(/^#client\/([a-z0-9-]+)$/i)||[])[1];if(options.replaceHistory||!history.state?.bbClientPage||currentHashPage!==activePage){const routeUrl=new URL(location.href);routeUrl.hash="client/"+activePage;history.replaceState({...history.state,bbClientPage:activePage},"",routeUrl.pathname+routeUrl.search+routeUrl.hash);}}
 
  shell.hidden=false;
  document.body.classList.add("app-mode");
@@ -426,6 +429,12 @@ function ensureInstitutionalClientStyles(enabled){
  }else if(!enabled&&link){link.remove();}
 }
 function renderInstitutionalClientPortal(name){
+ if(isAdminStandalone()){
+  ensureInstitutionalClientStyles(false);
+  document.body.classList.remove("bb-v3-active");
+  shell.innerHTML='<div class="terminal bb-admin-standalone"><div class="terminal-layout"><main class="terminal-main"><div class="terminal-page-head"><div><small>BIGBULLS GLOBAL MARKET / PRIVATE ADMINISTRATION</small><h2>Super Admin Desk</h2></div><span class="terminal-session"><i></i> Server-verified admin session</span></div><div id="client-page">'+pageContent("admin",name)+'</div></main></div></div>';
+  return;
+ }
  document.body.classList.add("bb-v3-active");
  ensureInstitutionalClientStyles(true);
  const groups=[
@@ -435,7 +444,7 @@ function renderInstitutionalClientPortal(name){
   {label:"NETWORK & ECOSYSTEM",items:[["partner","IB Partner Portal","♧"],["trading-central","Trading Central","◇"],["services","Client Services","?"],["support","Support Hub","↗"]]},
   {label:"PROFILE & SECURITY",items:[["profile","My Profile","◉"],["verification","KYC Verification","✓"],["settings","Security & Settings","⚙"],["downloads","My Downloads","↓"]]}
  ];
- if(isAdmin())groups.push({label:"ADMINISTRATION",items:[["admin","Admin Panel","⚙"]]});
+
  const subtitles={
   accounts:"Manage Real and Demo accounts, balances and live equity",
   terminal:"Open your authenticated BIGBULLS trading terminal",
@@ -470,7 +479,7 @@ function renderInstitutionalClientPortal(name){
   '<div class="main-wrapper"><header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-btn" data-sidebar-toggle aria-label="Open navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><div style="min-width:0"><div id="topbar-title" class="page-heading">'+pageTitle+'</div><div id="topbar-sub" class="page-sub">'+pageSub+'</div></div></div>'+
    '<div class="topbar-right"><span class="portal-topbar-status" id="bb-realtime-indicator" data-state="connecting"><i></i><span>Connecting live updates…</span></span><div class="equity-chip"><small>WALLET BALANCE</small><b id="header-wallet-balance">Loading…</b></div><button type="button" class="search-trigger" data-page="terminal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="hide-sm">Open Terminal</span></button>'+
    '<div class="header-pop-wrap"><button type="button" class="icon-btn" data-notification-toggle aria-expanded="false" aria-label="Notifications"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="notif-dot"></span></button><div class="header-popover" id="client-notification-panel" hidden><b>Notification Centre</b><p>Loading notifications…</p></div></div>'+
-   '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden>'+(isAdmin()?'<button type="button" data-page="admin">Admin Panel</button>':'')+'<button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
+   '<div class="header-pop-wrap"><button type="button" class="profile-trigger" data-profile-toggle aria-expanded="false"><span class="profile-avatar">'+initial+'</span><span><b>'+esc(name)+'</b><small>Client account ▾</small></span></button><div class="header-popover profile-menu" id="client-profile-menu" hidden><button type="button" data-page="profile">Profile details</button><button type="button" data-page="verification">KYC verification</button><button type="button" data-page="settings">Security & settings</button><button type="button" data-action="logout">Sign out</button></div></div></div></header>'+
    '<main class="content-container"><div id="client-page">'+pageContent(activePage,name)+'</div></main>'+
   '</div></div>';
  const root=document.getElementById("bb-institutional-portal");
@@ -502,7 +511,7 @@ function renderApp(){
  {id:"economic",label:"Economic",icon:"▤",items:[["economic-calendar","News & Economic Calendar","Economic releases and event schedule"]]},
  {id:"ib-partner",label:"IB Partner",icon:"♧",items:[["partner","IB Partner Dashboard","Partner overview and referrals"]]}
  ];
- if(isAdmin())groups.push({id:"admin",label:"Admin",icon:"⚙",items:[["admin","Admin Panel","Platform administration"],["seo","SEO & Growth AI","Private website growth control"]]});
+
  const active=activePage==="profile"||activePage==="verification"||activePage==="settings"||activePage==="downloads"?"profile":activePage==="accounts"||activePage==="wallet"||activePage==="services"?"accounts":activePage==="terminal"||activePage==="portfolio"||activePage==="signals"||activePage==="market-analysis"||activePage==="trading-central"||activePage==="orders"?"trading":activePage==="economic-calendar"?"economic":activePage==="partner"?"ib-partner":activePage==="admin"||activePage==="seo"?"admin":"";
  const link=([page,label,desc])=>'<button type="button" class="sidebar-sub-link '+(activePage===page?"active":"")+'" data-page="'+page+'"><b>'+label+'</b><small>'+desc+'</small></button>';
  const sidebar='<aside class="client-sidebar" aria-label="Client navigation"><div class="sidebar-user"><span class="sidebar-avatar">'+esc((name||"C").slice(0,1).toUpperCase())+'</span><span><b>'+esc(name)+'</b><small>PERSONAL AREA</small></span></div><nav class="client-nav sidebar-nav" aria-label="Main menu"><button type="button" class="sidebar-main-link '+(activePage==="dashboard"?"active":"")+'" data-page="dashboard"><span>⌂</span><b>Home Dashboard</b></button>'+groups.map(g=>'<section class="sidebar-group '+(active===g.id?"is-active":"")+'"><button type="button" class="sidebar-main-link '+(active===g.id?"active":"")+'" data-menu-toggle="'+g.id+'" aria-expanded="'+(active===g.id||(g.id==="admin"&&isAdmin()))+'"><span>'+g.icon+'</span><b>'+g.label+'</b><i>⌄</i></button><div class="sidebar-submenu" data-menu-dropdown="'+g.id+'" '+(active===g.id||(g.id==="admin"&&isAdmin())?'':'hidden')+'>'+(g.columns?g.columns.map(c=>'<div class="sidebar-subgroup"><h4>'+c.title+'</h4>'+c.items.map(link).join("")+'</div>').join(""):g.items.map(link).join(""))+'</div></section>').join("")+'</nav><button class="sidebar-logout" type="button" data-action="logout">↗ &nbsp; Sign out</button></aside>';

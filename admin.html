@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,nofollow">
+<title>BIGBULLS Super Admin Desk</title>
+<link rel="icon" type="image/svg+xml" href="icons/bigbulls-192.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="v3-public.css?v=20261219-admin-standalone1">
+<link rel="stylesheet" href="v3-portal.css?v=20261219-admin-standalone1">
+<link rel="stylesheet" href="client-app-shell.css?v=20261219-admin-standalone1">
+<style>
+html,body{margin:0;min-height:100%;background:#f5f8fc;font-family:Inter,system-ui,sans-serif}
+#admin-entry{min-height:100vh;display:grid;place-items:center;padding:24px}
+.bb-admin-entry-card{width:min(480px,100%);padding:32px;border:1px solid #dce7f6;border-radius:20px;background:#fff;box-shadow:0 18px 50px rgba(16,43,82,.08);text-align:center}
+.bb-admin-entry-card img{width:54px;height:54px;object-fit:contain}
+.bb-admin-entry-card h1{margin:16px 0 8px;color:#102b52;font-size:23px}
+.bb-admin-entry-card p{color:#64748b;line-height:1.65;font-size:13px}
+.bb-admin-entry-card button{border:0;border-radius:10px;background:#0066ff;color:#fff;padding:12px 22px;font-weight:800;cursor:pointer}
+#app-shell[hidden]{display:none!important}
+#portal-modal:not(.show){display:none!important}
+</style>
+<script>
+window.__BB_ADMIN_STANDALONE__=true;
+(function(){try{if(localStorage.getItem("sb-ztiiyulusburxjkpcfxu-auth-token"))document.documentElement.classList.add("bb-admin-auth-pending");}catch(_){} })();
+</script>
+</head>
+<body>
+<main id="admin-entry">
+ <section class="bb-admin-entry-card">
+  <img src="icons/bigbulls-192.svg" alt="BIGBULLS">
+  <h1>BIGBULLS Super Admin Desk</h1>
+  <p>Private administration workspace. Sign in with an authorized administrator account. Access is verified by the BIGBULLS server before the desk is loaded.</p>
+  <button type="button" onclick="return typeof window.openAuthModal==='function'?window.openAuthModal('login',event):false">Administrator sign in</button>
+ </section>
+</main>
+<div id="app-shell" class="app-shell" hidden></div>
+<div class="modal-backdrop" id="portal-modal" aria-hidden="true">
+ <section class="modal" role="dialog" aria-modal="true">
+  <button class="close portal-close" aria-label="Close">×</button>
+  <div id="portal-body"></div>
+ </section>
+</div>
+<script src="runtime-guard.js?v=20261219-admin-standalone1"></script>
+<script src="bb-auth-network.js?v=20261219-admin-standalone1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+<script src="app-deposit-v1.js?v=20261219-admin-standalone1" defer></script>
+<script src="v3-portal.js?v=20261219-admin-standalone1" defer></script>
+</body>
+</html>
