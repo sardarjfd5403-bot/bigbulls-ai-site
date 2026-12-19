@@ -3,7 +3,7 @@ const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 function enhance(){
  const host=document.querySelector("#admin-transactions");if(!host)return;
  host.querySelectorAll(".admin-transaction").forEach(card=>{
-  if(card.dataset.cashierEnhanced==="1")return;card.dataset.cashierEnhanced="1";
+  if(card.dataset.cashierEnhanced==="1"||card.dataset.held==="true")return;card.dataset.cashierEnhanced="1";
   const proof=card.querySelector('a[href*="token="],a[href*="sign"]');
   if(proof&&/\.(png|jpe?g|webp)(\?|$)/i.test(proof.href)){const img=document.createElement("img");img.src=proof.href;img.alt="Payment receipt preview";img.loading="lazy";img.style.cssText="display:block;max-width:190px;max-height:150px;object-fit:contain;margin:8px 0;border:1px solid #dbeafe;border-radius:10px";proof.before(img);}
   const id=card.querySelector("[data-review],[data-complete-withdrawal]")?.dataset.review||card.querySelector("[data-review]")?.dataset.review||card.querySelector("[data-complete-withdrawal]")?.dataset.completeWithdrawal;
