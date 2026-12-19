@@ -54,6 +54,7 @@ assert.match(edge, /x-bbook-secret/);
 assert.match(edge, /BBOOK_RISK_WORKER_MANUAL_RUN/);
 assert.match(portal, /bb-commission-export/);
 assert.ok(portal.includes("createSignedUrl"), "KYC private-document signed URL workflow missing");
+assert.ok(portal.includes("bb-kyc-doc-modal") && portal.includes("data-kyc-doc-view"), "KYC document preview modal missing");
 assert.ok(portal.includes("postgres_changes"), "Existing admin Realtime subscriptions missing");
 assert.ok(shell.includes("functions.invoke(\"market-data\""), "Live BiQuote ticker is not connected");
 assert.ok(shell.includes("body.bb-admin-active .client-sidebar"), "Legacy portal sidebar is not unmounted for admins");
