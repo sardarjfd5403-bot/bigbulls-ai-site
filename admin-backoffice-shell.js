@@ -244,10 +244,11 @@ function decorate(){
      const root=bbookPane.closest("#"+ROOT_ID);
      const engineStatus=root?.querySelector("[data-bb-bbook-engine-status]");
      const poolStatus=root?.querySelector("[data-bb-bbook-pool-status]");
-     if(engineStatus)engineStatus.textContent=cfg.enabled?"ENABLED":"LOCKED";
+     if(engineStatus)engineStatus.textContent=execution.global_halt?"GLOBAL HALT":(cfg.enabled?"ENABLED":"LOCKED");
      const haltForm=bbookPane.querySelector("[data-bb-bbook-halt-form]"),haltStatus=bbookPane.querySelector("[data-bb-bbook-halt-status]");if(haltForm){haltForm.elements.enabled.checked=execution.global_halt===true;if(haltStatus)haltStatus.textContent=execution.global_halt?"GLOBAL HALT ACTIVE · "+(execution.halt_reason||"No reason recorded"):"Global execution is not halted.";}
-     const workerButton=bbookPane.querySelector("[data-bb-bbook-worker-toggle]"),workerNote=bbookPane.querySelector("[data-bb-bbook-worker-note]");
+     const workerButton=bbookPane.querySelector("[data-bb-bbook-worker-toggle]"),workerNote=bbookPane.querySelector("[data-bb-bbook-worker-note]"),runButton=bbookPane.querySelector("[data-bb-bbook-worker-run]");
      if(workerButton)workerButton.textContent=worker.enabled?"Pause risk worker":"Resume risk worker";
+     if(runButton){runButton.disabled=worker.enabled!==true;runButton.title=worker.enabled?"Run the live server-side margin and stop-out scan now":"Resume the risk worker before requesting a manual scan";}
      if(workerNote)workerNote.textContent="Server-side risk monitoring runs every minute, independently of an open client terminal. Last run: "+(worker.last_run_at?new Date(worker.last_run_at).toLocaleString():"Waiting for first run")+(worker.last_error?" · Last error: "+worker.last_error:"")+". Price references are indicative; no external liquidity provider is used.";
      if(poolStatus)poolStatus.textContent=bbookMoney(capital);
      await refreshAdminTicker();
