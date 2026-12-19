@@ -51,7 +51,7 @@ function addStyles(){
 
  #${ROOT_ID} .bb-admin-top{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px;background:#fff;border:1px solid var(--bb-line);border-radius:18px;box-shadow:0 8px 26px #162b4808;margin-bottom:16px}
  #${ROOT_ID} .bb-admin-brand{display:flex;align-items:center;gap:12px;min-width:220px}
- #${ROOT_ID} .bb-admin-mark{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:#111e33;color:#fff;font-size:23px;font-weight:900;letter-spacing:-2px}
+ #${ROOT_ID} .bb-admin-mark{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:#fff;color:#1890ff;padding:6px;box-shadow:0 5px 16px #001a3a30}
  #${ROOT_ID} .bb-admin-brand strong{display:block;font-size:14px;letter-spacing:.11em}
  #${ROOT_ID} .bb-admin-brand small{display:block;color:var(--bb-muted);font-size:10px;letter-spacing:.15em;text-transform:uppercase}
  #${ROOT_ID} .bb-admin-subtitle{color:var(--bb-muted);font-size:12px;margin-top:3px}
@@ -93,7 +93,7 @@ function addStyles(){
  #${ROOT_ID} .bb-admin-live{padding:12px;border:1px solid #31435e;border-radius:12px;margin:0 3px 16px;background:#1a2b45}
  #${ROOT_ID} .bb-admin-live b{display:block;color:#fff;font-size:12px}
  #${ROOT_ID} .bb-admin-live small{display:block;color:#9fb1c9;font-size:10px;margin-top:4px}
- #${ROOT_ID} .bb-admin-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#e0a63a;margin-right:6px}
+ #${ROOT_ID} .bb-admin-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#1890ff;margin-right:6px}
  #${ROOT_ID} .bb-admin-nav-label{font-size:9px;letter-spacing:.15em;color:#8498b3;padding:8px 10px;text-transform:uppercase}
  #${ROOT_ID} .bb-admin-nav{display:grid;gap:4px}
  #${ROOT_ID} .bb-admin-nav button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;border:0;border-radius:10px;padding:10px;color:#b8c7da;background:transparent;font:600 12px/1.4 Inter,system-ui,sans-serif;cursor:pointer}
@@ -181,7 +181,7 @@ function decorate(){
  const original=Array.from(page.children);
  const root=document.createElement("section");root.id=ROOT_ID;
  const top=document.createElement("header");top.className="bb-admin-top";
- top.innerHTML='<div class="bb-admin-brand"><span class="bb-admin-mark" aria-label="BIGBULLS"><svg viewBox="0 0 1536 1536" role="img" aria-label="BIGBULLS dual-T logo"><g fill="currentColor"><path d="M365 452 264 551 256 566v17l8 14 234 230v2l-238 233-6 6-4 13 2 15 6 11 96 96 11 6 13 3 19-3 12-7 239-233h2l237 234 10 6 13 3 17-2 14-7 95-95 8-18-1-16-6-11L418 452l-11-6-8-2h-15l-8 2Z"/><path d="m602 234-95 91-6 15v11l9 19 611 611 16 8 16 1 8-2 14-8 100-97 8-13v-17l-10-15-133-127-131-129 214-213 6-9 3-9v-13l-7-16-90-88-11-6-12-3-18 2-15 8-208 205h-3L661 235l-13-7-12-3-20 2Z"/></g></svg></span><div><strong>BIGBULLS GLOBAL</strong><small>Back-Office</small><div class="bb-admin-subtitle">Super Admin Desk · Secure Operations</div></div></div><div class="bb-admin-statuses"><div class="bb-admin-status"><small>B-Book Engine</small><b data-bb-bbook-engine-status>Checking…</b></div><div class="bb-admin-status"><small>Master Liquidity Pool</small><b data-bb-bbook-pool-status>Loading…</b></div><button class="bb-admin-notice" type="button" data-bb-admin-notice>Notice</button><div class="bb-admin-status"><small>Session</small><b>Admin verified</b></div></div><div class="bb-admin-ticker" data-bb-admin-ticker aria-live="polite"><span>LIVE MARKET DATA</span><b>Connecting to live quotes…</b></div>';
+ top.innerHTML='<div class="bb-admin-brand"><span class="bb-admin-mark" aria-label="BIGBULLS dual-T logo"><svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img"><g transform="rotate(45 50 50)"><rect x="14" y="54" width="72" height="16" rx="5" fill="#1890FF"/><rect x="42" y="64" width="16" height="24" rx="5" fill="#1890FF"/><rect x="14" y="30" width="72" height="16" rx="5" fill="#1890FF"/><rect x="42" y="12" width="16" height="24" rx="5" fill="#1890FF"/></g></svg></span><div><strong>BIGBULLS GLOBAL</strong><small>Back-Office</small><div class="bb-admin-subtitle">Super Admin Desk · Secure Operations</div></div></div><div class="bb-admin-statuses"><div class="bb-admin-status"><small>B-Book Engine</small><b data-bb-bbook-engine-status>Checking…</b></div><div class="bb-admin-status"><small>Master Liquidity Pool</small><b data-bb-bbook-pool-status>Loading…</b></div><button class="bb-admin-notice" type="button" data-bb-admin-notice>Notice</button><div class="bb-admin-status"><small>Session</small><b>Admin verified</b></div></div><div class="bb-admin-ticker" data-bb-admin-ticker aria-live="polite"><span>LIVE MARKET DATA</span><b>Connecting to live quotes…</b></div>';
  const frame=document.createElement("div");frame.className="bb-admin-frame";
  const side=document.createElement("aside");side.className="bb-admin-sidebar";
  side.innerHTML='<div class="bb-admin-live"><b>SUPER ADMIN DESK</b><small><i></i> AUTHENTICATED WORKSPACE</small></div><div class="bb-admin-nav-label">Operations &amp; Compliance</div><nav class="bb-admin-nav" aria-label="Admin sections"></nav><div class="bb-admin-foot"><b>PLATFORM HEALTH</b>BiQuote live market feed · status shown in ticker strip<br>Manual payout processing · audited through Finance & Treasury</div>';
