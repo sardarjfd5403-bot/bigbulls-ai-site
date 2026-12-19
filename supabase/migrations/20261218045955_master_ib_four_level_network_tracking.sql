@@ -42,7 +42,7 @@ begin
   select partner_user_id,p_event_type,p_source_id from uplines
   on conflict(partner_user_id,event_type,source_id) do nothing;
 end;
-$function$
+$function$;
 
 
 revoke all on function private.emit_partner_network_event(uuid,text,uuid) from public,anon,authenticated;
@@ -80,7 +80,7 @@ begin
   perform private.emit_partner_network_event(v_subject,v_type,v_source);
   return new;
 end;
-$function$
+$function$;
 
 
 revoke all on function private.capture_partner_network_event() from public,anon,authenticated;
@@ -306,7 +306,7 @@ begin
     'clients',coalesce(v_clients,'[]'::jsonb)
   );
 end;
-$function$
+$function$;
 
 
 revoke all on function private.partner_network_snapshot(uuid) from public,anon,authenticated;
@@ -393,7 +393,7 @@ begin
   ) into v_result;
   return v_result;
 end;
-$function$
+$function$;
 
 
 revoke all on function public.partner_dashboard_snapshot() from public,anon;
@@ -452,7 +452,7 @@ begin
    where id=v_target.id;
   return jsonb_build_object('success',true,'message','Sub-IB activated','level',v_master_depth+1);
 end;
-$function$
+$function$;
 
 
 revoke all on function public.partner_promote_sub_ib(uuid) from public,anon;
@@ -489,7 +489,7 @@ begin
   end if;
   update public.partner_applications set ib_role=p_ib_role where id=v_partner.id;
 end;
-$function$
+$function$;
 
 
 revoke all on function public.admin_set_partner_ib_role(uuid,text) from public,anon;
