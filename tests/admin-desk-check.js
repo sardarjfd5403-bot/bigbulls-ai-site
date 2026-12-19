@@ -57,6 +57,8 @@ assert.ok(portal.includes("createSignedUrl"), "KYC private-document signed URL w
 assert.ok(portal.includes("bb-kyc-doc-modal") && portal.includes("data-kyc-doc-view"), "KYC document preview modal missing");
 assert.ok(portal.includes("postgres_changes"), "Existing admin Realtime subscriptions missing");
 assert.ok(shell.includes("functions.invoke(\"market-data\""), "Live BiQuote ticker is not connected");
+assert.ok(shell.includes('viewBox="0 0 100 100"'), "Approved dual-T SVG logo missing");
+assert.ok(!shell.includes("#e0a63a"), "Legacy yellow accent leaked into the admin UI");
 assert.ok(shell.includes("body.bb-admin-active .client-sidebar"), "Legacy portal sidebar is not unmounted for admins");
 assert.ok(shell.includes("body.bb-admin-active .terminal-head.bb-v3-head"), "Legacy portal header is not unmounted for admins");
 for (const source of [shell, finance, cashierActions, topups]) {
