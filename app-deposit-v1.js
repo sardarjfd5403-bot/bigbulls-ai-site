@@ -1095,19 +1095,15 @@ if(activePage==="admin"&&isAdmin()){
   if(commissionBox){
    const commissionLoadError=commissionRowsError||commissionProfilesResult.error||commissionAccountsResult.error;
    commissionBox.innerHTML=commissionLoadError?'<div class="notice error">'+esc(commissionLoadError.message)+'</div>':(commissionRows||[]).map(x=>{
-    const partner=commissionProfileMap.get(x.partner_user_id)||{};
-    const client=commissionProfileMap.get(x.referred_user_id)||{};
-    const account=commissionAccountMap.get(x.account_id)||{};
-    const partnerName=partner.full_name||"Registered IB Partner";
-    const clientName=client.full_name||"Client profile unavailable";
-    const accountNumber=account.account_number?'#'+String(account.account_number):x.masked_account||"Trading account not linked";
-    const source=String(x.entry_source||"").toLowerCase();
-    const origin=source.includes("bbook")?"B-Book execution": "Manual commission entry";
-    const status=String(x.status||"pending").toLowerCase();
-    const reviewable=["pending","approved"].includes(status);
+    const partner=commissionProfileMap.get(x.partner_user_id)||{},client=commissionProfileMap.get(x.referred_user_id)||{},account=commissionAccountMap.get(x.account_id)||{};
+    const status=String(x.status||"pending").toLowerCase(),reviewable=["pending","approved"].includes(status);
+    const partnerName=partner.full_name||"Registered IB Partner",clientName=client.full_name||"Client profile unavailable";
+    const accountNumber=account.account_number?"#"+String(account.account_number):x.masked_account||"Trading account not linked";
+    const origin=String(x.entry_source||"").toLowerCase().includes("bbook")?"B-Book execution":"Manual commission entry";
     const statusClass=status==="credited"||status==="paid"?"success":status==="rejected"?"danger":status==="pending"?"pending":"neutral";
-    return '<article class="bb-commission-card">'+
-     '<div class="bb-commission-card-head"><div class="bb-commission-partner"><span class="bb-commission-kicker">PARTNER COMMISSION</span><h4>'+esc(partnerName)+'</h4><p>'+esc(partner.email||"IB Partner")+'</p></div><div class="bb-commission-value"><small>COMMISSION</small><strong>
+    return '<article class="bb-commission-card"><div class="bb-commission-card-head"><div class="bb-commission-partner"><span class="bb-commission-kicker">PARTNER COMMISSION</span><h4>'+esc(partnerName)+'</h4><p>'+esc(partner.email||"IB Partner")+'</p></div><div class="bb-commission-value"><small>COMMISSION</small><strong>$'+Number(x.commission_usd||0).toFixed(2)+'</strong></div></div><div class="bb-commission-client"><div><small>REFERRED CLIENT</small><b>'+esc(clientName)+'</b><span>'+esc(client.email||"Client details unavailable")+'</span></div><div><small>TRADING ACCOUNT</small><b>'+esc(accountNumber)+'</b><span>'+esc([account.account_mode,account.account_type].filter(Boolean).join(" · ")||"Account")+'</span></div></div><div class="bb-commission-details"><div><small>INSTRUMENT</small><b>'+esc(x.symbol||"—")+'</b></div><div><small>VOLUME</small><b>'+Number(x.verified_lots||0).toFixed(2)+' lots</b></div><div><small>IB TIER</small><b>'+esc(x.tier||"—")+'</b></div><div><small>SOURCE</small><b>'+esc(origin)+'</b></div></div><div class="bb-commission-footer"><span class="bb-commission-status '+statusClass+'">'+esc(status.replace(/_/g," ").toUpperCase())+'</span><span>'+esc(x.created_at?new Date(x.created_at).toLocaleString():"")+'</span></div>'+(x.admin_note?'<p class="bb-commission-note">'+esc(x.admin_note)+'</p>':"")+(reviewable?'<div class="bb-commission-actions">'+(status==="pending"?'<button type="button" data-commission-status="'+esc(x.id)+'" data-status="approved">Approve commission</button>':'<button type="button" data-commission-status="'+esc(x.id)+'" data-status="paid">Mark as paid</button>')+'<button type="button" class="bb-commission-reject" data-commission-status="'+esc(x.id)+'" data-status="rejected">Reject</button></div>':"")+(x.paid_at?'<small class="bb-commission-paid">Paid '+esc(new Date(x.paid_at).toLocaleString())+'</small>':"")+'</article>';
+   }).join("")||'<div class="bb-commission-empty">No commission records available.</div>';
+  }
   const ibRatesBox=document.getElementById("admin-ib-rates");
   if(ibRatesBox){
    if(ibRatesResult.error)ibRatesBox.innerHTML='<div class="notice error">'+esc(ibRatesResult.error.message)+'</div>';
