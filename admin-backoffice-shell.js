@@ -304,7 +304,6 @@ function decorate(){
     .on("postgres_changes",{event:"*",schema:"public",table:"trading_accounts"},()=>refreshOverviewKpis())
     .on("postgres_changes",{event:"*",schema:"public",table:"wallet_transactions"},()=>refreshOverviewKpis())
     .on("postgres_changes",{event:"*",schema:"public",table:"kyc_submissions"},()=>refreshOverviewKpis())
-    .on("postgres_changes",{event:"*",schema:"public",table:"admin_audit_logs"},()=>refreshBbook());
    bbookRealtimeChannel=channel;
    channel.subscribe(status=>{
      if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
