@@ -54,40 +54,20 @@ document.addEventListener("click",e=>{
  if(t.closest('[data-bb-tab="finance"]'))setTimeout(refresh,120);
  if(t.closest("[data-bb-finance-refresh]")){e.preventDefault();refresh();}
  const copy=t.closest("[data-copy-payout]");
- if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){const host=$("#admin-transactions");if(host)host.innerHTML=note("Payout address is unavailable.",true);return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>{copy.textContent="Copy unavailable";});});}
+ if(copy){e.preventDefault();const id=copy.dataset.copyPayout;client=window.__bbSupabaseClient||client;if(!client)return;client.from("wallet_transactions").select("destination_address").eq("id",id).maybeSingle().then(({data,error})=>{if(error||!data?.destination_address){alert("Payout address is unavailable.");return;}navigator.clipboard?.writeText(data.destination_address).then(()=>{copy.textContent="Address copied";}).catch(()=>alert("Copy unavailable on this device."));});}
 });
-document.addEventListener("click",e=>{
+document.addEventListener("click",async e=>{
  const target=e.target instanceof Element?e.target:null;if(!target)return;
  const review=target.closest("[data-review]"),complete=target.closest("[data-complete-withdrawal]"),button=review||complete;
- if(!button||button.disabled)return;
- e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
+ if(!button||button.disabled)return;e.preventDefault();client=window.__bbSupabaseClient||client;if(!client)return;
  const id=String(review?review.dataset.review:complete.dataset.completeWithdrawal||"");if(!id)return;
- const card=button.closest(".admin-transaction")||button.closest("article")||button.parentElement;
- if(!card||card.querySelector(".bb-finance-action-form"))return;
- const status=review?String(review.dataset.status||""):"";
- if(review&&!["approved","rejected"].includes(status))return;
- const form=document.createElement("form");form.className="bb-finance-action-form";
- form.style.cssText="display:grid;gap:9px;margin:12px 0;padding:12px;border:1px solid #cfe0f7;border-radius:10px;background:#f7faff";
- form.innerHTML=review
-  ?'<label>Admin note '+(status==="rejected"?"(required)":"(optional)")+'<textarea name="note" rows="3" maxlength="1000" '+(status==="rejected"?'required minlength="4"':"")+' placeholder="'+(status==="rejected"?"Enter the rejection reason":"Add an optional review note")+'"></textarea></label>'
-  :'<label>Confirmed payout TXID / payment reference<input name="reference" minlength="5" maxlength="180" required placeholder="Enter the confirmed payment reference"></label>';
- form.insertAdjacentHTML("beforeend",'<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="portal-primary">Confirm action</button><button type="button" data-cancel class="portal-secondary">Cancel</button></div><p data-action-status class="notice" aria-live="polite"></p>');
- card.appendChild(form);
- form.querySelector("[data-cancel]").addEventListener("click",()=>form.remove());
- form.addEventListener("submit",async ev=>{
-  ev.preventDefault();const submit=form.querySelector('button[type="submit"]'),statusNode=form.querySelector("[data-action-status]");
-  const noteText=String(form.elements.note?.value||"").trim(),payoutReference=String(form.elements.reference?.value||"").trim();
-  if(review&&status==="rejected"&&noteText.length<4){statusNode.textContent="Enter a rejection reason of at least 4 characters.";return;}
-  if(!review&&payoutReference.length<5){statusNode.textContent="Enter a payout reference of at least 5 characters.";return;}
-  button.disabled=true;submit.disabled=true;statusNode.textContent="Verifying administrator session and submitting…";
-  try{
-   const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");
-   const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");
-   const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference});
-   if(result.error)throw result.error;
-   form.remove();const host=$("#admin-transactions");if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);await refresh();
-  }catch(err){statusNode.textContent="Finance action failed: "+(err?.message||"Unknown error");submit.disabled=false;button.disabled=false;}
- });
+ let status=null,noteText="",payoutReference="";
+ if(review){status=String(review.dataset.status||"");if(!["approved","rejected"].includes(status))return;const answer=prompt(status==="rejected"?"Required rejection reason (minimum 4 characters):":"Admin note (optional):","");if(answer===null)return;noteText=String(answer);if(status==="rejected"&&noteText.trim().length<4){alert("Please enter a clear rejection reason of at least 4 characters.");return;}}
+ else{const answer=prompt("Enter the confirmed payout TXID / payment reference (minimum 5 characters):","");if(answer===null)return;payoutReference=String(answer);if(payoutReference.trim().length<5){alert("A payout reference of at least 5 characters is required.");return;}}
+ button.disabled=true;
+ try{const auth=await client.auth.getUser();if(auth.error||!auth.data.user)throw new Error("Your admin session has expired. Sign in again.");const role=await client.rpc("is_bigbulls_admin");if(role.error)throw role.error;if(role.data!==true)throw new Error("Administrator permission required.");const result=review?(status==="approved"?await client.rpc("admin_approve_cashier_tx",{p_transaction_id:id,p_note:noteText.trim()||null}):await client.rpc("admin_reject_cashier_tx",{p_transaction_id:id,p_reason:noteText.trim()})):await client.rpc("admin_complete_withdrawal",{p_transaction_id:id,p_payout_reference:payoutReference.trim()});if(result.error)throw result.error;const host=$("#admin-transactions");if(host)host.innerHTML=note(review?(status==="approved"?"Wallet request approved / withdrawal reserved.":"Wallet request rejected and audited."):"Withdrawal payout marked completed and reconciled.",false);await refresh();}
+ catch(err){const host=$("#admin-transactions");if(host)host.innerHTML=note("Finance action failed: "+(err?.message||"Unknown error"),true)+'<button type="button" data-bb-finance-refresh>Retry finance queue</button>';}
+ finally{button.disabled=false;}
 });
 document.addEventListener("DOMContentLoaded",()=>{start();setTimeout(refresh,700);});
 const observer=new MutationObserver(()=>{if(window.__bbSupabaseClient){start();if($("#admin-transactions")&&!lastAdmin)refresh();}});
