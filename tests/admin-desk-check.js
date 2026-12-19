@@ -54,7 +54,7 @@ const staticIds = [...index.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1])
 assert.equal(new Set(staticIds).size, staticIds.length, "Duplicate static HTML IDs detected");
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.js")), false);
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.css")), false);
-assert.match(index, /admin-backoffice-shell\.js[^>]*><\/script>/);
+assert.doesNotMatch(index, /admin-backoffice-shell\.js/);
 for (const label of ["Overview","Client Operations","Finance & Treasury","KYC & Compliance","IB & Partners","Support Desk","Dealing & Execution","B-Book Dealing","Products & Licensing","Platform Controls","Growth & Social"]) {
   assert.ok(shell.includes('label:"' + label + '"'), "Missing admin module: " + label);
 }
