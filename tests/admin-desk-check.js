@@ -4,7 +4,10 @@ const assert = require("node:assert/strict");
 const root = process.cwd();
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const index = read("index.html");
-const shell = read("admin-backoffice-shell.js");\nconst portal = read("app-deposit-v1.js");\nconst finance = read("admin-finance-queue.js");\nconst topups = read("admin-topup-cards.js");
+const shell = read("admin-backoffice-shell.js");
+const portal = read("app-deposit-v1.js");
+const finance = read("admin-finance-queue.js");
+const topups = read("admin-topup-cards.js");
 const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 
@@ -26,5 +29,10 @@ assert.match(migration, /REVOKE ALL ON FUNCTION public\.bb_bbook_admin_control/)
 assert.match(edge, /caller\.auth\.getUser\(token\)/);
 assert.match(edge, /caller\.rpc\("is_bigbulls_admin"\)/);
 assert.match(edge, /x-bbook-secret/);
-assert.match(edge, /BBOOK_RISK_WORKER_MANUAL_RUN/);\nassert.match(portal, /bb-commission-export/);\nassert.match(finance, /admin_approve_cashier_tx/);\nassert.match(finance, /admin_reject_cashier_tx/);\nassert.match(topups, /admin_list_topup_cards/);\nassert.match(topups, /admin_create_topup_card/);
+assert.match(edge, /BBOOK_RISK_WORKER_MANUAL_RUN/);
+assert.match(portal, /bb-commission-export/);
+assert.match(finance, /admin_approve_cashier_tx/);
+assert.match(finance, /admin_reject_cashier_tx/);
+assert.match(topups, /admin_list_topup_cards/);
+assert.match(topups, /admin_create_topup_card/);
 console.log("Admin Desk static checks passed.");
