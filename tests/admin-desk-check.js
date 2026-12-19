@@ -14,6 +14,10 @@ const cashierActions = read("admin-cashier-actions.js");
 assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
 
 const rpcSources = [portal, cashierActions, topups, methods, shell, migration];
+for (const [moduleName, source] of [["Admin Desk", shell], ["Client portal", portal], ["Cashier actions", cashierActions], ["Top-up cards", topups], ["Cashier methods", methods]]) {
+  assert.ok(!/\\b(?:mockData|fakeData|dummyData|sampleData)\\b/i.test(source), moduleName + " contains a mock-data fallback");
+}
+
 for (const rpc of [
   "is_bigbulls_admin","admin_list_users","admin_set_user_role",
   "admin_approve_cashier_tx","admin_reject_cashier_tx","admin_hold_cashier_tx",
