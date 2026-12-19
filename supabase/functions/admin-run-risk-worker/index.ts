@@ -68,6 +68,13 @@ Deno.serve(async (req: Request) => {
       details,
     });
     if (auditError) return reply({ error: "Risk scan completed but audit-log write failed", details }, 500);
+    const { error: tradeAuditError } = await adminDb.from("bb_trade_audit_events").insert({
+      actor_user_id: userData.user.id,
+      event_type: "BBOOK_RISK_WORKER_MANUAL_RUN",
+      entity_type: "bbook_worker_config",
+      details,
+    });
+    if (tradeAuditError) return reply({ error: "Risk scan completed but trade activity log write failed", details }, 500);
     return reply({ success: true, worker: workerBody, activity: details });
   } catch (error) {
     console.error("admin-run-risk-worker:", error);
