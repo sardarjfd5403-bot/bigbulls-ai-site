@@ -8,7 +8,7 @@ const shell = read("admin-backoffice-shell.js");
 const portal = read("app-deposit-v1.js");
 const topups = read("admin-topup-cards.js");
 const methods = read("admin-cashier-methods.js");
-const migration = read("supabase/migrations/20261219120000_admin_bbook_global_halt.sql");
+const migration = read("supabase/migrations/20261219064748_admin_bbook_global_halt.sql");
 const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 const cashierActions = read("admin-cashier-actions.js");
 assert.ok(!cashierActions.includes("prompt("), "Cashier holds must use inline forms, not browser prompts");
