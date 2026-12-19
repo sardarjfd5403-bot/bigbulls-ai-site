@@ -13,6 +13,10 @@ const edge = read("supabase/functions/admin-run-risk-worker/index.ts");
 
 assert.match(index, /admin-backoffice-shell\.js/);
 assert.doesNotMatch(index, /admin-workspace-ui\.(?:js|css)/);
+assert.match(index, /admin-finance-queue\.js/);
+assert.match(index, /admin-topup-cards\.js/);
+const staticIds = [...index.matchAll(/\sid=["']([^"']+)["']/g)].map((m) => m[1]);
+assert.equal(new Set(staticIds).size, staticIds.length, "Duplicate static HTML IDs detected");
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.js")), false);
 assert.equal(fs.existsSync(path.join(root, "admin-workspace-ui.css")), false);
 assert.match(index, /admin-backoffice-shell\.js[^>]*><\/script>/);
